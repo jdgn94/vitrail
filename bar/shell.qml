@@ -12,6 +12,7 @@ import "kit/base"
 import "kit/composed"
 import "kit/frame.js" as Frame
 import "effects.js" as Effects
+import "hyprland.js" as Hyprl
 import "prefs.js" as Prefs
 import "barview.js" as BarView
 import "layouts.js" as Layouts
@@ -2288,8 +2289,9 @@ ShellRoot {
             return
         // The pointer is over the dock, so its output is the one under the
         // mouse: focusing it opens the app on that output's workspace.
-        if (screen && screen.name)
-            Hyprland.dispatch("focusmonitor " + screen.name)
+        var focusMonitor = Hyprl.focusMonitor(screen ? screen.name : "")
+        if (focusMonitor !== "")
+            Hyprland.dispatch(focusMonitor)
         var entries = DesktopEntries.applications.values
         var wanted = DockJS.keyOf(app.desktop || app.id)
         for (var i = 0; i < entries.length; i++) {
@@ -2527,9 +2529,12 @@ ShellRoot {
     function focusDockApp(app) {
         if (!app || String(app.address || "") === "")
             return
-        if (Number(app.workspace) > 0)
-            Hyprland.dispatch("workspace " + Number(app.workspace))
-        Hyprland.dispatch("focuswindow address:0x" + String(app.address).replace(/^0x/, ""))
+        var focusWorkspace = Hyprl.focusWorkspace(app.workspace)
+        if (focusWorkspace !== "")
+            Hyprland.dispatch(focusWorkspace)
+        var focusWindow = Hyprl.focusWindow(app.address)
+        if (focusWindow !== "")
+            Hyprland.dispatch(focusWindow)
     }
 
     function setPrefPart(name, values) {
@@ -4083,7 +4088,7 @@ ShellRoot {
                             var icon = Workspaces.iconFor(DesktopEntries.applications.values, klass)
                             return icon === "" ? "" : Quickshell.iconPath(icon, true)
                         }
-                        onClicked: function (id) { Hyprland.dispatch("workspace " + id) }
+                        onClicked: function (id) { Hyprland.dispatch(Hyprl.focusWorkspace(id)) }
                         onHovered: function (item, on) { tooltips.hover(item, on) }
                     }
                 }

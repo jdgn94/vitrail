@@ -41,13 +41,17 @@ class DockClickTests(unittest.TestCase):
         self.shell = (ROOT / "bar" / "shell.qml").read_text(encoding="utf-8")
 
     def test_an_open_app_activates_its_workspace(self) -> None:
-        self.assertIn('Hyprland.dispatch("workspace " + Number(app.workspace))', self.shell)
-        self.assertIn("Number(app.workspace) > 0", self.shell)
+        # The dispatcher is a Lua expression (bar/hyprland.js): the legacy
+        # "workspace N" string is a syntax error on this compositor.
+        self.assertIn("Hyprland.dispatch(focusWorkspace)", self.shell)
+        self.assertIn("Hyprl.focusWorkspace(app.workspace)", self.shell)
+        self.assertIn("Hyprland.dispatch(focusWindow)", self.shell)
 
     def test_a_closed_app_opens_on_the_dock_s_output(self) -> None:
         # The pointer is over the dock, so the dock's output is the one under
         # the mouse; focusing it puts the new window on its active workspace.
-        self.assertIn('Hyprland.dispatch("focusmonitor " + screen.name)', self.shell)
+        self.assertIn('Hyprl.focusMonitor(screen ? screen.name : "")', self.shell)
+        self.assertIn("Hyprland.dispatch(focusMonitor)", self.shell)
 
 
 class DockMapTests(unittest.TestCase):

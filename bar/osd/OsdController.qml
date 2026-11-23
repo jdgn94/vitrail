@@ -6,6 +6,7 @@ import QtQuick
 import "../kit"
 import "audio.js" as Audio
 import "brightness.js" as Light
+import "../hyprland.js" as Hyprl
 
 // What the OSD shows and drives, once per shell: the default output and input
 // (PipeWire) and the brightness of the monitors. `keyed(kind)` fires when a
@@ -124,7 +125,7 @@ Scope {
         for (var i = 0; i < clients.length; i++) {
             var ipc = clients[i].lastIpcObject || ({})
             if (Audio.classMatches(group.binary, group.name, ipc["class"] || "")) {
-                Hyprland.dispatch("focuswindow address:0x" + String(clients[i].address).replace(/^0x/, ""))
+                Hyprland.dispatch(Hyprl.focusWindow(clients[i].address))
                 return
             }
         }

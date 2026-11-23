@@ -13,6 +13,7 @@ import "results.js" as Results
 import "engine.js" as Engine
 import "actions.js" as Actions
 import "commands.js" as Commands
+import "../hyprland.js" as LauncherHypr
 import "desktop.js" as Desktop
 import "wallpapers.js" as Wallpapers
 import "state.js" as LauncherState
@@ -268,7 +269,7 @@ FocusScope {
             root.detach(shift ? Commands.openFolder(run.path) : Commands.open(run.path))
             break
         case "window":
-            Hyprland.dispatch("focuswindow address:0x" + String(run.address).replace(/^0x/, ""))
+            Hyprland.dispatch(LauncherHypr.focusWindow(run.address))
             break
         case "clip":
             root.detach(Commands.clipCopyRich(run.id, Quickshell.shellDir + "/.."))

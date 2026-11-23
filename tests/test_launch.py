@@ -56,7 +56,8 @@ class DropletWiringTests(unittest.TestCase):
         self.assertNotIn("entries[i].execute()", launch)
         focus = function_body(shell, "focusDockApp")
         self.assertNotIn("beginLaunch", focus)
-        self.assertIn("focuswindow", focus)
+        # The window dispatcher lives in bar/hyprland.js (the Lua form).
+        self.assertIn("Hyprl.focusWindow", focus)
 
     def test_dock_and_launcher_defer_the_entry_to_the_shell(self) -> None:
         shell = SHELL.read_text(encoding="utf-8")
