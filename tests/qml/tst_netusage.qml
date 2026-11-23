@@ -183,7 +183,7 @@ TestCase {
     // ---- the popup ----
 
     function test_the_popup_draws_the_sampler_history_and_todays_totals() {
-        var data = snap(1500000, 500000, 4700000000, 620000000, "2026-11-22")
+        var data = snap(1500000, 500000, 4700000000, 620000000)   // today, whenever this runs
         var history = { rx: [1000, 1500000], tx: [200, 500000] }
         var panel = createTemporaryObject(panelComponent, testCase,
                                           { snapshot: data, history: history, units: "decimal" })
