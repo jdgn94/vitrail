@@ -47,6 +47,12 @@ class DockClickTests(unittest.TestCase):
         self.assertIn("Hyprl.focusWorkspace(app.workspace)", self.shell)
         self.assertIn("Hyprland.dispatch(focusWindow)", self.shell)
 
+    def test_the_dock_wears_the_launcher_icons(self) -> None:
+        # The window class resolves to its desktop entry's icon, as the
+        # launcher and the workspace pills do, instead of the raw class.
+        self.assertIn("Workspaces.iconFor(DesktopEntries.applications.values, name)", self.shell)
+        self.assertIn("Quickshell.iconPath(icon, true)", self.shell)
+
     def test_a_closed_app_opens_on_the_dock_s_output(self) -> None:
         # The pointer is over the dock, so the dock's output is the one under
         # the mouse; focusing it puts the new window on its active workspace.

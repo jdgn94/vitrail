@@ -5260,8 +5260,14 @@ ShellRoot {
                     windows: shell.dockWindows
                     strings: shell.strings
                     opacityLevel: shell.barOpacity
+                    // The dock wears the launcher's icons: the window class is
+                    // matched to its desktop entry and the entry's icon wins,
+                    // the same resolution the workspace pills use.
                     iconProvider: function (name) {
-                        return String(name || "") === "" ? "" : Quickshell.iconPath(String(name).toLowerCase(), true)
+                        if (String(name || "") === "")
+                            return ""
+                        var icon = Workspaces.iconFor(DesktopEntries.applications.values, name)
+                        return icon === "" ? "" : Quickshell.iconPath(icon, true)
                     }
                     onLaunchRequested: function (app, rect) { shell.launchDockApp(app, rect, monitor.modelData) }
                     onFocusRequested: function (app) { shell.focusDockApp(app) }
