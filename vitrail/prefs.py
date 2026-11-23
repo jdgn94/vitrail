@@ -154,6 +154,22 @@ def _replace(path: Path, text: str) -> None:
     os.replace(temporary, path)
 
 
+# What Qt's INI reader would split or unescape: a comma becomes a list, a
+# quote starts a quoted string. QSettings (the settings window) reads such a
+# value unquoted as its default, and the next change writes that default back
+# over the document. Values with any of these are stored quoted, as QSettings
+# itself writes them, and both readers here unquote.
+_QUOTED = re.compile(r'[,;\\"\[\]{}]|^\s|\s$')
+
+
+def quote(value: str) -> str:
+    """A value as QSettings expects it: quoted when it holds separators."""
+    if not _QUOTED.search(value):
+        return value
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def _write_keys(config: Path, name: str, values: dict[str, str]) -> None:
     """Sets keys of one file in one atomic write, leaving other lines be."""
     path = config / f"{name}.ini"
@@ -162,10 +178,10 @@ def _write_keys(config: Path, name: str, values: dict[str, str]) -> None:
     for index, line in enumerate(lines):
         key = line.partition("=")[0].strip()
         if "=" in line and key in pending and line.strip()[0] not in "#;[":
-            lines[index] = f"{key}={pending.pop(key)}"
+            lines[index] = f"{key}={quote(pending.pop(key))}"
     if not any(line.strip().startswith("[") for line in lines):
         lines.insert(0, f"[{name}]")
-    lines.extend(f"{key}={value}" for key, value in pending.items())
+    lines.extend(f"{key}={quote(value)}" for key, value in pending.items())
     config.mkdir(parents=True, exist_ok=True)
     _replace(path, "\n".join(lines) + "\n")
 

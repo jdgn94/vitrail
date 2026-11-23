@@ -23,6 +23,30 @@ class Base(unittest.TestCase):
         return (self.config / f"{name}.ini").read_text(encoding="utf-8")
 
 
+class QuotingTests(Base):
+    """A value QSettings would split is stored the way QSettings reads it.
+
+    The settings window reads bar.ini with QSettings: an unquoted
+    ``barLayout={"order":…}`` comes back as the property's default ("{}"), and
+    the next change writes that default over the user's document.
+    """
+
+    def test_a_json_document_is_stored_quoted_and_reads_back_whole(self) -> None:
+        document = '{"order":{"start":["launcher"],"center":[],"end":[]}}'
+        prefs.write_pref(self.config, "barLayout", document)
+        stored = self.read("bar")
+        self.assertIn('barLayout="', stored, "the JSON is not quoted")
+        self.assertEqual(prefs.read_prefs(self.config)["barLayout"], document)
+
+    def test_a_plain_value_stays_plain(self) -> None:
+        prefs.write_pref(self.config, "barEdge", "top")
+        self.assertIn("barEdge=top\n", self.read("bar"))
+
+    def test_a_list_value_is_quoted(self) -> None:
+        prefs.write_pref(self.config, "dockPinned", '["Firefox","Code"]')
+        self.assertIn('dockPinned="[\\"Firefox\\",\\"Code\\"]"', self.read("dock"))
+
+
 class MapTests(unittest.TestCase):
     def test_a_key_is_found_in_its_area_file(self) -> None:
         self.assertEqual(prefs.file_of("radius"), "appearance")
