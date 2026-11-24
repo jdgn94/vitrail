@@ -33,6 +33,8 @@ Item {
     property var strings
     // The element whose block to bring into view (a gear or a search result).
     property string tab: ""
+    // ~/.cache/vitrail: the Disks block reads the bar's drive list from it.
+    property string cacheDir: ""
 
     // A block may send the user to the page that owns a shared setting (the
     // Do Not Disturb apps live on Bar → Notifications).
@@ -358,80 +360,13 @@ Item {
                     }
                 }
 
-                // Internal drives mounted when the bar starts, by label, UUID
-                // or node: udisksctl mounts them as the user, no root.
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "label"
-                    text: disksSection.t("bar.disks.boot")
-                }
-
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "label"
-                    opacity: 0.7
-                    wrapMode: Text.WordWrap
-                    text: disksSection.t("bar.disks.boot.help")
-                }
-
-                Repeater {
-                    model: Disks.parseBoot(page.prefs.disksBootMount)
-
-                    delegate: VitrailSettingRow {
-                        id: startup
-
-                        required property string modelData
-
-                        objectName: "disksBootEntry"
-
-                        Layout.fillWidth: true
-                        icon: "storage"
-                        label: startup.modelData
-                        foreground: page.palette.foreground
-                        muted: page.palette.muted
-
-                        VitrailButton {
-                            objectName: "disksBootRemove"
-
-                            variant: "text"
-                            tone: "error"
-                            icon: "delete"
-                            onClicked: page.prefs.disksBootMount = Disks.withBoot(page.prefs.disksBootMount, startup.modelData, false)
-                        }
-                    }
-                }
-
-                VitrailText {
-                    Layout.fillWidth: true
-                    visible: Disks.parseBoot(page.prefs.disksBootMount).length === 0
-                    variant: "label"
-                    text: disksSection.t("bar.disks.boot.empty")
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: VitrailTokens.gap("sm")
-
-                    VitrailField {
-                        id: bootField
-
-                        Layout.fillWidth: true
-                        label: disksSection.t("bar.disks.boot.add")
-                    }
-
-                    VitrailButton {
-                        objectName: "disksBootAdd"
-
-                        Layout.alignment: Qt.AlignBottom
-                        variant: "tonal"
-                        icon: "add"
-                        text: disksSection.t("action.add")
-                        enabled: bootField.text.trim() !== ""
-                        onClicked: {
-                            page.prefs.disksBootMount = Disks.withBoot(page.prefs.disksBootMount, bootField.text, true)
-                            bootField.text = ""
-                        }
-                    }
+                // Internal drives mounted when the bar starts: a switch per
+                // drive from the bar's drive list, typed entries without it.
+                DisksBootList {
+                    palette: page.palette
+                    prefs: page.prefs
+                    strings: page.strings
+                    cacheDir: page.cacheDir
                 }
             }
 

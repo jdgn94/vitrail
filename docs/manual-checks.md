@@ -71,6 +71,19 @@ Código en `bar-disks-ui`. Con la barra corriendo y un lápiz USB desmontado (o 
 - [ ] "Montar las unidades nuevas automáticamente" está apagado por defecto. Encendido, enchufar una unidad desmontada la monta sola en un ciclo; no se vuelve a montar mientras siga conectada, y al desenchufarla y volver a enchufarla se monta otra vez.
 - [ ] Con el elemento fuera de la barra y el automontaje apagado no hay ningún proceso `python3 -m vitrail.disks` en `ps`; con el automontaje encendido sí hay uno, aunque el elemento no esté en la barra.
 
+## Disks: popup y "montar al iniciar" (2026-11-24)
+
+Código en `bar-disks-design`. Con la barra corriendo, un lápiz USB y un disco interno de datos (no el del sistema):
+
+- [ ] El popup dibuja una tarjeta por unidad: icono USB y "Extraíble" o disco fijo e "Interno", nombre, modelo y sistema de archivos; la barra de ocupación con su porcentaje y el tamaño total al lado; "X de Y en uso" y el punto de montaje. Una unidad sin montar deja la pista vacía, sin porcentaje, y dice "Sin montar".
+- [ ] El color de la barra pasa del acento a naranja al 70 % y a rojo al 90 % (llenar el lápiz con `fallocate -l` para comprobarlo); el tooltip usa las mismas unidades (`GB`).
+- [ ] Una unidad interna no ofrece **Expulsar**; una extraíble montada lo tiene desactivado con "Desmonta la unidad antes de expulsarla".
+- [ ] Montar un disco interno al iniciar: con la barra ya corriendo una vez (crea `~/.cache/vitrail/disks.json`), Ajustes → Bar elements → Disks → "Montar al iniciar" lista los discos internos con nombre, tamaño y un interruptor; activarlo escribe su UUID en `disksBootMount` (`~/.config/vitrail/bar.ini`). Desmontarlo, reiniciar la barra (`qs kill; qs -p bar/shell.qml &`): se monta solo una vez.
+- [ ] Sin `~/.cache/vitrail/disks.json` (borrarlo y reabrir Ajustes) la sección vuelve a la lista escrita a mano con su campo "Etiqueta, UUID o /dev/…".
+- [ ] Desenchufar el lápiz y volver a enchufarlo: la tarjeta desaparece y vuelve; con el automontaje encendido se monta otra vez.
+- [ ] **Abrir** en una unidad montada abre su punto de montaje en el gestor de archivos por defecto y cierra el popup.
+- [ ] Nada del arranque aparece en el popup: el interruptor solo vive en Ajustes.
+
 ## Containers bar element (2026-11-22)
 
 Código en `bar-containers-ui`. Con la barra corriendo y docker o podman instalado

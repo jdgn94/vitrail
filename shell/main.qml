@@ -809,6 +809,7 @@ Window {
                                         palette: app.theme
                                         prefs: app.store
                                         strings: app.strings
+                                        cacheDir: app.cacheDir
                                         onOpenCategory: function (category, tab) {
                                             app.jumpTo({ category: category, tab: tab })
                                         }

@@ -1269,7 +1269,7 @@ Window {
 
         VitrailText {
             variant: "title"
-            text: "DisksPanel · mounted × unmounted × a failed action × no drives × no data"
+            text: "DisksPanel · mounted × nearly full × unmounted × internal × a failed action × no drives × no data"
         }
 
         Row {
@@ -1292,9 +1292,18 @@ Window {
                               used: 4 * 1024 * 1024 * 1024, free: 12 * 1024 * 1024 * 1024 },
                             { name: "/dev/sdc1", label: "Backup", uuid: "9F8E-7D6C",
                               fstype: "ext4", size: 32 * 1024 * 1024 * 1024, model: "Portable SSD T7",
-                              transport: "usb", mounted: false, mountpoint: "", used: null, free: null }
+                              transport: "usb", mounted: false, mountpoint: "", used: null, free: null },
+                            { name: "/dev/sdd1", label: "CAMERA", uuid: "5E6F-7A8B",
+                              fstype: "exfat", size: 64 * 1024 * 1024 * 1024, model: "SD Card Reader",
+                              transport: "usb", mounted: true, mountpoint: "/run/media/juan/CAMERA",
+                              used: 60 * 1024 * 1024 * 1024, free: 4 * 1024 * 1024 * 1024 },
+                            { name: "/dev/nvme1n1p1", label: "Data", uuid: "b2c3d4e5",
+                              fstype: "ext4", size: 931 * 1024 * 1024 * 1024, model: "Samsung SSD 980",
+                              transport: "nvme", mounted: true, mountpoint: "/run/media/juan/Data",
+                              used: 700 * 1024 * 1024 * 1024, free: 231 * 1024 * 1024 * 1024,
+                              removable: false, internal: true }
                         ],
-                        total: 2
+                        total: 4
                     })
                     error: "Error: GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorized"
                 }

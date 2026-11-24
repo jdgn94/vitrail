@@ -156,10 +156,86 @@ function bootWanted(text, device) {
     var list = parseBoot(text)
     var names = [String(device.label || ""), String(device.uuid || ""), String(device.name || "")]
     for (var i = 0; i < list.length; i++) {
-        if (matches(names, [list[i]]))
+        if (matches(names, list[i]))
             return true
     }
     return false
+}
+
+// The one entry a switch writes for a drive: its UUID, which survives a
+// relabel and a new node; its label, then its node, when it has none.
+function bootEntry(device) {
+    if (!device)
+        return ""
+    return String(device.uuid || device.label || device.name || "")
+}
+
+// The boot list after a drive's switch: every entry that names the drive (by
+// label, UUID or node, as typed before) leaves, and its UUID comes back in
+// when the switch is on.
+function withBootDrive(text, device, on) {
+    var names = device ? [String(device.label || ""), String(device.uuid || ""), String(device.name || "")] : []
+    var out = parseBoot(text).filter(function (entry) {
+        return !matches(names.filter(function (one) { return one !== "" }), entry)
+    })
+    var entry = bootEntry(device)
+    if (on && entry !== "")
+        out.push(entry)
+    return JSON.stringify(out)
+}
+
+// The internal drives the settings window can offer: the shell's last
+// `vitrail.disks state` keeps them in ~/.cache/vitrail/disks.json. An
+// unreadable or missing document is null, so the page falls back to typing.
+function bootDrives(text) {
+    var document = null
+    try {
+        document = JSON.parse(String(text || ""))
+    } catch (error) {
+        return null
+    }
+    if (!document || !Array.isArray(document.drives))
+        return null
+    return document.drives.filter(function (drive) {
+        return !!drive && typeof drive.name === "string" && drive.name !== ""
+    })
+}
+
+// The boot entries that name none of the known drives (typed by hand, or a
+// drive that is not connected now): they keep a row with a remove button.
+function strayBoot(text, drives) {
+    var list = drives || []
+    return parseBoot(text).filter(function (entry) {
+        for (var i = 0; i < list.length; i++) {
+            if (bootWanted(JSON.stringify([entry]), list[i]))
+                return false
+        }
+        return true
+    })
+}
+
+// What kind of drive a card shows: a USB-style glyph and "Removable" for a
+// drive that can be unplugged, a fixed disk and "Internal" otherwise.
+function iconOf(device) {
+    return device && device.internal ? "hard_drive" : "usb"
+}
+
+function kindKey(device) {
+    return device && device.internal ? "bar.disks.kind.internal" : "bar.disks.kind.removable"
+}
+
+// The card's caption after its kind: the model (when the name is not
+// already it) and the filesystem.
+function details(device) {
+    if (!device)
+        return []
+    var out = []
+    var model = String(device.model || "")
+    if (model !== "" && model !== nameOf(device))
+        out.push(model)
+    if (device.fstype)
+        out.push(String(device.fstype))
+    return out
 }
 
 // The tooltip's second line: one drive says its own space, several say the
@@ -185,7 +261,8 @@ function usage(devices) {
 }
 
 // Which of the four actions a device's state allows. Mount and Unmount are
-// mutually exclusive; Eject needs it unmounted and Open needs a mount point.
+// mutually exclusive; Eject needs it unmounted (and removable: an internal
+// drive is never powered off) and Open needs a mount point.
 function allowed(device, action) {
     if (!device)
         return false
@@ -196,15 +273,16 @@ function allowed(device, action) {
     if (action === "unmount")
         return mounted && point !== ""
     if (action === "eject")
-        return !mounted && !!device.name
+        return !device.internal && !mounted && !!device.name
     if (action === "open")
         return mounted && point !== ""
     return false
 }
 
-// Why the forbidden actions are disabled, as translation keys. A device is
-// either mounted or not, so one state line explains both of its disabled
-// buttons; a running action adds its own.
+// Why the actions a card shows are disabled, as translation keys. Mount and
+// Unmount swap places, so only Open (unmounted) and Eject (mounted, and only
+// on a removable drive, the one that has it) can wait for a state; a running
+// action adds its own line.
 function reasons(device, busy) {
     var out = []
     if (busy)
@@ -212,11 +290,11 @@ function reasons(device, busy) {
     if (!device)
         return out
     if (!device.mounted)
-        out.push("bar.disks.reason.unmounted")
+        out.push("bar.disks.reason.open")
     else if (!device.mountpoint)
         out.push("bar.disks.reason.mountpoint")
-    else
-        out.push("bar.disks.reason.mounted")
+    else if (!device.internal)
+        out.push("bar.disks.reason.eject")
     return out
 }
 

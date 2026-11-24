@@ -9,7 +9,9 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from vitrail import disks
@@ -377,6 +379,78 @@ class StateTests(unittest.TestCase):
         self.assertEqual(document["devices"][0]["free"], 6)
 
 
+INTERNAL_AND_STICK = """\
+{"blockdevices": [
+  {"name": "sda", "rm": false, "hotplug": false, "tran": "sata",
+   "mountpoints": [], "fstype": null, "label": null, "uuid": null,
+   "size": 4000000000000, "model": "WDC WD40", "type": "disk",
+   "children": [
+     {"name": "sda1", "rm": false, "hotplug": false, "tran": null,
+      "mountpoints": ["/run/media/juan/Backup"], "fstype": "ntfs", "label": "Backup",
+      "uuid": "c3d4", "size": 4000000000000, "type": "part"}
+   ]},
+  {"name": "sdb", "rm": true, "hotplug": true, "tran": "usb",
+   "mountpoints": [], "fstype": null, "label": null, "uuid": null,
+   "size": 16000000000, "model": "USB DISK 3.0", "type": "disk",
+   "children": [
+     {"name": "sdb1", "rm": true, "hotplug": true, "tran": null,
+      "mountpoints": [], "fstype": "vfat", "label": "KINGSTON",
+      "uuid": "1A2B-3C4D", "size": 16000000000, "type": "part"}
+   ]}
+]}"""
+
+
+class CacheTests(unittest.TestCase):
+    """The internal drives the settings window's "mount at start" list reads."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+
+    def devices(self) -> list[dict]:
+        return disks.state(Runner(out=INTERNAL_AND_STICK), lambda _path: (10, 4, 6))["devices"]
+
+    def test_only_the_internal_drives_are_kept_by_the_fields_that_name_them(self) -> None:
+        self.assertEqual(
+            disks.drives(self.devices()),
+            {
+                "drives": [
+                    {
+                        "name": "/dev/sda1",
+                        "label": "Backup",
+                        "uuid": "c3d4",
+                        "fstype": "ntfs",
+                        "size": 4000000000000,
+                        "model": "WDC WD40",
+                    }
+                ]
+            },
+        )
+
+    def test_the_file_is_written_once_and_again_only_when_a_drive_changes(self) -> None:
+        devices = self.devices()
+        self.assertTrue(disks.remember(devices, self.folder))
+        self.assertFalse(disks.remember(devices, self.folder))
+        # Space moves every tick; the file does not.
+        devices[0]["used"] = 99
+        self.assertFalse(disks.remember(devices, self.folder))
+        devices[0]["label"] = "Archive"
+        self.assertTrue(disks.remember(devices, self.folder))
+        document = json.loads(disks.cache_file(self.folder).read_text(encoding="utf-8"))
+        self.assertEqual(document["drives"][0]["label"], "Archive")
+        self.assertEqual(sorted(one.name for one in self.folder.iterdir()), ["disks.json"])
+
+    def test_a_cache_that_cannot_be_written_is_not_an_error(self) -> None:
+        blocked = self.folder / "file"
+        blocked.write_text("", encoding="utf-8")
+        self.assertFalse(disks.remember(self.devices(), blocked))
+
+    def test_the_default_file_is_under_the_users_cache(self) -> None:
+        with mock.patch.dict(disks.os.environ, {"XDG_CACHE_HOME": "/tmp/cachehome"}):
+            self.assertEqual(disks.cache_file(), Path("/tmp/cachehome/vitrail/disks.json"))
+
+
 class CommandTests(unittest.TestCase):
     def test_the_three_actions_are_plain_udisksctl_builders(self) -> None:
         self.assertEqual(disks.mount("/dev/sdb1"), ["udisksctl", "mount", "-b", "/dev/sdb1"])
@@ -411,6 +485,11 @@ class CommandTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.cache = Path(temporary.name)
+
     def main(self, args: list[str], run=None, spawn=None, usage=None) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -419,6 +498,7 @@ class MainTests(unittest.TestCase):
                 run=run or Runner(out=USB_STICK),
                 usage=usage or (lambda _path: (10, 4, 6)),
                 spawn=spawn or (lambda argv: None),
+                cache=self.cache,
             )
         return code, out.getvalue(), err.getvalue()
 
@@ -428,6 +508,8 @@ class MainTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         document = json.loads(out)
         self.assertEqual((document["total"], document["devices"][0]["name"]), (1, "/dev/sdb1"))
+        # The state also leaves the internal drives for the settings window.
+        self.assertEqual(json.loads(disks.cache_file(self.cache).read_text(encoding="utf-8")), {"drives": []})
 
     def test_mount_runs_udisksctl_and_prints_the_result(self) -> None:
         run = Runner(out="Mounted /dev/sdb1.\n")

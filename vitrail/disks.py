@@ -14,6 +14,10 @@ or password is involved; its error text comes back unchanged, as JSON, instead
 of an exception. Opening a mounted drive uses the desktop's own file manager
 (`vitrail/files.py`), the one "open folder" already calls.
 
+`state` also keeps the internal drives in `~/.cache/vitrail/disks.json`
+(rewritten only when that list changes): the settings window cannot ask
+udisks itself, and its "mount at start" switches read the drives from there.
+
 The popup sees a stick arrive when its `name` appears in `devices` (and leaves
 when it disappears); `mounted`, `mountpoint`, `used` and `free` change when it
 is mounted or unmounted, and `total` is the number of entries.
@@ -22,10 +26,12 @@ is mounted or unmounted, and `total` is the number of entries.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 from . import files
 
@@ -44,6 +50,11 @@ LSBLK = [
 ]
 # Kernel pseudo-devices that are never a drive the user plugged in.
 IGNORED_TYPES = {"loop", "zram"}
+# The internal drives, for the settings window's "mount at start" switches.
+CACHE_FILE = "disks.json"
+# The fields that name a drive; space is left out so the file only changes
+# when a drive does.
+CACHE_FIELDS = ("name", "label", "uuid", "fstype", "size", "model")
 # udisksctl can wait for a slow USB bridge; lsblk answers at once.
 TIMEOUT = 30
 
@@ -179,6 +190,39 @@ def state(run: Runner = run_text, usage: DiskUsage = shutil.disk_usage) -> dict:
     return {"devices": devices, "total": len(devices)}
 
 
+def cache_file(folder: Path | None = None) -> Path:
+    """The drives file, under ~/.cache/vitrail unless a folder is given."""
+    base = folder or Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "vitrail"
+    return base / CACHE_FILE
+
+
+def drives(devices: list[dict]) -> dict:
+    """The document the settings window reads: the internal drives, by the
+    fields that name them."""
+    return {"drives": [{key: one.get(key) for key in CACHE_FIELDS} for one in devices if one.get("internal")]}
+
+
+def remember(devices: list[dict], folder: Path | None = None) -> bool:
+    """Write the internal drives when they differ from the file; True when it
+    was written. A cache that cannot be written is left alone, never an error:
+    the bar's snapshot matters more than the settings list."""
+    path = cache_file(folder)
+    text = json.dumps(drives(devices), separators=(",", ":"), sort_keys=True)
+    try:
+        if path.read_text(encoding="utf-8") == text:
+            return False
+    except (OSError, UnicodeDecodeError):
+        pass
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_name(path.name + ".partial")
+        partial.write_text(text, encoding="utf-8")
+        os.replace(partial, path)
+    except OSError:
+        return False
+    return True
+
+
 def mount(device: str) -> list[str]:
     return ["udisksctl", "mount", "-b", device]
 
@@ -214,13 +258,16 @@ def main(
     run: Runner = run_text,
     usage: DiskUsage = shutil.disk_usage,
     spawn: Spawn = subprocess.Popen,
+    cache: Path | None = None,
 ) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args == ["state"]:
         if shutil.which("lsblk") is None:
             print("disks: lsblk is not installed (util-linux)", file=sys.stderr)
             return 1
-        print(json.dumps(state(run, usage), separators=(",", ":")))
+        snapshot = state(run, usage)
+        remember(snapshot["devices"], cache)
+        print(json.dumps(snapshot, separators=(",", ":")))
         return 0
     if len(args) == 2 and args[0] in ("mount", "unmount", "eject"):
         if shutil.which("udisksctl") is None:

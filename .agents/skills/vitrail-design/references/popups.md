@@ -241,3 +241,19 @@ timeline, ratios), `motion.smooth`.
   `xs` spacing, 1 px separators, disabled at 45 %, check / radio glyphs,
   `chevron_right` pushes a submenu with a tonal "Back" row; DBusMenu
   mnemonics (`_`) are stripped. Triggering closes the popout.
+
+## Device cards (Disks popup, `bar/disks/DisksPanel.qml`)
+
+- One card per device: `Rectangle` filled `solid("foreground", 0.06)`, radius
+  `VitrailTokens.radius * 0.75`, inner margin `gap("md")`, cards `gap("sm")` apart.
+- Order: glyph (kind: `usb` / `hard_drive`; `primary` when active, `muted`
+  otherwise) + name (`subtitle`) over a caption (`label`: kind · model · fs);
+  then `VitrailMeter` + percent (in the meter's tone role) + total (`body`);
+  then the used line and the mount point (`label`); then the actions.
+- Three-tone meters use the `tone` family (`primary` → `warning` → `error`);
+  no reading is `value: -1` (quiet track, percent hidden), never a fake 0 %.
+- Mutually exclusive actions share one slot (Mount / Unmount swap by
+  `visible`); a disabled one keeps its place with its reason underneath; an
+  action that a kind can never take is hidden (internal drives: no Eject).
+- Settings that act at start (mount at boot) live in the settings page, never
+  in the popup.

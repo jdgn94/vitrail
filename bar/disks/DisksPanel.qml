@@ -4,11 +4,16 @@ import "../kit"
 import "../kit/base"
 import "disks.js" as Disks
 
-// The disks element's popup: one card per connected removable drive, with its
-// name, its space, how much of it is used, where it is mounted, and the four
-// actions its state allows (Mount or Unmount, Eject only while unmounted, Open
-// only while mounted). A forbidden action stays visible and disabled, with the
-// reason underneath; a failed udisksctl action is a calm line with the text it
+// The disks element's popup: one card per drive (removable or internal data)
+// with its name, its kind (a USB glyph and "Removable", or a fixed disk and
+// "Internal") and model, a meter of how full it is in three tones (blue, then
+// orange from 70 %, red from 90 %) with its percentage and the total size
+// beside it, the used/total line, its mount point, and its actions: Mount or
+// Unmount in one place, Open while mounted, Eject (removable only) while
+// unmounted. An unmounted drive has no reading: the meter keeps its quiet
+// track and no percentage is shown. A disabled action keeps its place with the
+// reason underneath; mounting an internal drive at start is a setting, not a
+// popup control; a failed udisksctl action is a calm line with the text it
 // returned, never a crash. The gear opens the element's block in Settings →
 // Bar elements.
 Item {
@@ -29,8 +34,8 @@ Item {
 
     readonly property bool ready: Disks.ready(root.snapshot)
     readonly property var devices: Disks.visibleDevices(root.snapshot, root.ignore)
-    // About four cards fit before the list starts to scroll.
-    readonly property real listMax: VitrailTokens.size("display") * 8
+    // About three cards fit before the list starts to scroll.
+    readonly property real listMax: VitrailTokens.size("display") * 20
 
     function t(key) {
         var value = root.strings[key]
@@ -88,159 +93,201 @@ Item {
                 id: cards
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.gap("sm")
 
                 Repeater {
                     model: root.devices
 
-                    delegate: ColumnLayout {
+                    // One card: who the drive is (glyph, name, kind and
+                    // model), how full it is (meter, percent, total), where it
+                    // lives (used line, mount point) and what it can do.
+                    delegate: Rectangle {
                         id: card
 
                         required property var modelData
 
                         readonly property var device: card.modelData
+                        readonly property int share: Disks.percent(card.device)
 
                         objectName: "drive"
 
                         Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("xs")
+                        implicitHeight: content.implicitHeight + 2 * VitrailTokens.gap("md")
+                        radius: VitrailTokens.radius * 0.75
+                        color: VitrailTokens.solid("foreground", 0.06)
 
-                        RowLayout {
-                            Layout.fillWidth: true
+                        ColumnLayout {
+                            id: content
+
+                            anchors.fill: parent
+                            anchors.margins: VitrailTokens.gap("md")
                             spacing: VitrailTokens.gap("sm")
 
-                            VitrailIcon {
-                                icon: "storage"
-                                color: VitrailTokens.color("muted")
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: VitrailTokens.gap("sm")
+
+                                VitrailIcon {
+                                    objectName: "kindIcon"
+
+                                    Layout.alignment: Qt.AlignTop
+                                    icon: Disks.iconOf(card.device)
+                                    tone: card.device.mounted ? "primary" : "muted"
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+
+                                    VitrailText {
+                                        objectName: "name"
+
+                                        Layout.fillWidth: true
+                                        variant: "subtitle"
+                                        elide: Text.ElideRight
+                                        text: Disks.nameOf(card.device)
+                                    }
+
+                                    VitrailText {
+                                        objectName: "caption"
+
+                                        Layout.fillWidth: true
+                                        variant: "label"
+                                        elide: Text.ElideRight
+                                        text: [root.t(Disks.kindKey(card.device))]
+                                              .concat(Disks.details(card.device)).join(" · ")
+                                    }
+                                }
                             }
 
-                            VitrailText {
+                            // The meter and the total beside it; an unmounted
+                            // drive keeps the quiet track and no percentage.
+                            RowLayout {
                                 Layout.fillWidth: true
-                                variant: "body"
-                                elide: Text.ElideRight
-                                text: Disks.nameOf(card.device)
+                                spacing: VitrailTokens.gap("sm")
+
+                                VitrailMeter {
+                                    objectName: "usage"
+
+                                    Layout.fillWidth: true
+                                    value: card.share < 0 ? -1 : card.share / 100
+                                    tone: Disks.tone(card.device)
+                                }
+
+                                VitrailText {
+                                    objectName: "percentText"
+
+                                    variant: "label"
+                                    visible: card.share >= 0
+                                    color: VitrailTokens.color(VitrailVariants.tone[Disks.tone(card.device)].role)
+                                    text: card.share + " %"
+                                }
+
+                                VitrailText {
+                                    objectName: "totalText"
+
+                                    variant: "body"
+                                    text: Disks.humanSize(card.device.size)
+                                }
                             }
 
                             VitrailText {
                                 objectName: "usageText"
 
+                                Layout.fillWidth: true
                                 variant: "label"
-                                text: Disks.space(card.device)
+                                elide: Text.ElideRight
+                                text: card.share >= 0
+                                      ? root.t("bar.disks.used").replace("%1", Disks.humanSize(card.device.used))
+                                                               .replace("%2", Disks.humanSize(card.device.size))
+                                      : root.t("bar.disks.notMounted")
                             }
 
                             VitrailText {
-                                objectName: "totalText"
-
-                                variant: "label"
-                                opacity: 0.7
-                                text: Disks.humanSize(card.device.size)
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailMeter {
-                                objectName: "usage"
+                                objectName: "mountPoint"
 
                                 Layout.fillWidth: true
-                                value: {
-                                    var share = Disks.percent(card.device)
-                                    return share < 0 ? -1 : share / 100
+                                visible: !!card.device.mounted && !!card.device.mountpoint
+                                variant: "label"
+                                elide: Text.ElideMiddle
+                                text: visible ? root.t("bar.disks.mountPoint").replace("%1", card.device.mountpoint) : ""
+                            }
+
+                            // Mount and Unmount share one place: the drive is
+                            // one or the other. Eject is only on a removable drive.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: VitrailTokens.gap("sm")
+
+                                VitrailButton {
+                                    objectName: "mount"
+
+                                    Layout.fillWidth: true
+                                    visible: !card.device.mounted
+                                    variant: "tonal"
+                                    tone: "primary"
+                                    size: "sm"
+                                    icon: "download"
+                                    text: root.t("bar.disks.mount")
+                                    enabled: !root.busy && Disks.allowed(card.device, "mount")
+                                    onClicked: root.actionRequested("mount", card.device.name)
                                 }
-                                tone: Disks.tone(card.device)
+
+                                VitrailButton {
+                                    objectName: "unmount"
+
+                                    Layout.fillWidth: true
+                                    visible: !!card.device.mounted
+                                    variant: "tonal"
+                                    tone: "secondary"
+                                    size: "sm"
+                                    icon: "close"
+                                    text: root.t("bar.disks.unmount")
+                                    enabled: !root.busy && Disks.allowed(card.device, "unmount")
+                                    onClicked: root.actionRequested("unmount", card.device.name)
+                                }
+
+                                VitrailButton {
+                                    objectName: "open"
+
+                                    Layout.fillWidth: true
+                                    variant: "tonal"
+                                    tone: "secondary"
+                                    size: "sm"
+                                    icon: "folder_open"
+                                    text: root.t("bar.disks.open")
+                                    enabled: !root.busy && Disks.allowed(card.device, "open")
+                                    onClicked: root.actionRequested("open", card.device.mountpoint)
+                                }
+
+                                VitrailButton {
+                                    objectName: "eject"
+
+                                    Layout.fillWidth: true
+                                    visible: !card.device.internal
+                                    variant: "plain"
+                                    tone: "secondary"
+                                    size: "sm"
+                                    icon: "eject"
+                                    text: root.t("bar.disks.eject")
+                                    enabled: !root.busy && Disks.allowed(card.device, "eject")
+                                    onClicked: root.actionRequested("eject", card.device.name)
+                                }
                             }
 
-                            VitrailText {
-                                objectName: "percentText"
+                            Repeater {
+                                model: Disks.reasons(card.device, root.busy)
 
-                                variant: "label"
-                                visible: Disks.percent(card.device) >= 0
-                                text: Disks.percent(card.device) + " %"
-                            }
-                        }
+                                delegate: VitrailText {
+                                    required property string modelData
 
-                        VitrailText {
-                            objectName: "mountPoint"
+                                    objectName: "reason"
 
-                            Layout.fillWidth: true
-                            variant: "label"
-                            elide: Text.ElideMiddle
-                            text: card.device.mounted && card.device.mountpoint
-                                  ? root.t("bar.disks.mountPoint").replace("%1", card.device.mountpoint)
-                                  : root.t("bar.disks.notMounted")
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailButton {
-                                objectName: "mount"
-
-                                Layout.fillWidth: true
-                                variant: "tonal"
-                                tone: "primary"
-                                size: "sm"
-                                icon: "download"
-                                text: root.t("bar.disks.mount")
-                                enabled: !root.busy && Disks.allowed(card.device, "mount")
-                                onClicked: root.actionRequested("mount", card.device.name)
-                            }
-
-                            VitrailButton {
-                                objectName: "unmount"
-
-                                Layout.fillWidth: true
-                                variant: "tonal"
-                                tone: "secondary"
-                                size: "sm"
-                                icon: "close"
-                                text: root.t("bar.disks.unmount")
-                                enabled: !root.busy && Disks.allowed(card.device, "unmount")
-                                onClicked: root.actionRequested("unmount", card.device.name)
-                            }
-
-                            VitrailButton {
-                                objectName: "eject"
-
-                                Layout.fillWidth: true
-                                variant: "plain"
-                                tone: "secondary"
-                                size: "sm"
-                                icon: "eject"
-                                text: root.t("bar.disks.eject")
-                                enabled: !root.busy && Disks.allowed(card.device, "eject")
-                                onClicked: root.actionRequested("eject", card.device.name)
-                            }
-
-                            VitrailButton {
-                                objectName: "open"
-
-                                Layout.fillWidth: true
-                                variant: "plain"
-                                tone: "secondary"
-                                size: "sm"
-                                icon: "folder_open"
-                                text: root.t("bar.disks.open")
-                                enabled: !root.busy && Disks.allowed(card.device, "open")
-                                onClicked: root.actionRequested("open", card.device.mountpoint)
-                            }
-                        }
-
-                        Repeater {
-                            model: Disks.reasons(card.device, root.busy)
-
-                            delegate: VitrailText {
-                                required property string modelData
-
-                                objectName: "reason"
-
-                                Layout.fillWidth: true
-                                variant: "label"
-                                wrapMode: Text.WordWrap
-                                text: root.t(modelData)
+                                    Layout.fillWidth: true
+                                    variant: "label"
+                                    wrapMode: Text.WordWrap
+                                    text: root.t(modelData)
+                                }
                             }
                         }
                     }

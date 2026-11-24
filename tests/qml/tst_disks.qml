@@ -28,8 +28,11 @@ TestCase {
         "bar.disks.open": "Open",
         "bar.disks.mountPoint": "Mounted at %1",
         "bar.disks.notMounted": "Not mounted",
-        "bar.disks.reason.mounted": "Mount and Eject need the drive unmounted.",
-        "bar.disks.reason.unmounted": "Unmount and Open need the drive mounted.",
+        "bar.disks.reason.open": "Open needs the drive mounted.",
+        "bar.disks.reason.eject": "Unmount the drive before ejecting it.",
+        "bar.disks.used": "%1 of %2 used",
+        "bar.disks.kind.removable": "Removable",
+        "bar.disks.kind.internal": "Internal",
         "bar.disks.reason.mountpoint": "The drive has no mount point to open.",
         "bar.disks.reason.busy": "Waiting for the drive…"
     })
@@ -205,11 +208,48 @@ TestCase {
     }
 
     function test_a_disabled_action_explains_itself() {
-        compare(Disks.reasons(device({}), false), ["bar.disks.reason.unmounted"])
-        compare(Disks.reasons(mounted({}), false), ["bar.disks.reason.mounted"])
+        compare(Disks.reasons(device({}), false), ["bar.disks.reason.open"])
+        compare(Disks.reasons(mounted({}), false), ["bar.disks.reason.eject"])
+        compare(Disks.reasons(mounted({ internal: true }), false), [])
         compare(Disks.reasons(mounted({ mountpoint: "" }), false), ["bar.disks.reason.mountpoint"])
         compare(Disks.reasons(device({}), true),
-                ["bar.disks.reason.busy", "bar.disks.reason.unmounted"])
+                ["bar.disks.reason.busy", "bar.disks.reason.open"])
+    }
+
+    function test_an_internal_drive_is_never_ejected() {
+        compare(Disks.allowed(device({ internal: true }), "eject"), false)
+        compare(Disks.allowed(device({ internal: true }), "mount"), true)
+        compare(Disks.iconOf(device({ internal: true })), "hard_drive")
+        compare(Disks.iconOf(device({})), "usb")
+        compare(Disks.kindKey(device({ internal: true })), "bar.disks.kind.internal")
+        compare(Disks.kindKey(device({})), "bar.disks.kind.removable")
+    }
+
+    function test_a_cards_caption_adds_the_model_and_the_filesystem() {
+        compare(Disks.details(device({})), ["USB DISK 3.0", "vfat"])
+        compare(Disks.details(device({ label: "", model: "USB DISK 3.0", fstype: "" })), [])
+    }
+
+    function test_a_switch_writes_the_drives_uuid_and_drops_its_other_names() {
+        var disk = { name: "/dev/nvme1n1p1", label: "Data", uuid: "aa-bb", internal: true }
+        compare(Disks.bootEntry(disk), "aa-bb")
+        compare(Disks.bootEntry({ name: "/dev/sda1", label: "Data" }), "Data")
+        compare(Disks.bootEntry({ name: "/dev/sda1" }), "/dev/sda1")
+        compare(Disks.withBootDrive("[]", disk, true), '["aa-bb"]')
+        compare(Disks.withBootDrive('["data","/dev/nvme1n1p1","Other"]', disk, true), '["Other","aa-bb"]')
+        compare(Disks.withBootDrive('["aa-bb","Other"]', disk, false), '["Other"]')
+    }
+
+    function test_the_settings_list_comes_from_the_bars_drive_file() {
+        compare(Disks.bootDrives(""), null)
+        compare(Disks.bootDrives("{broken"), null)
+        compare(Disks.bootDrives('{"devices":[]}'), null)
+        compare(Disks.bootDrives('{"drives":[]}'), [])
+        var drives = Disks.bootDrives('{"drives":[{"name":"/dev/sda1","label":"Data","uuid":"aa"},{"label":"x"}]}')
+        compare(drives.length, 1)
+        compare(drives[0].label, "Data")
+        compare(Disks.strayBoot('["aa","Typed","/dev/sda1"]', drives), ["Typed"])
+        compare(Disks.strayBoot('["Typed"]', null), ["Typed"])
     }
 
     function test_automount_only_mounts_a_new_unmounted_visible_drive() {
@@ -309,25 +349,63 @@ TestCase {
         var panel = make(panelComponent)
         panel.snapshot = snapshot([mounted({})])
         compare(findChild(panel, "unmount").enabled, true)
+        compare(findChild(panel, "unmount").visible, true)
+        compare(findChild(panel, "mount").visible, false)
         compare(findChild(panel, "open").enabled, true)
-        compare(findChild(panel, "mount").enabled, false)
         compare(findChild(panel, "eject").enabled, false)
-        compare(findChild(panel, "mount").visible, true)
         compare(findChild(panel, "eject").visible, true)
-        compare(findChild(panel, "reason").text, "Mount and Eject need the drive unmounted.")
+        compare(findChild(panel, "reason").text, "Unmount the drive before ejecting it.")
         compare(findChild(panel, "mountPoint").text, "Mounted at /run/media/juan/KINGSTON")
+        compare(findChild(panel, "caption").text, "Removable · USB DISK 3.0 · vfat")
+        compare(findChild(panel, "kindIcon").icon, "usb")
+    }
+
+    function test_the_meter_reads_the_share_with_the_total_beside_it() {
+        var panel = make(panelComponent)
+        panel.snapshot = snapshot([mounted({})])
+        fuzzyCompare(findChild(panel, "usage").value, 0.25, 0.001)
+        compare(findChild(panel, "usage").tone, "primary")
+        compare(findChild(panel, "percentText").visible, true)
+        compare(findChild(panel, "percentText").text, "25 %")
+        compare(findChild(panel, "totalText").text, "16.0 GB")
+        compare(findChild(panel, "usageText").text, "4.0 GB of 16.0 GB used")
+    }
+
+    function test_a_nearly_full_drive_turns_the_meter_red() {
+        var panel = make(panelComponent)
+        panel.snapshot = snapshot([mounted({ used: 15.5 * testCase.gb, free: 0.5 * testCase.gb })])
+        compare(findChild(panel, "usage").tone, "error")
+        compare(findChild(panel, "percentText").text, "97 %")
+        panel.snapshot = snapshot([mounted({ used: 12 * testCase.gb, free: 4 * testCase.gb })])
+        compare(findChild(panel, "usage").tone, "warning")
     }
 
     function test_an_unmounted_card_offers_mount_and_eject() {
         var panel = make(panelComponent)
         panel.snapshot = snapshot([device({})])
         compare(findChild(panel, "mount").enabled, true)
+        compare(findChild(panel, "mount").visible, true)
+        compare(findChild(panel, "unmount").visible, false)
         compare(findChild(panel, "eject").enabled, true)
-        compare(findChild(panel, "unmount").enabled, false)
         compare(findChild(panel, "open").enabled, false)
-        compare(findChild(panel, "reason").text, "Unmount and Open need the drive mounted.")
-        compare(findChild(panel, "mountPoint").text, "Not mounted")
-        compare(findChild(panel, "usageText").text, "16.0 GB")
+        compare(findChild(panel, "reason").text, "Open needs the drive mounted.")
+        compare(findChild(panel, "mountPoint").visible, false)
+        compare(findChild(panel, "usageText").text, "Not mounted")
+        // No reading: the quiet track, no percentage, the size still beside it.
+        compare(findChild(panel, "usage").value, -1)
+        compare(findChild(panel, "percentText").visible, false)
+        compare(findChild(panel, "totalText").text, "16.0 GB")
+    }
+
+    function test_an_internal_card_has_no_eject() {
+        var panel = make(panelComponent)
+        panel.snapshot = snapshot([mounted({ internal: true, removable: false, label: "Data",
+                                             model: "Samsung SSD 980", fstype: "ext4",
+                                             mountpoint: "/run/media/juan/Data" })])
+        compare(findChild(panel, "eject").visible, false)
+        compare(findChild(panel, "kindIcon").icon, "hard_drive")
+        compare(findChild(panel, "caption").text, "Internal · Samsung SSD 980 · ext4")
+        compare(descendants(panel, "reason").length, 0)
     }
 
     function test_every_action_leaves_as_the_shells_argv() {
