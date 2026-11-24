@@ -117,6 +117,26 @@ TestCase {
 
     // --- the plain logic -----------------------------------------------------
 
+    function test_a_meter_is_blue_with_room_orange_as_it_fills_red_when_full() {
+        compare(Disks.percent({ mounted: true, size: 100, used: 25 }), 25)
+        compare(Disks.percent({ mounted: false, size: 100, used: 25 }), -1)
+        compare(Disks.percent({ mounted: true, size: 0, used: 25 }), -1)
+        compare(Disks.tone({ mounted: true, size: 100, used: 20 }), "primary")
+        compare(Disks.tone({ mounted: true, size: 100, used: 75 }), "warning")
+        compare(Disks.tone({ mounted: true, size: 100, used: 95 }), "error")
+        compare(Disks.tone({ mounted: false, size: 100, used: 0 }), "primary")
+    }
+
+    function test_the_boot_list_names_a_drive_by_label_uuid_or_node() {
+        var stick = { label: "KINGSTON", uuid: "1A2B-3C4D", name: "/dev/sdb1" }
+        compare(Disks.withBoot("[]", "KINGSTON", true), '["KINGSTON"]')
+        verify(Disks.bootWanted('["kingston"]', stick))
+        compare(Disks.withBoot('["KINGSTON"]', "KINGSTON", false), "[]")
+        verify(Disks.bootWanted('["1A2B-3C4D"]', stick))
+        verify(Disks.bootWanted('["/dev/sdb1"]', stick))
+        verify(!Disks.bootWanted('["other"]', stick))
+    }
+
     function test_a_snapshot_is_ready_when_it_carries_a_device_list() {
         compare(Disks.ready(snapshot([])), true)
         compare(Disks.ready(snapshot([device({})])), true)

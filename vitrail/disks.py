@@ -111,13 +111,32 @@ def _removable(entry: dict) -> bool:
     return bool(entry.get("rm")) or bool(entry.get("hotplug")) or _text(entry.get("tran")) == "usb"
 
 
-def parse(text: str) -> list[dict]:
-    """The removable devices of one `lsblk --json` document, in lsblk's order.
+def _data(entry: dict) -> bool:
+    """An internal partition the bar may offer: a real filesystem, never the
+    one the system booted from (root, boot, ESP) and never swap."""
+    if _text(entry.get("type")) in IGNORED_TYPES:
+        return False
+    if _text(entry.get("name")).startswith(("loop", "zram")):
+        return False
+    if _text(entry.get("fstype")) in ("", "swap"):
+        return False
+    # The EFI system partition is a small unmounted vfat: no data to offer.
+    if _text(entry.get("fstype")) == "vfat" and _size(entry.get("size")) < 1024**3:
+        return False
+    for point in _mountpoints(entry):
+        if point == "/" or point.startswith(("/boot", "/efi")):
+            return False
+    return True
 
-    A disk with partitions contributes its partitions, each carrying the disk's
-    transport and model; a disk without partitions (an unpartitioned stick, or
-    one just powered off) contributes itself. An unreadable document is no
-    devices, never an exception.
+
+def parse(text: str) -> list[dict]:
+    """The drives the bar offers, in lsblk's order.
+
+    A removable drive is always listed (an ejected stick has no filesystem to
+    check); an internal one only when it holds a data filesystem that is not
+    the system's own. A disk with partitions contributes them, each carrying
+    the disk's transport and model; a disk without partitions contributes
+    itself. An unreadable document is no devices, never an exception.
     """
     try:
         document = json.loads(text)
@@ -127,16 +146,20 @@ def parse(text: str) -> list[dict]:
         return []
     found: list[dict] = []
     for disk in document.get("blockdevices") or []:
-        if not isinstance(disk, dict) or not _removable(disk):
+        if not isinstance(disk, dict):
             continue
+        removable = _removable(disk)
         children = [child for child in disk.get("children") or [] if isinstance(child, dict)]
-        if not children:
-            found.append(_device(disk, disk))
-            continue
-        for child in children:
-            if _text(child.get("type")) in IGNORED_TYPES or _text(child.get("name")).startswith(("loop", "zram")):
+        entries = children if children else [disk]
+        for entry in entries:
+            if _text(entry.get("type")) in IGNORED_TYPES or _text(entry.get("name")).startswith(("loop", "zram")):
                 continue
-            found.append(_device(child, disk))
+            if not removable and not _data(entry):
+                continue
+            device = _device(entry, disk)
+            device["removable"] = removable
+            device["internal"] = not removable
+            found.append(device)
     return found
 
 

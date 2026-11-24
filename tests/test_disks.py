@@ -225,6 +225,8 @@ class ParseTests(unittest.TestCase):
                 "mountpoint": "/run/media/juan/KINGSTON",
                 "used": None,
                 "free": None,
+                "removable": True,
+                "internal": False,
             },
         )
 
@@ -241,6 +243,38 @@ class ParseTests(unittest.TestCase):
 
     def test_a_fixed_nvme_and_a_loop_and_zram_are_not_removable(self) -> None:
         self.assertEqual(disks.parse(FIXED_AND_LOOP), [])
+
+    def test_an_internal_data_partition_is_listed_and_the_system_is_not(self) -> None:
+        # The bar's widget shows internal drives too (with their mount-at-start
+        # option), but never the disk the system booted from.
+        document = """\
+        {"blockdevices": [
+          {"name": "nvme0n1", "rm": false, "hotplug": false, "tran": "nvme",
+           "mountpoints": [], "fstype": null, "label": null, "uuid": null,
+           "size": 1024209543168, "model": "Samsung SSD 990 PRO", "type": "disk",
+           "children": [
+             {"name": "nvme0n1p1", "rm": false, "hotplug": false, "tran": null,
+              "mountpoints": ["/"], "fstype": "btrfs", "label": "arch",
+              "uuid": "a1b2c3d4-0000-4000-8000-111122223333", "size": 100000000000, "type": "part"},
+             {"name": "nvme0n1p2", "rm": false, "hotplug": false, "tran": null,
+              "mountpoints": [], "fstype": "ext4", "label": "Datos",
+              "uuid": "b2c3d4e5-0000-4000-8000-222233334444", "size": 900000000000, "type": "part"}
+           ]},
+          {"name": "sda", "rm": false, "hotplug": false, "tran": "sata",
+           "mountpoints": [], "fstype": null, "label": null, "uuid": null,
+           "size": 4000000000000, "model": "WDC WD40", "type": "disk",
+           "children": [
+             {"name": "sda1", "rm": false, "hotplug": false, "tran": null,
+              "mountpoints": ["/run/media/juan/Backup"], "fstype": "ntfs", "label": "Backup",
+              "uuid": "c3d4e5f6-0000-4000-8000-333344445555", "size": 4000000000000, "type": "part"}
+           ]}
+        ]}"""
+        found = disks.parse(document)
+        names = [one["name"] for one in found]
+        self.assertEqual(names, ["/dev/nvme0n1p2", "/dev/sda1"])
+        self.assertTrue(all(one["internal"] and not one["removable"] for one in found))
+        self.assertEqual(found[1]["mountpoint"], "/run/media/juan/Backup")
+        self.assertTrue(found[1]["mounted"])
 
     def test_an_ejected_stick_is_still_a_connected_device(self) -> None:
         found = disks.parse(EJECTED)
@@ -326,11 +360,13 @@ class StateTests(unittest.TestCase):
             [
                 "free",
                 "fstype",
+                "internal",
                 "label",
                 "model",
                 "mounted",
                 "mountpoint",
                 "name",
+                "removable",
                 "size",
                 "transport",
                 "used",

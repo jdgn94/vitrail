@@ -1967,7 +1967,26 @@ ShellRoot {
 
     // Automount, on the element's own snapshot: no polling loop and no second
     // timer. A newly seen drive is recorded before its mount starts.
+    // The internal drives the owner asked to mount when the bar starts. One
+    // try per session each: a drive that is already mounted is left alone.
+    property bool disksBootDone: false
+
+    function mountBootDisks(snapshot) {
+        if (shell.disksBootDone || !Disks.ready(snapshot))
+            return
+        shell.disksBootDone = true
+        var wanted = Disks.parseBoot(shell.prefs.disksBootMount || "")
+        if (wanted.length === 0)
+            return
+        var list = snapshot.devices || []
+        for (var i = 0; i < list.length; i++) {
+            if (!list[i].mounted && list[i].internal && Disks.bootWanted(shell.prefs.disksBootMount || "", list[i]))
+                shell.disksAct(["mount", list[i].name])
+        }
+    }
+
     function considerDisks(snapshot) {
+        shell.mountBootDisks(snapshot)
         var fresh = Disks.automountCandidates(shell.disksTried, snapshot, shell.prefs.disksIgnore || "",
                                               shell.prefBool("disksAutomount", false))
         shell.disksTried = Disks.retainAttempted(shell.disksTried, snapshot)

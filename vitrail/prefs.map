@@ -97,6 +97,7 @@ bar updatesAurHelper
 # and the labels or UUIDs it leaves alone (one JSON array).
 bar disksAutomount
 bar disksIgnore
+bar disksBootMount
 # The containers bar element: the engine to use ("auto" follows docker, then
 # podman) and the containers pinned first in the popup (one JSON array of names).
 bar containersEngine

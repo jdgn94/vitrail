@@ -113,6 +113,55 @@ function space(device) {
     return humanSize(device.used) + " / " + humanSize(device.size)
 }
 
+// How full a mounted drive is, 0-100, or -1 when it has no reading (an
+// unmounted drive, or one whose usage could not be read).
+function percent(device) {
+    if (!device || !device.mounted)
+        return -1
+    var size = Number(device.size)
+    var used = Number(device.used)
+    if (!isFinite(size) || !isFinite(used) || size <= 0 || used < 0)
+        return -1
+    return Math.min(100, Math.round(used / size * 100))
+}
+
+// The meter's colour by how full the drive is: blue while there is room,
+// orange as it fills, red when it is nearly full. A drive without a reading
+// keeps the quiet blue.
+function tone(device) {
+    var share = percent(device)
+    if (share < 0)
+        return "primary"
+    if (share >= 90)
+        return "error"
+    if (share >= 70)
+        return "warning"
+    return "primary"
+}
+
+// The drives mounted when the bar starts: one JSON array of labels or UUIDs,
+// the same shape as the ignore list.
+function parseBoot(text) {
+    return parseIgnore(text)
+}
+
+function withBoot(text, entry, on) {
+    return withIgnore(text, entry, on)
+}
+
+// Whether this drive is in the boot list, by label, UUID or node.
+function bootWanted(text, device) {
+    if (!device)
+        return false
+    var list = parseBoot(text)
+    var names = [String(device.label || ""), String(device.uuid || ""), String(device.name || "")]
+    for (var i = 0; i < list.length; i++) {
+        if (matches(names, [list[i]]))
+            return true
+    }
+    return false
+}
+
 // The tooltip's second line: one drive says its own space, several say the
 // used and total of every connected one. An unmounted drive has no usage, so
 // its size stands in for it.

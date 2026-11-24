@@ -357,6 +357,82 @@ Item {
                         }
                     }
                 }
+
+                // Internal drives mounted when the bar starts, by label, UUID
+                // or node: udisksctl mounts them as the user, no root.
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    text: disksSection.t("bar.disks.boot")
+                }
+
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    opacity: 0.7
+                    wrapMode: Text.WordWrap
+                    text: disksSection.t("bar.disks.boot.help")
+                }
+
+                Repeater {
+                    model: Disks.parseBoot(page.prefs.disksBootMount)
+
+                    delegate: VitrailSettingRow {
+                        id: startup
+
+                        required property string modelData
+
+                        objectName: "disksBootEntry"
+
+                        Layout.fillWidth: true
+                        icon: "storage"
+                        label: startup.modelData
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailButton {
+                            objectName: "disksBootRemove"
+
+                            variant: "text"
+                            tone: "error"
+                            icon: "delete"
+                            onClicked: page.prefs.disksBootMount = Disks.withBoot(page.prefs.disksBootMount, startup.modelData, false)
+                        }
+                    }
+                }
+
+                VitrailText {
+                    Layout.fillWidth: true
+                    visible: Disks.parseBoot(page.prefs.disksBootMount).length === 0
+                    variant: "label"
+                    text: disksSection.t("bar.disks.boot.empty")
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailField {
+                        id: bootField
+
+                        Layout.fillWidth: true
+                        label: disksSection.t("bar.disks.boot.add")
+                    }
+
+                    VitrailButton {
+                        objectName: "disksBootAdd"
+
+                        Layout.alignment: Qt.AlignBottom
+                        variant: "tonal"
+                        icon: "add"
+                        text: disksSection.t("action.add")
+                        enabled: bootField.text.trim() !== ""
+                        onClicked: {
+                            page.prefs.disksBootMount = Disks.withBoot(page.prefs.disksBootMount, bootField.text, true)
+                            bootField.text = ""
+                        }
+                    }
+                }
             }
 
             BarElementSection {

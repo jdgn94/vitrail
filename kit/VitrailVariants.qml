@@ -39,6 +39,7 @@ QtObject {
         primary: { role: "primary", on: "accentForeground" },
         secondary: { role: "foreground", on: "surface" },
         info: { role: "info", on: "infoForeground" },
+        warning: { role: "warning", on: "warningForeground" },
         error: { role: "error", on: "errorForeground" }
     })
 

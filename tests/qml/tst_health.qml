@@ -192,7 +192,12 @@ TestCase {
         var fixed = []
         var shown = []
         var real = false
-        panel.fixRequested.connect(function (argv) { real = Array.isArray(argv); fixed.push(argv.join(" ")) })
+        // A QML signal hands a sequence as a QJSValue: length and indices,
+        // not an Array. What matters is that the argv arrived whole.
+        panel.fixRequested.connect(function (argv) {
+            real = !!argv && typeof argv.length === "number" && argv.length > 0
+            fixed.push(argv.join(" "))
+        })
         panel.logsRequested.connect(function (argv) { shown.push(argv.join(" ")) })
         var row = find(panel, "problemRow")[0]
         find(row, "fix")[0].clicked()

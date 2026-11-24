@@ -2,12 +2,14 @@ import QtQuick
 import ".."
 import "disks.js" as Disks
 
-// The disks bar element: a drive glyph that appears while a removable drive is
-// plugged in, from vitrail.disks' snapshot (BarSnapshot). "Only while active"
-// is the element's default mode (bar/elements.js): with nothing plugged in the
-// button has no drive to name and no popup to offer, so it leaves the bar
-// instead of holding an empty slot; "always" keeps the glyph in place for
-// anyone who wants the slot steady.
+// The disks bar element: one drive glyph that appears while a drive is
+// connected, from vitrail.disks' snapshot (BarSnapshot). The drives
+// themselves — each one's name, how full it is, its size, and its mount,
+// unmount and open actions — are in the popup, so the bar keeps one button
+// whatever is plugged in. "Only while active" is the element's default mode
+// (bar/elements.js): with no drive there is nothing to name and no popup to
+// offer, so it leaves the bar instead of holding an empty slot; "always" keeps
+// the glyph in place for anyone who wants the slot steady.
 BarElementBase {
     id: root
 

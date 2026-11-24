@@ -1513,5 +1513,9 @@
   "wallpaper.systemColor.custom": "Color personalizado",
   "wallpaper.systemColor.hex": "Código hex",
   "wallpaper.systemColor.use": "Usar",
-  "osd.displays.one": "Solo hay un monitor"
+  "osd.displays.one": "Solo hay un monitor",
+  "bar.disks.boot": "Montar al iniciar",
+  "bar.disks.boot.help": "Discos internos que se montan al arrancar la barra. Añade su etiqueta, UUID o nodo; se montan como tu usuario, con udisksctl.",
+  "bar.disks.boot.empty": "Ningún disco se monta al iniciar.",
+  "bar.disks.boot.add": "Etiqueta, UUID o /dev/…"
 }

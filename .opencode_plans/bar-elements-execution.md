@@ -308,3 +308,19 @@ data and UI halves are both green.
   preference is empty, and `onLayoutChanged` refuses to persist `""`/`{}`.
   `0d76827`. Still unknown which writer produced the first `{}`; the guards make
   it impossible to persist one from the editor path.
+- 2026-11-23: two real defects behind the owner's reports.
+  1. Dock clicks did nothing because Hyprland runs its config in Lua here:
+     `Hyprland.dispatch("workspace 2")` becomes `hl.dispatch(workspace 2)`, a
+     Lua syntax error that looks like success. `bar/hyprland.js` builds
+     `hl.dsp.focus({ workspace | window | monitor = … })`; dock, workspace
+     pills, launcher and OSD use it (`cf71baa`).
+  2. "Factory reset from Settings": Qt's INI reader took the unquoted
+     `barLayout={"order":…}` as the property default ("{}"), so the settings
+     window showed the factory bar and the next change persisted "{}".
+     `vitrail/prefs.py` now quotes values holding a separator or a quote, the
+     way QSettings writes them (`3667fdd`); the owner's bar.ini was rewritten
+     quoted and the settings window reads it back whole (checked with
+     Qt.labs.settings against the live file).
+- 2026-11-23: the dock now wears the launcher's icons (desktop entry icon via
+  `Workspaces.iconFor`, `a0570a5`). NetUsage's date-pinned test made
+  independent of the calendar (`4c6629c`).

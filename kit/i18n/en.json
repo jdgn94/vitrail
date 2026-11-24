@@ -1513,5 +1513,9 @@
   "wallpaper.systemColor.custom": "Custom color",
   "wallpaper.systemColor.hex": "Hex code",
   "wallpaper.systemColor.use": "Use",
-  "osd.displays.one": "Only one monitor"
+  "osd.displays.one": "Only one monitor",
+  "bar.disks.boot": "Mount at start",
+  "bar.disks.boot.help": "Internal drives mounted when the bar starts. Add a label, UUID or node; they are mounted as you, with udisksctl.",
+  "bar.disks.boot.empty": "No drive is mounted at start.",
+  "bar.disks.boot.add": "Label, UUID or /dev/…"
 }

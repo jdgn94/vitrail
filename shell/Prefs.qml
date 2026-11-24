@@ -84,6 +84,7 @@ QtObject {
     property alias updatesAurHelper: barFile.updatesAurHelper
     property alias disksAutomount: barFile.disksAutomount
     property alias disksIgnore: barFile.disksIgnore
+    property alias disksBootMount: barFile.disksBootMount
     property alias containersEngine: barFile.containersEngine
     property alias containersPinned: barFile.containersPinned
     property alias peripheralsHide: barFile.peripheralsHide
@@ -325,6 +326,9 @@ QtObject {
         // its own, and the labels or UUIDs it leaves alone (one JSON array).
         property bool disksAutomount: false
         property string disksIgnore: ""
+        // The internal drives mounted when the bar starts (labels, UUIDs or
+        // nodes, one JSON array).
+        property string disksBootMount: "[]"
         // The containers bar element: which engine to use ("auto" follows
         // docker, then podman) and the containers pinned first in its popup
         // (one JSON array of names).

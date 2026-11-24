@@ -22,7 +22,6 @@ Item {
     property bool busy: false
     // udisksctl's error text from the last failed action.
     property string error: ""
-
     signal settingsRequested()
     // One action of `python3 -m vitrail.disks`: mount/unmount/eject take the
     // device node, open takes its mount point.
@@ -128,19 +127,38 @@ Item {
                                 variant: "label"
                                 text: Disks.space(card.device)
                             }
+
+                            VitrailText {
+                                objectName: "totalText"
+
+                                variant: "label"
+                                opacity: 0.7
+                                text: Disks.humanSize(card.device.size)
+                            }
                         }
 
-                        VitrailSlider {
-                            objectName: "usage"
-
+                        RowLayout {
                             Layout.fillWidth: true
-                            size: "thin"
-                            continuous: true
-                            readOnly: true
-                            from: 0
-                            to: Math.max(1, Number(card.device.size) || 0)
-                            value: card.device.mounted && card.device.used !== null
-                                   && card.device.used !== undefined ? Number(card.device.used) : 0
+                            spacing: VitrailTokens.gap("sm")
+
+                            VitrailMeter {
+                                objectName: "usage"
+
+                                Layout.fillWidth: true
+                                value: {
+                                    var share = Disks.percent(card.device)
+                                    return share < 0 ? -1 : share / 100
+                                }
+                                tone: Disks.tone(card.device)
+                            }
+
+                            VitrailText {
+                                objectName: "percentText"
+
+                                variant: "label"
+                                visible: Disks.percent(card.device) >= 0
+                                text: Disks.percent(card.device) + " %"
+                            }
                         }
 
                         VitrailText {

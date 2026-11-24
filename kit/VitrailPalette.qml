@@ -16,6 +16,10 @@ QtObject {
     readonly property color accentForeground: data.on_primary || "#002f65"
     // Info leans on the tertiary tone so it still harmonises with the wallpaper.
     readonly property color info: data.tertiary || (dark ? "#a6c8ff" : "#2d5fa6")
+    // A usage meter as it fills: no wallpaper palette carries a warning
+    // role, so this is the one the design system fixes.
+    readonly property color warning: dark ? "#e8a23d" : "#9a5b00"
+    readonly property color warningForeground: dark ? "#3a2600" : "#ffffff"
     readonly property color infoForeground: data.on_tertiary || (dark ? "#00315f" : "#ffffff")
     readonly property color error: data.error || (dark ? "#ffb4ab" : "#ba1a1a")
     readonly property color errorForeground: data.on_error || (dark ? "#690005" : "#ffffff")
