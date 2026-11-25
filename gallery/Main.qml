@@ -46,6 +46,10 @@ Window {
     // Each preview is a full screen scaled down, so tokens keep real sizes.
     readonly property size screenSize: Qt.size(1280, 720)
     readonly property real scale: Number(Args.value("--scale", "0.24"))
+    // Demo data the clipboard bar's gallery cases read: empty strings and no
+    // copies, so the panels draw their own fallbacks.
+    readonly property var demoStrings: ({})
+    readonly property var demoClip: ({ entries: [] })
     // The pomodoro element's demo engine: the shape TimerEngine exposes, with
     // a running session, a paused one and a fresh one.
     readonly property var pomodoroRunning: ({
