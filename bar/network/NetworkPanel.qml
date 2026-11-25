@@ -2,12 +2,14 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Networking
+import ".."
 import "../kit"
 import "../kit/base"
 import "format.js" as Format
 import "network.js" as Network
 
-// Network popup: a status header, then Ethernet and Wi-Fi.
+// Network popup: a status header, then one card per Ethernet device and per
+// Wi-Fi network, each with its connect / disconnect button.
 // Sized to its content; the caller places it in the bar popup.
 Item {
     id: root
@@ -150,29 +152,40 @@ Item {
         // --- ethernet + wifi -------------------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("xs")
+            spacing: VitrailTokens.gap("sm")
 
             Repeater {
                 model: Networking.devices
 
-                delegate: Entry {
+                delegate: PopupCard {
                     id: wired
 
                     required property var modelData
+
+                    objectName: "wiredDevice"
 
                     visible: wired.modelData.type === DeviceType.Wired
                     icon: "lan"
                     active: wired.modelData.connected
                     title: wired.modelData.name
-                    subtitle: !wired.modelData.hasLink ? root.t("network.linkDown")
-                              : (wired.modelData.connected ? root.t("network.connected") : root.t("network.offline"))
-                                + (wired.modelData.linkSpeed > 0 ? " · " + wired.modelData.linkSpeed + " Mb/s" : "")
-                    action: wired.modelData.connected ? root.t("network.disconnect") : root.t("network.connect")
-                    onTriggered: {
-                        if (wired.modelData.connected)
-                            wired.modelData.disconnect()
-                        else if (wired.modelData.network)
-                            wired.modelData.network.connect()
+                    caption: !wired.modelData.hasLink ? root.t("network.linkDown")
+                             : (wired.modelData.connected ? root.t("network.connected") : root.t("network.offline"))
+                               + (wired.modelData.linkSpeed > 0 ? " · " + wired.modelData.linkSpeed + " Mb/s" : "")
+
+                    VitrailButton {
+                        objectName: "wiredAction"
+
+                        Layout.fillWidth: true
+                        variant: wired.modelData.connected ? "outlined" : "tonal"
+                        tone: wired.modelData.connected ? "secondary" : "primary"
+                        size: "sm"
+                        text: wired.modelData.connected ? root.t("network.disconnect") : root.t("network.connect")
+                        onClicked: {
+                            if (wired.modelData.connected)
+                                wired.modelData.disconnect()
+                            else if (wired.modelData.network)
+                                wired.modelData.network.connect()
+                        }
                     }
                 }
             }
@@ -216,28 +229,41 @@ Item {
 
             Scroller {
                 visible: root.hasWifi && Networking.wifiEnabled
+                visibleRows: 12
+                spacing: VitrailTokens.gap("sm")
 
                 Repeater {
                     model: root.wifiDevice ? root.wifiDevice.networks : []
 
-                    delegate: Entry {
+                    delegate: PopupCard {
                         id: wifi
 
                         required property var modelData
 
+                        objectName: "wifiNetwork"
+
                         width: parent.width
                         icon: Network.wifiGlyph(wifi.modelData.signalStrength)
                         active: wifi.modelData.connected
-                        busy: wifi.modelData.stateChanging
                         title: wifi.modelData.name
-                        subtitle: Math.round((wifi.modelData.signalStrength || 0) * 100) + "%"
-                                  + (wifi.modelData.connected ? " · " + root.t("network.connected") : "")
-                        action: wifi.modelData.connected ? root.t("network.disconnect") : root.t("network.connect")
-                        onTriggered: {
-                            if (wifi.modelData.connected)
-                                wifi.modelData.disconnect()
-                            else
-                                wifi.modelData.connect()
+                        caption: Math.round((wifi.modelData.signalStrength || 0) * 100) + "%"
+                                 + (wifi.modelData.connected ? " · " + root.t("network.connected") : "")
+
+                        VitrailButton {
+                            objectName: "wifiAction"
+
+                            Layout.fillWidth: true
+                            busy: wifi.modelData.stateChanging
+                            variant: wifi.modelData.connected ? "outlined" : "tonal"
+                            tone: wifi.modelData.connected ? "secondary" : "primary"
+                            size: "sm"
+                            text: wifi.modelData.connected ? root.t("network.disconnect") : root.t("network.connect")
+                            onClicked: {
+                                if (wifi.modelData.connected)
+                                    wifi.modelData.disconnect()
+                                else
+                                    wifi.modelData.connect()
+                            }
                         }
                     }
                 }

@@ -257,3 +257,20 @@ timeline, ratios), `motion.smooth`.
   action that a kind can never take is hidden (internal drives: no Eject).
 - Settings that act at start (mount at boot) live in the settings page, never
   in the popup.
+
+## Item cards everywhere (`bar/PopupCard.qml`)
+
+- The Disks card's shell is one component: `PopupCard { icon; title; caption;
+  active }` (glyph `primary` when active, `muted` otherwise; `tone` overrides it
+  for a severity), `trailing:` for one small control beside the name (a pin, a
+  `VitrailQuality`), and everything declared inside is the body column (`gap("sm")`).
+- A list item in a popup is a `PopupCard`: VPN connections, Ethernet, Wi-Fi,
+  Bluetooth devices, keyboard layouts, containers, update sources, health
+  problems, clipboard copies. The item's rows go in the body, then its actions
+  as `size: "sm"` buttons that fill the row; cards sit `gap("sm")` apart.
+- A card that is itself the choice (a layout, a copy) sets `clickable: true`
+  and handles `onChosen` (pointer, Enter, Space; hover lifts the fill to 0.12).
+- Empty, unreadable and "only while active" lines stay plain `VitrailText`s
+  outside the cards; a failed action is one `label` line (`actionError`) under
+  the list.
+- `bar/network/Entry.qml` remains the OSD's compact device row only.

@@ -1765,6 +1765,75 @@ Window {
 
         VitrailText {
             variant: "title"
+            text: "PopupCard · active with a badge and an action × idle × a severity tone × a choice"
+        }
+
+        Row {
+            spacing: VitrailTokens.gap("lg")
+
+            PopupCard {
+                width: VitrailTokens.size("display") * 12
+                icon: "shield_lock"
+                active: true
+                title: "Mullvad"
+                caption: "se · Stockholm"
+                trailing: VitrailQuality {
+                    level: "good"
+                    text: "18 ms"
+                }
+
+                VitrailButton {
+                    Layout.fillWidth: true
+                    variant: "outlined"
+                    tone: "secondary"
+                    size: "sm"
+                    text: "Disconnect"
+                }
+            }
+
+            PopupCard {
+                width: VitrailTokens.size("display") * 12
+                icon: "deployed_code"
+                title: "postgres"
+                caption: "postgres:16 · Exited"
+
+                VitrailButton {
+                    Layout.fillWidth: true
+                    variant: "tonal"
+                    tone: "primary"
+                    size: "sm"
+                    icon: "play_arrow"
+                    text: "Start"
+                }
+            }
+
+            PopupCard {
+                width: VitrailTokens.size("display") * 12
+                icon: "priority_high"
+                tone: "error"
+                title: "pipewire.service failed"
+                caption: "Error"
+
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    wrapMode: Text.WordWrap
+                    text: "PipeWire multimedia service"
+                }
+            }
+
+            PopupCard {
+                width: VitrailTokens.size("display") * 12
+                icon: "language"
+                active: true
+                clickable: true
+                title: "English (US)"
+                caption: "AT Translated Set 2 keyboard"
+            }
+        }
+
+        VitrailText {
+            variant: "title"
             text: "HealthPanel · problems with Fix and Logs × the bar's own failure × a clean machine"
         }
 

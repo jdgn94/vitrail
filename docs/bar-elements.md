@@ -62,7 +62,8 @@ skips this part and keeps the rest.
    belongs by default (an old saved layout appends it to the end of its group).
 2. `bar/layouts.js`: add `"<id>"` to `DEFAULT_HIDDEN.bar`.
 3. Button and panel in `bar/<id>/`, from `kit/` only: no literal colour, radius,
-   duration or spacing. Add `import "<id>"` to `bar/shell.qml`.
+   duration or spacing; a list in the popup is one `PopupCard` (`import ".."`)
+   per item. Add `import "<id>"` to `bar/shell.qml`.
 4. `bar/shell.qml`: a `BarSnapshot` if it has data; a `Component { id:
    <id>Widget }` next to `sampleWidget` (click → `togglePopup`, hover →
    `tooltips.hover` + `hoverPopup`, `showMode`); `case "<id>"` in

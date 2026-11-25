@@ -355,23 +355,23 @@ through files:
 ## Popup content (bar/network/NetworkPanel.qml, VpnPanel.qml)
 
 Internet and VPN are separate bar buttons and popouts (`network`, `vpn`); they
-share `Entry.qml` and `Scroller.qml`, and `network.js` / `vpn.js` hold the
-pure helpers (tested in `tst_network.qml`, `tst_vpn.qml`).
+share `Scroller.qml` (cards `gap("sm")` apart), and `network.js` / `vpn.js` hold
+the pure helpers (tested in `tst_network.qml`, `tst_vpn.qml`).
 
 - Status header: glyph on a tinted disc (`size("display")`), `subtitle`
   title, `content` status line, optional primary pill badge (the VPN panel
   shows the provider of the tunnel that is up).
-- `Entry` rows: fixed-width glyph slot (glyph widths vary), title + `label`
-  detail, a `VitrailButton` (`tonal` to connect, `glass` on the active row).
-  Active row tinted primary 0.14; others foreground 0.06 on hover (opaque
-  `VitrailTokens.solid` fills, shown only while active or hovered).
+- Connections, Ethernet, Wi-Fi and Bluetooth devices are `PopupCard`s (see
+  `references/popups.md`, "Item cards everywhere"): glyph, name, caption, the
+  VPN quality as `trailing`, and the connect / disconnect button (`tonal`
+  primary to connect, `outlined` secondary on the active one) filling the row.
 - Connection quality: `kit/base/VitrailQuality` (signal glyph + measurement
   in one colour: good `primary`, fair `info`, poor `error`, unknown `muted`),
   levels from `Vpn.level` in `bar/network/vpn.js` (good < 100 ms and no loss,
   fair < 250 ms and at most 10 % loss, poor; no latency is unknown, shown
-  "—"). `Entry` takes optional `quality` / `qualityText`; the settings VPN
-  list shows it for every connection with the level word added.
-- Long lists go in a `Scroller` capped at about 8 rows.
+  "—"). The VPN card shows it as its `trailing`; the settings VPN list shows
+  it for every connection with the level word added.
+- Long lists go in a `Scroller` (`visibleRows: 12` for cards, about four).
 - State icons: Wi-Fi `signal_wifi_0_bar` → `network_wifi_{1,2,3}_bar` →
   `signal_wifi_4_bar`, offline `signal_wifi_off`, ethernet `lan`, VPN
   `shield_lock` (filled) / `shield`, also on the bar's VPN button.

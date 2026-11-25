@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "health.js" as Health
 
-// The health element's popup: one row per problem (a severity dot, the title,
-// the detail wrapped and capped) with the buttons the problem allows: Fix runs
+// The health element's popup: one card per problem (a severity glyph in its
+// tone, the title over the severity, the detail wrapped and capped) with the
+// buttons the problem allows: Fix runs
 // its argv and Logs shows its output, both in a terminal the user can see. A
 // clean machine gets one calm line. The gear opens the element's block in
 // Settings → Bar elements.
@@ -26,7 +28,7 @@ Item {
 
     readonly property var problems: Health.problems(root.snapshot, root.failed)
     readonly property bool ready: Health.ready(root.snapshot)
-    // About six problems fit before the list scrolls.
+    // About four problem cards fit before the list scrolls.
     readonly property real listMax: VitrailTokens.size("display") * Health.ROW_LIMIT * 2
 
     function t(key) {
@@ -116,43 +118,22 @@ Item {
                 id: rows
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.gap("sm")
 
                 Repeater {
                     model: root.problems
 
-                    delegate: ColumnLayout {
+                    delegate: PopupCard {
                         id: row
 
                         required property var modelData
 
                         objectName: "problemRow"
 
-                        Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("xs")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailIcon {
-                                objectName: "severity"
-
-                                icon: "circle"
-                                size: "sm"
-                                container: false
-                                tone: Health.tone(row.modelData.severity)
-                            }
-
-                            VitrailText {
-                                objectName: "title"
-
-                                Layout.fillWidth: true
-                                variant: "label"
-                                elide: Text.ElideRight
-                                text: Health.title(row.modelData, root.t)
-                            }
-                        }
+                        icon: row.modelData.severity === "error" ? "priority_high" : "warning"
+                        tone: Health.tone(row.modelData.severity)
+                        title: Health.title(row.modelData, root.t)
+                        caption: root.t("bar.health.severity." + (row.modelData.severity === "error" ? "error" : "warning"))
 
                         VitrailText {
                             objectName: "detail"
@@ -160,7 +141,6 @@ Item {
                             Layout.fillWidth: true
                             visible: text !== ""
                             variant: "label"
-                            opacity: 0.7
                             wrapMode: Text.WordWrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
@@ -168,13 +148,14 @@ Item {
                         }
 
                         RowLayout {
-                            Layout.alignment: Qt.AlignRight
+                            Layout.fillWidth: true
                             visible: Health.hasArgv(row.modelData.fix) || Health.hasArgv(row.modelData.logs)
                             spacing: VitrailTokens.gap("sm")
 
                             VitrailButton {
                                 objectName: "logs"
 
+                                Layout.fillWidth: true
                                 visible: Health.hasArgv(row.modelData.logs)
                                 variant: "tonal"
                                 tone: "secondary"
@@ -187,6 +168,7 @@ Item {
                             VitrailButton {
                                 objectName: "fix"
 
+                                Layout.fillWidth: true
                                 visible: Health.hasArgv(row.modelData.fix)
                                 variant: "tonal"
                                 tone: "primary"

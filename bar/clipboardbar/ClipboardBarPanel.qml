@@ -1,14 +1,17 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "../clipboard"
 import "../clipboard/clipboard.js" as Clipboard
 import "clipboardbar.js" as ClipboardBar
 
-// The clipboard element's popup: the newest copies, each with the same rich
-// preview the history shows on hover (an image, a path or the source's styled
-// text), and one button that opens the full history. The data is the shell's
+// The clipboard element's popup: the newest copies, one card each (its kind,
+// the image's size, and the same rich preview the history shows on hover: an
+// image, a path or the source's styled text; the newest, which is what the
+// clipboard holds now, has the primary glyph); a click on a card copies it
+// again, and one button opens the full history. The data is the shell's
 // own history list; the gear opens the element's block in Settings.
 Item {
     id: root
@@ -111,17 +114,19 @@ Item {
                 id: rowsColumn
 
                 width: parent.width
-                spacing: VitrailTokens.gap("xs")
+                spacing: VitrailTokens.gap("sm")
 
                 Repeater {
                     model: root.rows
 
-                    delegate: Item {
+                    delegate: PopupCard {
                         id: row
 
                         required property var modelData
+                        required property int index
 
                         readonly property var image: Clipboard.imageOf(row.modelData.preview)
+                        readonly property string kind: Clipboard.kind(row.modelData)
                         readonly property var previewData: row.image
                             ? ({ kind: "image" })
                             : (root.previews[row.modelData.id]
@@ -130,38 +135,21 @@ Item {
                         objectName: "clipboardRow"
 
                         width: parent.width
-                        height: Math.max(preview.implicitHeight, VitrailTokens.size("body"))
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: VitrailTokens.radius * 0.75
-                            color: hover.hovered
-                                   ? Qt.rgba(VitrailTokens.color("foreground").r,
-                                             VitrailTokens.color("foreground").g,
-                                             VitrailTokens.color("foreground").b, 0.06)
-                                   : "transparent"
-                        }
+                        icon: row.kind === "image" ? "image" : row.kind === "link" ? "link" : "content_paste"
+                        active: row.index === 0
+                        title: root.t("bar.clipboardbar.kind." + row.kind)
+                        caption: row.image ? ClipboardBar.label(row.modelData) : ""
+                        clickable: true
+                        onChosen: root.copyRequested(row.modelData.id)
 
                         ClipboardPreview {
-                            id: preview
-
                             objectName: "clipboardPreview"
 
-                            width: row.width
+                            Layout.fillWidth: true
                             compact: true
                             shown: true
                             preview: row.previewData
                             image: row.image ? (root.thumbs[row.modelData.id] || "") : ""
-                        }
-
-                        HoverHandler {
-                            id: hover
-
-                            cursorShape: Qt.PointingHandCursor
-                        }
-
-                        TapHandler {
-                            onTapped: root.copyRequested(row.modelData.id)
                         }
                     }
                 }

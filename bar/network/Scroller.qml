@@ -10,6 +10,8 @@ Flickable {
 
     // How many rows stay visible before the list scrolls.
     property int visibleRows: 8
+    // The gap between rows; a list of cards takes the cards' own.
+    property alias spacing: column.spacing
 
     Layout.fillWidth: true
     Layout.preferredHeight: Math.min(column.implicitHeight, VitrailTokens.size("display") * root.visibleRows)

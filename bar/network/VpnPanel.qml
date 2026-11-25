@@ -1,13 +1,14 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Io
+import ".."
 import "../kit"
 import "../kit/base"
 import "format.js" as Format
 import "vpn.js" as Vpn
 
-// VPN popup: the tunnel at a glance, then every imported connection with its
-// connect / disconnect button and its quality (ping and level, measured by
+// VPN popup: the tunnel at a glance, then one card per imported connection
+// with its connect / disconnect button and its quality (ping and level, measured by
 // `vitrail.network probe`, which the settings window also runs). Sized to its
 // content; the caller places it in the bar popup.
 //
@@ -147,30 +148,45 @@ Item {
 
             Scroller {
                 visible: root.connections.length > 0
+                visibleRows: 12
+                spacing: VitrailTokens.gap("sm")
 
                 Repeater {
                     model: root.connections
 
-                    delegate: Entry {
+                    delegate: PopupCard {
                         id: connection
 
                         required property var modelData
 
+                        objectName: "vpnConnection"
+
                         width: parent.width
                         icon: connection.modelData.active ? "shield_lock" : "shield"
                         active: connection.modelData.active
-                        busy: root.pending === connection.modelData.id
                         title: Vpn.title(connection.modelData.name)
-                        subtitle: Vpn.detail(connection.modelData)
-                        quality: Vpn.level(root.quality[connection.modelData.id])
-                        qualityText: Vpn.latency(root.quality[connection.modelData.id])
-                        action: connection.modelData.active ? root.t("network.disconnect") : root.t("network.connect")
-                        onTriggered: {
-                            root.pending = connection.modelData.id
-                            if (connection.modelData.active)
-                                root.runCommand(["vitrail-vpn", "disconnect"])
-                            else
-                                root.runCommand(["vitrail-vpn", "connect", connection.modelData.id])
+                        caption: Vpn.detail(connection.modelData)
+                        trailing: VitrailQuality {
+                            level: Vpn.level(root.quality[connection.modelData.id])
+                            text: Vpn.latency(root.quality[connection.modelData.id])
+                        }
+
+                        VitrailButton {
+                            objectName: "vpnAction"
+
+                            Layout.fillWidth: true
+                            busy: root.pending === connection.modelData.id
+                            variant: connection.modelData.active ? "outlined" : "tonal"
+                            tone: connection.modelData.active ? "secondary" : "primary"
+                            size: "sm"
+                            text: connection.modelData.active ? root.t("network.disconnect") : root.t("network.connect")
+                            onClicked: {
+                                root.pending = connection.modelData.id
+                                if (connection.modelData.active)
+                                    root.runCommand(["vitrail-vpn", "disconnect"])
+                                else
+                                    root.runCommand(["vitrail-vpn", "connect", connection.modelData.id])
+                            }
                         }
                     }
                 }

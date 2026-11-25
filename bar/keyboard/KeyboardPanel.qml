@@ -1,12 +1,13 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
-import "../network"
 import "keyboard.js" as Keyboard
 
-// The layout switcher: one row per layout of the added keyboards, with the
-// keyboard names and the quick-switch combination in its description.
+// The layout switcher: one card per layout of the added keyboards, with the
+// keyboard names and the quick-switch combination in its caption. The card is
+// the choice: a click (or Enter) switches to its layout.
 Item {
     id: root
 
@@ -77,15 +78,17 @@ Item {
         Repeater {
             model: root.rows
 
-            delegate: Entry {
+            delegate: PopupCard {
                 required property var modelData
 
-                Layout.fillWidth: true
+                objectName: "layoutCard"
+
                 icon: "language"
                 title: modelData.title
-                subtitle: modelData.subtitle
+                caption: modelData.subtitle
                 active: modelData.active
-                onTriggered: root.layoutRequested(modelData.key)
+                clickable: true
+                onChosen: root.layoutRequested(modelData.key)
             }
         }
     }

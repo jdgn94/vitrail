@@ -1,10 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "containers.js" as Containers
 
-// The containers element's popup: one row per container with its name, its
+// The containers element's popup: one card per container with its name, its
 // image, its state and health, its ports, and the buttons its state allows
 // (Start while stopped, Stop while running, Logs always, in the shell's
 // terminal). Pinned containers come first and carry a pin toggle. A machine
@@ -34,8 +35,8 @@ Item {
     readonly property var rows: Containers.ordered(root.snapshot, root.pinned)
     readonly property string engineError: root.ready && root.engine !== ""
                                             && root.snapshot.error ? String(root.snapshot.error) : ""
-    // About five rows fit before the list starts to scroll.
-    readonly property real listMax: VitrailTokens.size("display") * 10
+    // About four cards fit before the list starts to scroll.
+    readonly property real listMax: VitrailTokens.size("display") * 16
 
     function t(key) {
         var value = root.strings[key]
@@ -122,12 +123,12 @@ Item {
                 id: cards
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.gap("sm")
 
                 Repeater {
                     model: root.rows
 
-                    delegate: ColumnLayout {
+                    delegate: PopupCard {
                         id: card
 
                         required property var modelData
@@ -138,71 +139,39 @@ Item {
 
                         objectName: "container"
 
-                        Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("xs")
+                        icon: "deployed_code"
+                        active: card.up
+                        title: card.container.name || ""
+                        caption: [card.container.image || "", root.stateLabel(card.container)]
+                                 .filter(function (part) { return part !== "" }).join(" · ")
+                        trailing: VitrailButton {
+                            objectName: "pin"
 
-                        RowLayout {
+                            variant: card.pinned ? "tonal" : "plain"
+                            tone: card.pinned ? "primary" : "secondary"
+                            size: "sm"
+                            icon: "push_pin"
+                            onClicked: root.pinRequested(card.container.name, !card.pinned)
+                        }
+
+                        VitrailText {
+                            objectName: "containerPorts"
+
                             Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailIcon {
-                                icon: "deployed_code"
-                                color: VitrailTokens.color("muted")
-                            }
-
-                            VitrailText {
-                                objectName: "containerName"
-
-                                Layout.fillWidth: true
-                                variant: "body"
-                                elide: Text.ElideRight
-                                text: card.container.name || ""
-                            }
-
-                            VitrailText {
-                                objectName: "containerImage"
-
-                                Layout.maximumWidth: VitrailTokens.size("display") * 10
-                                variant: "label"
-                                elide: Text.ElideRight
-                                text: card.container.image || ""
-                            }
-
-                            VitrailText {
-                                objectName: "containerState"
-
-                                variant: "label"
-                                text: root.stateLabel(card.container)
-                            }
-
-                            VitrailButton {
-                                objectName: "pin"
-
-                                variant: card.pinned ? "tonal" : "plain"
-                                tone: card.pinned ? "primary" : "secondary"
-                                size: "sm"
-                                icon: "push_pin"
-                                onClicked: root.pinRequested(card.container.name, !card.pinned)
-                            }
+                            visible: (card.container.ports || "") !== ""
+                            variant: "label"
+                            elide: Text.ElideRight
+                            text: card.container.ports || ""
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: VitrailTokens.gap("sm")
 
-                            VitrailText {
-                                objectName: "containerPorts"
-
-                                Layout.fillWidth: true
-                                visible: (card.container.ports || "") !== ""
-                                variant: "label"
-                                elide: Text.ElideRight
-                                text: card.container.ports || ""
-                            }
-
                             VitrailButton {
                                 objectName: "start"
 
+                                Layout.fillWidth: true
                                 visible: !card.up
                                 variant: "tonal"
                                 tone: "primary"
@@ -216,6 +185,7 @@ Item {
                             VitrailButton {
                                 objectName: "stop"
 
+                                Layout.fillWidth: true
                                 visible: card.up
                                 variant: "tonal"
                                 tone: "secondary"
@@ -229,6 +199,7 @@ Item {
                             VitrailButton {
                                 objectName: "logs"
 
+                                Layout.fillWidth: true
                                 variant: "plain"
                                 tone: "secondary"
                                 size: "sm"

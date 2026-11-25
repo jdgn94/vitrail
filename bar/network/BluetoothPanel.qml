@@ -1,14 +1,14 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "../launcher"
 import "../launcher/commands.js" as Commands
 import "../devices/devices.js" as Devices
-import "Entry.qml"
 
 // The Bluetooth tab of the connection popup: the adapter's switch, a scan, and
-// the paired and nearby peripherals. The state is `vitrail.network bluetooth`,
+// one card per paired and nearby peripheral. The state is `vitrail.network bluetooth`,
 // the same read the settings window's Connection page uses; every action asks
 // the shell for a fresh copy (see bar/shell.qml).
 Item {
@@ -95,19 +95,30 @@ Item {
         Repeater {
             model: root.info.powered ? root.info.paired : []
 
-            delegate: Entry {
+            delegate: PopupCard {
                 required property var modelData
+
+                objectName: "pairedDevice"
 
                 icon: modelData.connected ? "bluetooth_connected" : "bluetooth"
                 active: modelData.connected
-                busy: actionRun.busy
                 title: modelData.name
-                subtitle: root.subtitle(modelData)
-                action: modelData.connected ? root.t("network.disconnect") : root.t("network.connect")
-                onTriggered: actionRun.run(modelData.connected
-                                        ? Commands.bluetoothDisconnect(modelData.mac)
-                                        : Commands.bluetoothConnect(modelData.mac),
-                                        modelData.mac)
+                caption: root.subtitle(modelData)
+
+                VitrailButton {
+                    objectName: "pairedAction"
+
+                    Layout.fillWidth: true
+                    busy: actionRun.busy
+                    variant: modelData.connected ? "outlined" : "tonal"
+                    tone: modelData.connected ? "secondary" : "primary"
+                    size: "sm"
+                    text: modelData.connected ? root.t("network.disconnect") : root.t("network.connect")
+                    onClicked: actionRun.run(modelData.connected
+                                            ? Commands.bluetoothDisconnect(modelData.mac)
+                                            : Commands.bluetoothConnect(modelData.mac),
+                                            modelData.mac)
+                }
             }
         }
 
@@ -121,16 +132,26 @@ Item {
         Repeater {
             model: root.info.powered ? root.info.nearby : []
 
-            delegate: Entry {
+            delegate: PopupCard {
                 required property var modelData
 
+                objectName: "nearbyDevice"
+
                 icon: "bluetooth"
-                active: false
-                busy: actionRun.busy
                 title: modelData.name
-                subtitle: root.subtitle(modelData)
-                action: root.t("network.connect")
-                onTriggered: actionRun.run(Commands.bluetoothConnect(modelData.mac), modelData.mac)
+                caption: root.subtitle(modelData)
+
+                VitrailButton {
+                    objectName: "nearbyAction"
+
+                    Layout.fillWidth: true
+                    busy: actionRun.busy
+                    variant: "tonal"
+                    tone: "primary"
+                    size: "sm"
+                    text: root.t("network.connect")
+                    onClicked: actionRun.run(Commands.bluetoothConnect(modelData.mac), modelData.mac)
+                }
             }
         }
     }

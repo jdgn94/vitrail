@@ -1,10 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "updates.js" as Updates
 
-// The updates element's popup: one block per enabled source with its count and
+// The updates element's popup: one card per enabled source with its count and
 // its rows (`name  from → to`), the failures as a calm line each, a refresh,
 // and a per-source Update button that runs the snapshot's own argv in a kitty
 // terminal. The rows a source cannot fit become "and N more". The gear opens
@@ -23,8 +24,8 @@ Item {
 
     readonly property bool ready: Updates.ready(root.snapshot)
     readonly property var sourceList: Updates.sourcesOf(root.snapshot)
-    // The blocks fit about eight text lines before the list starts to scroll.
-    readonly property real listMax: VitrailTokens.size("display") * 8
+    // About two full cards fit before the list starts to scroll.
+    readonly property real listMax: VitrailTokens.size("display") * 12
 
     function t(key) {
         var value = root.strings[key]
@@ -97,12 +98,12 @@ Item {
                 id: blocks
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.gap("sm")
 
                 Repeater {
                     model: root.sourceList
 
-                    delegate: ColumnLayout {
+                    delegate: PopupCard {
                         id: block
 
                         required property string modelData
@@ -113,25 +114,12 @@ Item {
 
                         objectName: "sourceBlock"
 
-                        Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("xs")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailText {
-                                Layout.fillWidth: true
-                                variant: "label"
-                                elide: Text.ElideRight
-                                text: root.t("bar.updates.source." + block.modelData)
-                            }
-
-                            VitrailText {
-                                variant: "label"
-                                text: block.rows.length
-                            }
-                        }
+                        icon: "update"
+                        active: block.rows.length > 0
+                        tone: block.failure !== "" ? "error" : (block.active ? "primary" : "muted")
+                        title: root.t("bar.updates.source." + block.modelData)
+                        caption: root.t(block.rows.length === 1 ? "bar.updates.tooltip.one" : "bar.updates.tooltip")
+                                 .replace("%1", block.rows.length)
 
                         Repeater {
                             model: Updates.shown(block.rows)
@@ -180,7 +168,7 @@ Item {
                         VitrailButton {
                             objectName: "update"
 
-                            Layout.alignment: Qt.AlignRight
+                            Layout.fillWidth: true
                             visible: block.rows.length > 0 && root.commandOf(block.modelData).length > 0
                             variant: "tonal"
                             tone: "secondary"
