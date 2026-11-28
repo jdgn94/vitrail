@@ -76,7 +76,7 @@ TestCase {
         id: palette
     }
 
-    SignalSpy { id: updates; signalName: "updateRequested" }
+    SignalSpy { id: updates; signalName: "updateAllRequested" }
     SignalSpy { id: refreshes; signalName: "refreshRequested" }
 
     function initTestCase() {
@@ -268,21 +268,28 @@ TestCase {
         var errors = descendants(panel, "sourceError").filter(function (item) { return item.visible })
         compare(errors.length, 1)
         compare(errors[0].text, "flatpak is not installed")
-        // A failed source has no rows, so it offers no Update button there.
-        var buttons = descendants(panel, "update").filter(function (item) { return item.visible })
-        compare(buttons.length, 1)
+        // One Update button for the whole popup, in the header.
+        compare(descendants(panel, "update").length, 0)
+        verify(findChild(panel, "updateAll").visible)
     }
 
-    function test_the_update_button_hands_the_snapshots_argv_to_the_shell() {
+    function test_the_single_update_button_hands_every_source_in_one_line() {
         var panel = makeItem(panelComponent)
         panel.snapshot = make([row("a", "1", "2")], [row("b", "1", "2")])
         updates.target = panel
         updates.clear()
-        var buttons = descendants(panel, "update").filter(function (item) { return item.visible })
-        compare(buttons.length, 2)
-        buttons[0].clicked()
+        var button = findChild(panel, "updateAll")
+        verify(button !== null && button.visible)
+        button.clicked()
         compare(updates.count, 1)
-        compare(updates.signalArguments[0][0], ["sudo", "pacman", "-Syu"])
+        compare(updates.signalArguments[0][0],
+                "'sudo' 'pacman' '-Syu' && 'paru' '-Sua'")
+    }
+
+    function test_a_clean_machine_has_no_update_button() {
+        var panel = makeItem(panelComponent)
+        panel.snapshot = make([], [], [])
+        verify(!findChild(panel, "updateAll").visible)
     }
 
     function test_the_refresh_button_asks_for_a_new_snapshot() {

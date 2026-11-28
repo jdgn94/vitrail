@@ -3,13 +3,14 @@ import QtQuick.Layouts
 import ".."
 import "../kit"
 import "../kit/base"
+import "../launcher/commands.js" as Commands
 import "updates.js" as Updates
 
 // The updates element's popup: one card per enabled source with its count and
 // its rows (`name  from → to`), the failures as a calm line each, a refresh,
-// and a per-source Update button that runs the snapshot's own argv in a kitty
-// terminal. The rows a source cannot fit become "and N more". The gear opens
-// the element's block in Settings → Bar elements.
+// and one Update button beside the gear that updates every source at once in a
+// kitty terminal. The rows a source cannot fit become "and N more". The gear
+// opens the element's block in Settings → Bar elements.
 Item {
     id: root
 
@@ -17,9 +18,9 @@ Item {
     property var snapshot: ({})
 
     signal settingsRequested()
-    // The argv of one source's "Update" action (`snapshot.commands`); the
-    // shell quotes it and opens it in the terminal.
-    signal updateRequested(var argv)
+    // Every source's command, quoted and joined for one shell line: the shell
+    // opens it in a terminal.
+    signal updateAllRequested(string line)
     signal refreshRequested()
 
     readonly property bool ready: Updates.ready(root.snapshot)
@@ -32,9 +33,18 @@ Item {
         return value === undefined ? key : value
     }
 
-    function commandOf(source) {
-        var commands = (root.snapshot || ({})).commands || ({})
-        return Array.isArray(commands[source]) ? commands[source] : []
+    // One shell line out of every source's command, quoted, so a single
+    // terminal window updates all of them in order.
+    function updateLine() {
+        var list = Updates.allCommands(root.snapshot)
+        var parts = []
+        for (var i = 0; i < list.length; i++) {
+            var words = []
+            for (var j = 0; j < list[i].length; j++)
+                words.push(Commands.quote(list[i][j]))
+            parts.push(words.join(" "))
+        }
+        return parts.join(" && ")
     }
 
     implicitWidth: 380
@@ -65,6 +75,19 @@ Item {
                 size: "sm"
                 icon: "refresh"
                 onClicked: root.refreshRequested()
+            }
+
+            VitrailButton {
+                objectName: "updateAll"
+
+                Layout.alignment: Qt.AlignTop
+                variant: "tonal"
+                tone: "primary"
+                size: "sm"
+                icon: "update"
+                text: root.t("bar.updates.update")
+                visible: root.ready && root.updateLine() !== ""
+                onClicked: root.updateAllRequested(root.updateLine())
             }
 
             VitrailPopupGear {
@@ -165,18 +188,6 @@ Item {
                             text: block.failure
                         }
 
-                        VitrailButton {
-                            objectName: "update"
-
-                            Layout.fillWidth: true
-                            visible: block.rows.length > 0 && root.commandOf(block.modelData).length > 0
-                            variant: "tonal"
-                            tone: "secondary"
-                            size: "sm"
-                            icon: "update"
-                            text: root.t("bar.updates.update")
-                            onClicked: root.updateRequested(root.commandOf(block.modelData))
-                        }
                     }
                 }
             }

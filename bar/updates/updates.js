@@ -75,6 +75,23 @@ function sourcesOf(snapshot) {
     })
 }
 
+// Every source with something to update and a command, in source order: the
+// popup's one Update button runs them one after another in a single terminal.
+function allCommands(snapshot) {
+    var table = (snapshot || ({})) && (snapshot || ({})).commands ? (snapshot || ({})).commands : ({})
+    var out = []
+    var sources = sourcesOf(snapshot)
+    for (var i = 0; i < sources.length; i++) {
+        var source = sources[i]
+        var list = Array.isArray(snapshot[source]) ? snapshot[source] : []
+        var argv = table[source]
+        if (list.length === 0 || !Array.isArray(argv) || argv.length === 0)
+            continue
+        out.push(argv)
+    }
+    return out
+}
+
 function errorOf(snapshot, source) {
     var errors = (snapshot || ({})).errors || ({})
     return errors[source] === undefined ? "" : String(errors[source])

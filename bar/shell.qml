@@ -700,10 +700,14 @@ ShellRoot {
 
     // The popup's Update: the snapshot's argv (vitrail.updates.command) in the
     // user's terminal, never silently from the bar.
-    function runUpdates(argv) {
-        if (!Array.isArray(argv) || argv.length === 0)
+    // One argv, or a shell line the popup already quoted and joined.
+    function runUpdates(command) {
+        var line = Array.isArray(command)
+                   ? command.map(Commands.quote).join(" ")
+                   : String(command || "").trim()
+        if (line === "")
             return
-        Quickshell.execDetached(Commands.runInTerminal(argv))
+        Quickshell.execDetached(["kitty", "--hold", "sh", "-c", line])
         shell.closePopup()
     }
 
@@ -6322,7 +6326,7 @@ ShellRoot {
                     UpdatesPanel {
                         strings: shell.strings
                         snapshot: updatesData.snapshot
-                        onUpdateRequested: function (argv) { shell.runUpdates(argv) }
+                        onUpdateAllRequested: function (line) { shell.runUpdates(line) }
                         onRefreshRequested: updatesData.refresh()
                         onSettingsRequested: shell.openSettingsAt("bar-elements", "updates")
                     }

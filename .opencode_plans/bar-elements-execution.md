@@ -324,3 +324,31 @@ data and UI halves are both green.
 - 2026-11-23: the dock now wears the launcher's icons (desktop entry icon via
   `Workspaces.iconFor`, `a0570a5`). NetUsage's date-pinned test made
   independent of the calendar (`4c6629c`).
+- 2026-11-24: disks rework (`66726ec`): the bar keeps one drive glyph; the
+  drives unfold in the popup. `vitrail/disks.py` lists internal data drives too
+  (never root/boot/ESP/swap) with `removable`/`internal`; the popup draws a
+  `VitrailMeter` that goes primary → warning (new tone, orange) → error at
+  70 %/90 %, plus the total size, mount point and mount/unmount/eject/open.
+  `disksBootMount` is the list mounted once per session at start.
+- 2026-11-24: the boot-mount switch belongs in Settings, not the popup (owner's
+  call): design of the popup and of the disks Settings section dispatched to
+  `claude-opus-5-5` (`bar-disks-design`), including how the settings page learns
+  the internal drives without a second dependency.
+- 2026-11-24: `test_health` fixed for a QML signal passing a sequence
+  (Array.isArray false); it had been failing since the merge, unnoticed in the
+  smoke.
+- 2026-11-24: disks design merged (`a6ac12a`, fast-forward): popup cards with a
+  removable/internal glyph, name/model/fs, three-tone meter (70/90 thresholds),
+  percent and total, used/total, mount point, Mount/Unmount in one slot, Open,
+  Eject only on removable, disabled reasons. Settings gets
+  `shell/pages/DisksBootList.qml`: a switch per internal drive writing its UUID
+  to `disksBootMount`, fed by `~/.cache/vitrail/disks.json`, which the bar's own
+  `vitrail.disks state` poll rewrites only when the list changes; the typed list
+  is the fallback when the file is missing. 1553 tests, 128 QML.
+- 2026-11-24: `bar/PopupCard.qml` (`6d83fbc`) is now the one item card (icon,
+  title, caption, active/tone, trailing slot, body, clickable/chosen) and backs
+  the VPN, Network (Ethernet/Wi-Fi/Bluetooth), Containers, Keyboard, Updates,
+  Health and clipboard-bar popups; signals, commands and objectNames unchanged,
+  DisksPanel left as the reference. New `tst_popup_card.qml` and a gallery row.
+- 2026-11-24: fixed the gallery's clipboard bar cases (`ced86e2`): demoStrings
+  and demoClip were read from the root and never declared.
