@@ -45,6 +45,7 @@ Item {
             delegate: BarEntry {
                 required property string modelData
 
+                objectName: "barPreviewElement-" + modelData
                 vertical: root.vertical
                 sourceComponent: root.componentFor(modelData)
                 onLoaded: root.loaded(modelData, item)

@@ -44,8 +44,9 @@ while there is something to say, or always.
 - A small pattern for data that comes from Python, with one snapshot over
   JSON and polling or a watch. It follows `vitrail/weather.py` and
   `vitrail/resources.py`.
-- A "Bar elements" section in settings that lists each element and links to
-  its options.
+- A section that lists each element and links to its options: first in
+  Settings, and since 2026-11-28 in the editor's Bar tab, under each
+  element's row (Settings → Bar elements is gone).
 
 **Done when:** a sample element can be added, moved, hidden and opened, with a
 tooltip and the popup's gear, and its tests pass.

@@ -106,10 +106,8 @@ QtObject {
         fullscreen: { metrics: "fullscreen", field: "lg", gap: "lg", label: "content", lines: 2, fill: true, motion: "slow" }
     })
 
-    // Wallpaper fit: inside the frame hole (follows panels) or the whole
-    // screen (never moves).
+    // Wallpaper fit: the picture covers the whole screen and never moves.
     readonly property var wallpaper: ({
-        frame: { fit: "frame", motion: "slow" },
         screen: { fit: "screen", motion: "slow" }
     })
 

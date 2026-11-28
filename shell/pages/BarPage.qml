@@ -19,6 +19,17 @@ Item {
     property var prefs
     property var strings
     property string tab: "frame"
+    // The element whose block the Elements tab brings into view; a caller
+    // (a popup's gear) asks for it as "elements:<id>".
+    property string focusElement: ""
+
+    Component.onCompleted: {
+        var at = page.tab.indexOf(":")
+        if (at <= 0)
+            return
+        page.focusElement = page.tab.slice(at + 1)
+        page.tab = page.tab.slice(0, at)
+    }
     // The languages Translate can write in (code, own name); "" follows the system's.
     readonly property var translateOptions: [{ key: "", label: page.t("bar.capture.translate.system") }].concat([
         ["en", "English"], ["es", "Español"], ["de", "Deutsch"], ["fr", "Français"], ["it", "Italiano"],
@@ -26,6 +37,9 @@ Item {
         ["ar", "العربية"], ["nl", "Nederlands"], ["pl", "Polski"], ["tr", "Türkçe"], ["hi", "हिन्दी"],
         ["sv", "Svenska"], ["uk", "Українська"]
     ].map(function (pair) { return { key: pair[0], label: pair[1] } }))
+    // ~/.cache/vitrail: the Elements tab's Disks block reads the bar's drive
+    // list from it.
+    property string cacheDir: ""
     // Hyprland's outputs as injected at launch; the per-monitor block below
     // only matters when there is more than one.
     property var monitors: ({ available: false, monitors: [] })
@@ -88,6 +102,7 @@ Item {
             Layout.fillWidth: true
             tabs: [
                 { key: "frame", icon: "crop_free", label: page.t("bar.tab.framePanels") },
+                { key: "elements", icon: "tune", label: page.t("bar.tab.elements") },
                 { key: "notifications", icon: "notifications", label: page.t("bar.section.notifications") },
                 { key: "osd", icon: "tune", label: page.t("bar.section.osd") },
                 { key: "widgets", icon: "timer", label: page.t("bar.section.widgets") },
@@ -100,11 +115,39 @@ Item {
             onSelected: page.tab = key
         }
 
+        // The elements' own blocks: a full-height page, not a section of the
+        // scroller, so every block keeps its own scroll and the gear can land
+        // on one.
+        Loader {
+            id: elementsTab
+
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // Built when asked for: the blocks are heavier than one section.
+            active: page.tab === "elements"
+            visible: page.tab === "elements"
+            sourceComponent: elementsPage
+        }
+
+        Component {
+            id: elementsPage
+
+            BarElementsTab {
+                palette: page.palette
+                prefs: page.prefs
+                strings: page.strings
+                cacheDir: page.cacheDir
+                focusElement: page.focusElement
+                onOpenCategory: function (category, tab) { page.tab = tab }
+            }
+        }
+
         Flickable {
             id: scroller
 
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: page.tab !== "elements"
             contentHeight: column.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true

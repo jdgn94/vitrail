@@ -7,7 +7,7 @@ import "caffeine.js" as Caffeine
 // The caffeine popup: the switch, the four durations and what the inhibitor
 // reports. The duration is only remembered (`caffeineMinutes`); the inhibitor
 // itself is Quickshell's, enabled in bar/shell.qml and gone when it is off.
-// The gear opens the element's block in Settings → Bar elements.
+// The gear opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

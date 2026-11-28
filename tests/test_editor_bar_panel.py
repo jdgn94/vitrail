@@ -86,6 +86,18 @@ class InPlaceEditorTests(unittest.TestCase):
         self.assertIn("BarEditTab {", self.mode)
         self.assertIn("PanelEditTab {", self.mode)
 
+    def test_the_bar_tab_holds_the_bar_and_the_editor_stays_one(self) -> None:
+        # The editor arranges the bar (look, order, chips); the elements'
+        # options are one tab of Settings → Bar, so the editor has no Elements
+        # tab and no settings accordion.
+        tab = (ROOT / "bar/desktop/BarEditTab.qml").read_text(encoding="utf-8")
+        self.assertIn('objectName: "editorBarOptionsCard"', tab)
+        self.assertNotIn("ElementSettings {", tab)
+        self.assertNotIn('key: "elements"', self.mode)
+        self.assertFalse((ROOT / "bar/desktop/ElementsTab.qml").exists())
+        # A popup's gear opens the settings page on its block.
+        self.assertIn('shell.openSettingsAt("bar", "elements:" + id)', self.shell)
+
     def test_the_shell_persists_each_surface(self) -> None:
         self.assertIn('shell.setPref("barLayout", text)', self.shell)
         self.assertIn('shell.setPref("panelLayout", text)', self.shell)

@@ -233,7 +233,6 @@ class IconTests(unittest.TestCase):
     def test_icon_tables_and_segmented_options_are_collected(self) -> None:
         names = icon_names()
         self.assertIn("left_panel_open", names)  # BarPage icons table
-        self.assertIn("filter_frames", names)  # one-line table
         self.assertIn("light_mode", names)  # { key, icon, label } option
         self.assertIn("volume_off", names)  # bar/osd/icons.js
 

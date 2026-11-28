@@ -6,11 +6,9 @@ import "../wallpaper.js" as Transition
 
 // Wallpaper: an image or a looping, muted video.
 //
-// The `wallpaper` variant picks the fit: "frame" lays the media inside the
-// frame hole, so it makes room when a full panel opens; "screen" covers the
-// whole screen and never moves. Either way only the hole shows it sharp. On
-// glass a blurred copy fills the screen behind the translucent frame; on
-// solid the frame sits on the plain surface color.
+// The media covers the whole screen and never moves. Only the rounded hole
+// shows it sharp: on glass a blurred copy fills the screen behind the
+// translucent frame; on solid the frame sits on the plain surface color.
 //
 // A picture change can carry a short animation (`transition`: random, ink,
 // outline or fade). A shader draws the outgoing picture and the incoming one
@@ -27,8 +25,7 @@ Item {
     // outline from the incoming picture's path.
     property string transition: "none"
     property int transitionTime: VitrailTokens.ranges.transition.value
-    // Hole insets and corner radius, usually from frame.js layout().
-    property var hole: ({ left: 0, top: 0, right: 0, bottom: 0 })
+    // Corner radius, usually from frame.js layout().
     property real radius: 0
     // A fullscreen window owns the screen: the video stops instead of decoding
     // behind it, and the change animation is skipped (nothing to animate for).
@@ -51,17 +48,7 @@ Item {
     }
 
     // Same animation as VitrailFrame, so both glide together.
-    property real leftInset: root.hole.left
-    property real topInset: root.hole.top
-    property real rightInset: root.hole.right
-    property real bottomInset: root.hole.bottom
-    property real corner: root.radius
-
-    Behavior on leftInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
-    Behavior on topInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
-    Behavior on rightInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
-    Behavior on bottomInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
-    Behavior on corner { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
+    Behavior on radius { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
 
     // --- the change ---------------------------------------------------------
     // `shownSource` is on screen; `leavingSource` is what the animation is
@@ -193,16 +180,11 @@ Item {
         color: VitrailTokens.color("surface")
     }
 
-    // The media, sized for the fit. Hidden: the effects below draw it.
+    // The media, full screen. Hidden: the effects below draw it.
     Item {
         id: media
 
-        readonly property bool framed: root.style.fit === "frame"
-
-        x: framed ? root.leftInset : 0
-        y: framed ? root.topInset : 0
-        width: framed ? root.width - root.leftInset - root.rightInset : root.width
-        height: framed ? root.height - root.topInset - root.bottomInset : root.height
+        anchors.fill: parent
         visible: false
         layer.enabled: true
 
@@ -316,11 +298,8 @@ Item {
         layer.enabled: true
 
         Rectangle {
-            x: root.leftInset - media.x
-            y: root.topInset - media.y
-            width: root.width - root.leftInset - root.rightInset
-            height: root.height - root.topInset - root.bottomInset
-            radius: root.corner
+            anchors.fill: parent
+            radius: root.radius
         }
     }
 }

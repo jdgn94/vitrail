@@ -10,7 +10,7 @@ import "health.js" as Health
 // buttons the problem allows: Fix runs
 // its argv and Logs shows its output, both in a terminal the user can see. A
 // clean machine gets one calm line. The gear opens the element's block in
-// Settings → Bar elements.
+// the editor's Bar tab.
 Item {
     id: root
 

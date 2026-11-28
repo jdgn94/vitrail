@@ -1,7 +1,7 @@
 import QtQuick
 import QtTest
 import "../../kit"
-import "../../shell/pages"
+import "../../shell/pages/elements"
 import "../../bar/dashboard/dashboard.js" as Dash
 
 // The clock popup's widgets: the preference's keys (in order, unknown and
@@ -72,7 +72,7 @@ TestCase {
     Component {
         id: pageComponent
 
-        BarElementsPage {
+        ClockSettings {
             palette: theme
             prefs: mockPrefs
             strings: ({})
@@ -89,7 +89,7 @@ TestCase {
 
     function make() {
         var page = createTemporaryObject(pageComponent, testCase, { width: 860, height: 640 })
-        verify(page, "the bar elements page loads")
+        verify(page, "the clock settings load")
         return page
     }
 

@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../kit"
-import "../../kit/base"
-import "../../bar/disks/disks.js" as Disks
+import "../../../kit"
+import "../../../kit/base"
+import "../../../bar/disks/disks.js" as Disks
 
-// Settings → Bar elements → Disks → "Mount at start": one switch per internal
+// Bar tab → Disks → "Mount at start": one switch per internal
 // data drive, writing `disksBootMount` (the drive's UUID; Disks.withBootDrive
 // also drops any label or node typed for it before). The settings window
 // cannot ask udisks, so the drives come from the file the bar's own

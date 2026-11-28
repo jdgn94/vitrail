@@ -36,8 +36,6 @@ Item {
 
     readonly property var live: page.monitors && page.monitors.monitors ? page.monitors.monitors : []
 
-    readonly property var fitIcons: ({ frame: "filter_frames", screen: "fullscreen" })
-
     readonly property string library: page.prefs.wallpaperDir || page.configDir + "/wallpapers"
     readonly property var kinds: [
         { key: "image", folder: "images", icon: "image", filters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] },
@@ -435,24 +433,6 @@ Item {
                     title: page.t("wallpaper.settings")
                     foreground: page.palette.foreground
                     accent: page.palette.primary
-
-                    VitrailSettingRow {
-                        icon: "fit_screen"
-                        label: page.t("wallpaper.fit")
-                        description: page.t("wallpaper.fit.help")
-                        foreground: page.palette.foreground
-                        muted: page.palette.muted
-
-                        VitrailSegmented {
-                            options: Object.keys(VitrailVariants.wallpaper).map(function (key) {
-                                return { key: key, icon: page.fitIcons[key], label: page.t("wallpaper.fit." + key) }
-                            })
-                            current: page.prefs.wallpaperMode || VitrailStyle.defaults.wallpaper
-                            foreground: page.palette.foreground
-                            accent: page.palette.primary
-                            onSelected: page.prefs.wallpaperMode = key
-                        }
-                    }
 
                     VitrailSettingRow {
                         icon: "auto_awesome"

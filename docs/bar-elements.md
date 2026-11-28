@@ -12,7 +12,7 @@ it, then rename. Names below use `<id>` for the element's id (`sample`).
 | Button | `bar/<id>/<Id>Button.qml` | root `BarElementBase`; binds `tooltip`, `tooltipDetail`, `active` to live data |
 | Popup | `bar/<id>/<Id>Panel.qml` | the body only (the card is shared); `VitrailPopupGear` last in its first row, `signal settingsRequested()` |
 | Data | `vitrail/<id>.py` + `BarSnapshot` | `python3 -m vitrail.<id> state` → one JSON object, polled while the element is in a bar |
-| Settings | `shell/pages/BarElementsPage.qml` | one `BarElementSection` per element; its gear lands there |
+| Settings | `shell/pages/elements/<Id>Settings.qml` + `registry.js` | one block per element in Settings → Bar → Elements; its gear lands there |
 
 ### `BarElementBase`
 
@@ -68,16 +68,16 @@ skips this part and keeps the rest.
    <id>Widget }` next to `sampleWidget` (click → `togglePopup`, hover →
    `tooltips.hover` + `hoverPopup`, `showMode`); `case "<id>"` in
    `widgetComponent` and in the anchor function; a `Popout { name: "<id>" }` and
-   its `Component`; `onSettingsRequested: shell.openSettingsAt("bar-elements",
-   "<id>")`. Popup kinds must agree (`tests/test_bar_popup_kinds.py`).
+   its `Component`; `onSettingsRequested: shell.openElementSettings("<id>")`,
+   which opens the editor's Bar tab on that element. Popup kinds must
+   agree (`tests/test_bar_popup_kinds.py`).
 5. Preferences of its own: `vitrail/prefs.map` first, then `shell/Prefs.qml`,
    and the README's "Preference files" table. Name them for the area
    (`volumeStep`), not for the element's file.
-6. Settings: a `BarElementSection { elementId: "<id>" }` in
-   `shell/pages/BarElementsPage.qml` with its own rows inside; its id in one
-   group of `PAGE_GROUPS` (`bar/elements.js`) and in the table under "The
-   settings page"; an entry in `shell/search.js`; the gear in
-   `tests/test_popup_gear.py` (`POPUPS`).
+6. Settings: a `shell/pages/elements/<Id>Settings.qml` (`BarElementSection {
+   elementId: "<id>" }` with its own rows inside), one line in that folder's
+   `registry.js` and `qmldir`, its id in one group of `PAGE_GROUPS`
+   (`bar/elements.js`); the gear in `tests/test_popup_gear.py` (`POPUPS`).
 7. Words in all six `kit/i18n/*.json`: `bar.widget.<id>` (the label, also the
    section's title) and the tooltip's. Placeholders (`%1`) must match.
 8. Programs it runs: `packages/*.txt`, `tests/test_dependencies.py`, the
@@ -90,46 +90,65 @@ skips this part and keeps the rest.
 
 Run `uv run python -m unittest discover -s tests` and `bash tests/qml_smoke.sh`.
 
-## The settings page
+## The Elements tab (Settings → Bar)
 
-Settings → Bar elements lists the blocks by what they are about, not in the
-order they were written. `PAGE_GROUPS` in `bar/elements.js` is the order: a
-heading per group (`bar.elements.group.<key>`, in all six languages), then its
-elements, each block taking its row from there (`Elements.pageRow`). A block's
-glyph is the registry's (`Elements.icon`, from `bar/widgets.js`), the same one
-the editor's rows and preview strip draw. This order is the page's only; the
-bar's default document stays in `bar/layouts.js`.
+The bar's options live in one window. Settings → Bar keeps its tabs (Frame and
+panels, Notifications, On-screen display, Widgets, Background, Capture) and
+gains **Elements**: one block per bar element, grouped by what the element is
+about — the order in `PAGE_GROUPS` (`bar/elements.js`), with a heading per
+group. A block is a `BarElementSection` (its glyph, its title and the "only
+while active" switch) with its own rows; its glyph is the registry's
+(`Elements.icon`, from `bar/widgets.js`).
 
-| Key | Heading | Elements |
-|-----|---------|----------|
-| `sound` | Sound and display | `volume`, `brightness` |
-| `system` | System | `resources`, `netusage`, `health`, `updates`, `disks`, `containers`, `peripherals` |
-| `focus` | Focus and privacy | `dnd`, `caffeine`, `privacy` |
-| `time` | Time and notes | `pomodoro`, `notes` |
-| `information` | Information | `weather`, `market`, `downloads` |
-| `clipboard` | Clipboard and colours | `clipboardbar`, `colorpicker` |
-| `example` | Example | `sample` |
+`shell/pages/elements/registry.js` names the file of each element's block, and
+the folder's `qmldir` lists them so the page's Loader resolves the sibling
+types (`BarElementSection`, `DisksBootList`) in the settings window.
 
-`tests/test_bar_elements.py` checks the table against `PAGE_GROUPS`, that every
-element sits in exactly one group and that every heading is translated.
+A popup's gear opens the page on its block: the shell runs
+`vitrail-settings --category bar --tab elements:<id>` and the page reveals that
+block. The clock's block (it is not a `BarElementBase` button and has no group
+in the table) closes the page.
+
+Reading and writing go through the settings window's preferences
+(`shell/Prefs.qml`, QSettings over `bar.ini`): `prefs.<key>` reads the file and
+`prefs.<key> = value` persists it, like every other page.
+
+## The Bar tab's arrangement
+
+The in-place editor's Bar tab (right click → Edit → Bar) places the elements:
+the three groups sit side by side as the bar hangs them — **Inicio**, **Centro**
+and **Final** are three columns, each scrolling on its own — with the bar's own
+look in a column beside them (edge, per-monitor position, OSD edge, tray style,
+chips, style, screens, opacity, size). Dragging a row across a column moves the
+element to that group (the group selectors and the arrows stay as the keyboard
+alternative), and a drop in a chip's list puts the element in that chip. The
+chip's member candidates are behind "+ Add member", so a long chip does not
+fill its column.
 
 ## The editor's preview strip
 
-The in-place editor's Bar tab draws the bar as it is on screen
-(`bar/desktop/BarPreview.qml`): only the strip, on the side of the list the bar
-sits on (above for `top`, under for `bottom`, beside for `left`/`right`), with
-the bar's style (docked: square and flush; floating: a rounded island; islands:
-one per group), opacity and the document's density. Every element is a
-`BarElementBase` with the registry glyph, a chip is the bar's own `BarChip`
-around its members and a divider is `BarDivider`. An element the document hides
-is drawn at `VitrailTokens.barPreview.hidden` opacity, with a note above the
-strip. During a drag the strip draws the proposed document and tints the group
-or chip the drop would land in. A strip longer than its box is scaled to fit.
+The editor's preview (`bar/desktop/BarPreview.qml`) is the bar: the shell hands
+it its own element components (`componentFor`) and its visibility rule
+(`entryVisible`), so every row wears the element's live face — the clock's time,
+the volume's level, the workspaces — and never a stand-in. It draws the document
+the editor is about to write, with the bar's style (docked: square and flush;
+floating: a rounded island; islands: one per group), opacity and density, its
+chips as the bar's `BarChip` and its dividers as `BarDivider`.
+
+It draws exactly what the bar would draw: a hidden element, an empty chip, a
+hidden chip member and an element with nothing to show are **not in the strip**
+(`Layouts.entries` with the document's `hidden`), so the preview is the bar as
+it will be, not a list with faded rows. The strip is inert (no clicks, no
+tooltips) and stays in place above the columns. In the Elements tab it always
+lies across the editor, even when the bar sits on a side edge, so it stays
+readable; the Bar tab keeps it on the bar's own edge. During a drag the strip
+draws the proposed document and tints the group or chip the drop would land in.
+A strip longer than its box is scaled to fit.
 
 ## The sample
 
-Hidden by default. Show it in the bar's editor, or turn it on from Settings →
-Bar elements. Its popup shows the snapshot's run number and time, and the gear
-opens its block in Settings → Bar elements. Its snapshot changes every five
+Hidden by default. Show it in the bar's editor (→ Bar). Its popup shows
+the snapshot's run number and time, and the gear opens its block in Settings →
+Bar → Elements. Its snapshot changes every five
 minutes, which is enough to see "only while active" work: break the cache folder
 and the element disappears.

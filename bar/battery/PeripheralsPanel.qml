@@ -8,7 +8,7 @@ import "battery.js" as Battery
 // kind glyph, its name, a bar and its percentage, and the state ("charging",
 // "discharging", "full") with the time left when UPower knows it. A kind the
 // user hides has no row. No device at all is one calm line, not an empty card.
-// The gear opens the element's block in Settings → Bar elements.
+// The gear opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

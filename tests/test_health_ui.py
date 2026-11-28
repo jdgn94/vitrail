@@ -35,7 +35,7 @@ class HealthWiringTests(unittest.TestCase):
         self.assertEqual(default, health.DISK_THRESHOLD)
 
     def test_the_settings_block_has_the_threshold_and_every_check(self) -> None:
-        page = read("shell/pages/BarElementsPage.qml")
+        page = read("shell/pages/elements/HealthSettings.qml")
         self.assertIn('objectName: "healthDiskThreshold"', page)
         self.assertIn("Health.CHECKS", page)
         names = re.search(r"var CHECKS = \[([^\]]*)\]", read("bar/health/health.js")).group(1)

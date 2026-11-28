@@ -16,7 +16,7 @@ from vitrail import prefs
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = ROOT / "bar" / "dashboard" / "Dashboard.qml"
 POPOUT = ROOT / "bar" / "dashboard" / "DashboardPopout.qml"
-PAGE = ROOT / "shell" / "pages" / "BarElementsPage.qml"
+PAGE = ROOT / "shell" / "pages" / "elements" / "ClockSettings.qml"
 SEARCH = ROOT / "shell" / "search.js"
 
 WIDGETS = ["calendar", "weather", "performance", "focus", "media"]
@@ -65,21 +65,23 @@ class PopupTests(unittest.TestCase):
     def test_the_shell_feeds_it_and_opens_the_clock_section(self) -> None:
         text = (ROOT / "bar" / "shell.qml").read_text(encoding="utf-8")
         self.assertIn('dashboardWidgets: shell.prefs.dashboardWidgets || ""', text)
-        self.assertIn('onSettingsRequested: shell.openSettingsAt("bar-elements", "clock")', text)
+        self.assertIn('onSettingsRequested: shell.openElementSettings("clock")', text)
 
 
 class SettingsTests(unittest.TestCase):
     def test_the_clock_section_reuses_the_shared_component(self) -> None:
         text = PAGE.read_text(encoding="utf-8")
         self.assertIn('elementId: "clock"', text)
-        self.assertIn("Dash.widgetRows(page.prefs.dashboardWidgets)", text)
-        self.assertIn("Dash.withWidget(page.prefs.dashboardWidgets", text)
-        self.assertIn("Dash.moveWidget(page.prefs.dashboardWidgets", text)
+        self.assertIn("Dash.widgetRows(prefs.dashboardWidgets)", text)
+        self.assertIn("Dash.withWidget(prefs.dashboardWidgets", text)
+        self.assertIn("Dash.moveWidget(prefs.dashboardWidgets", text)
 
-    def test_the_settings_search_finds_it(self) -> None:
+    def test_the_settings_search_points_at_the_bar_page(self) -> None:
+        # The clock's own options live in the editor now; Settings still finds
+        # the page that says where the bar is edited.
         text = SEARCH.read_text(encoding="utf-8")
-        self.assertRegex(text, r'category: "bar-elements", tab: "clock"')
-        self.assertIn('"bar.widget.clock"', text)
+        self.assertRegex(text, r'category: "bar", tab: "", key: "bar.editor.moved.title"')
+        self.assertNotIn('"bar-elements"', text)
 
 
 class TranslationTests(unittest.TestCase):

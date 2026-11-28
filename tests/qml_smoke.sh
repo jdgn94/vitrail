@@ -101,6 +101,27 @@ else
     fi
 fi
 
+# The editor's Bar tab draws the preview with the shell's own element
+# components; a component the shell cannot resolve leaves the strip empty with
+# only a console warning, which the QML unit tests (Qt's engine imports the
+# folder implicitly) cannot catch.
+if ! command -v quickshell >/dev/null 2>&1; then
+    not_ok "the editor builds its bar in the shell" "quickshell is missing"
+else
+    mkdir -p "$tmp/editor" "$tmp/editor-runtime"
+    ln -s "$REPO/bar" "$tmp/editor/bar"
+    cp "$REPO/tests/fixtures/editor_smoke.qml" "$tmp/editor/shell.qml"
+    if XDG_CONFIG_HOME="$tmp/editor-config" XDG_CACHE_HOME="$tmp/editor-cache" \
+        XDG_RUNTIME_DIR="$tmp/editor-runtime" \
+        QT_QPA_PLATFORM=offscreen timeout 30 quickshell --path "$tmp/editor/shell.qml" \
+        >"$tmp/editor.log" 2>&1 && grep -q "editor smoke: loaded" "$tmp/editor.log"; then
+        ok "the editor builds its bar in the shell"
+    else
+        not_ok "the editor builds its bar in the shell" \
+            "$(grep -E 'ERROR|not a type|did not load|did not write|timed out' "$tmp/editor.log" | head -5)"
+    fi
+fi
+
 if [[ -s "$tmp/config/vitrail/selftest.png" ]]; then
     ok "settings window renders"
 else
@@ -130,6 +151,21 @@ for category in $categories; do
         not_ok "category $category renders" "selftest.png missing: the page did not load"
     fi
 done
+
+# The Bar category's Elements tab is built on demand (a Loader with one block
+# per element, each from shell/pages/elements/): open it on its own and require
+# it to render, so a block that does not load is not a silent blank page.
+(
+    XDG_CONFIG_HOME="$tmp/config-bar-elements" XDG_CACHE_HOME="$tmp/cache-bar-elements" \
+        QT_QPA_PLATFORM=offscreen timeout 30 "$REPO/bin/vitrail-settings" \
+        --selftest --category bar --tab elements >/dev/null 2>&1
+) &
+wait
+if [[ -s "$tmp/config-bar-elements/vitrail/selftest.png" ]]; then
+    ok "the bar's Elements tab renders"
+else
+    not_ok "the bar's Elements tab renders" "selftest.png missing: the page did not load"
+fi
 
 for screen in login lock; do
     target="$tmp/${screen}.png"

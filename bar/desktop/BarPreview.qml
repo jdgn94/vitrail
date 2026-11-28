@@ -5,17 +5,19 @@ import "../kit"
 import "../kit/base"
 import "../kit/frame.js" as Frame
 import "../layouts.js" as Layouts
-import "../elements.js" as Elements
 
-// The bar as it hangs on its edge, at the top of the editor's Bar tab: only
-// the strip, nothing behind it. It draws what the bar draws on screen — the
-// real element buttons (BarElementBase, with the registry's glyph), a chip as
-// the bar's own pill around its members (BarChip), a divider as its hairline
+// The bar as it hangs on its edge, in the editor: only the strip, nothing
+// behind it. It draws what the bar draws on screen — the real element
+// components (the shell hands them in through `componentFor`), a chip as the
+// bar's own pill around its members (BarChip), a divider as its hairline
 // (BarDivider) — with the document's density and the bar's edge, style
 // (docked, floating, islands), radius and opacity. It draws the document the
 // editor is about to write, so a drag reorders the strip before the pointer is
 // released, and the group (or chip) the drop would land in wears the primary
-// tint. An element the document hides is drawn dimmed instead of left out.
+// tint. Only the entries the bar would draw are here: a hidden element, an
+// empty chip and an element with nothing to show are left out exactly as the
+// bar leaves them out. The strip is inert: the preview's buttons show their
+// live faces but take no clicks and no hover.
 // The strip shrinks to fit its box when the elements are longer than it.
 Item {
     id: root
@@ -28,6 +30,10 @@ Item {
     property string edge: "left"
     property string variant: ""
     property real opacityLevel: VitrailTokens.opacity
+    // The shell's own element components and visibility rule
+    // (bar/shell.qml): the preview wears the bar's live faces, not a stand-in.
+    property var componentFor: function (id) { return null }
+    property var entryVisible: function (entry) { return true }
 
     readonly property var style: VitrailStyle.resolve("bar", root.variant)
     readonly property bool vertical: root.edge === "left" || root.edge === "right"
@@ -52,12 +58,6 @@ Item {
     readonly property real available: Math.max(1, (root.vertical ? root.height : root.width) - 2 * root.inset)
     readonly property real fit: Math.min(1, root.available / Math.max(1, root.naturalLength))
     readonly property real stripLength: Math.max(root.naturalLength, root.available / root.fit)
-    // Whether any entry is drawn dimmed, for the editor's note.
-    readonly property bool anyHidden: Layouts.groups("bar").some(function (group) {
-        return root.entries(group).some(function (entry) {
-            return entry.chip !== undefined ? entry.ids.some(root.hidden) : root.hidden(entry.id)
-        })
-    })
 
     function t(key) {
         var value = root.strings[key]
@@ -68,20 +68,13 @@ Item {
         return root.vertical ? slot.implicitHeight : slot.implicitWidth
     }
 
-    // Every entry of one group, hidden ones included: the strip dims them.
+    // Every entry of one group the bar would draw: a hidden element, an
+    // empty chip and a hidden member are not here (bar/layouts.js).
     function entries(group) {
         if (!root.doc || !root.doc.order)
             return []
-        return Layouts.entries(root.doc.order[group] || [], [], "bar", root.doc.chips || {})
-    }
-
-    function hidden(id) {
-        return !!root.doc && (root.doc.hidden || []).indexOf(id) >= 0
-    }
-
-    function labelOf(id) {
-        var widget = Layouts.find(id, "bar")
-        return root.t(widget ? widget.labelKey : id)
+        return Layouts.entries(root.doc.order[group] || [], root.doc.hidden || [], "bar",
+                               root.doc.chips || {})
     }
 
     function groupTargeted(group) {
@@ -100,7 +93,7 @@ Item {
         id: slot
 
         // Inline components do not see the file's ids: the preview comes in.
-        required property Item preview
+        required property var preview
         property string group: ""
 
         objectName: "barPreviewGroup-" + slot.group
@@ -108,32 +101,21 @@ Item {
         rowSpacing: slot.preview.gap
         columnSpacing: slot.preview.gap
 
-        // A chip member: the bar's own button for that id (BarChip loads it).
-        Component {
-            id: memberPart
-
-            BarElementBase {
-                readonly property string elementId: parent && parent.modelData !== undefined
-                                                    ? parent.modelData : ""
-
-                objectName: "barPreviewElement-" + elementId
-                strings: slot.preview.strings
-                icon: Elements.icon(elementId)
-                tooltip: slot.preview.labelOf(elementId)
-                opacity: slot.preview.hidden(elementId) ? VitrailTokens.barPreview.hidden : 1
-            }
-        }
-
         Repeater {
             model: slot.preview.entries(slot.group)
 
-            // One face per entry: the bar's button, its chip or its divider.
+            // One face per entry: the bar's own element, its chip or its
+            // divider, loaded from the components the shell hands in.
             delegate: Loader {
                 id: cell
 
                 required property var modelData
 
                 Layout.alignment: Qt.AlignCenter
+                // The editor is built once and hidden: its elements (and
+                // their timers and processes) exist only while the strip is
+                // on screen.
+                active: slot.preview.visible
                 sourceComponent: cell.modelData.divider === true ? dividerPart
                                : (cell.modelData.chip !== undefined ? chipPart : elementPart)
 
@@ -171,7 +153,7 @@ Item {
                             anchors.fill: parent
                             vertical: slot.preview.vertical
                             ids: cell.modelData.ids
-                            componentFor: function (id) { return memberPart }
+                            componentFor: slot.preview.componentFor
                         }
                     }
                 }
@@ -179,12 +161,11 @@ Item {
                 Component {
                     id: elementPart
 
-                    BarElementBase {
+                    BarEntry {
                         objectName: "barPreviewElement-" + cell.modelData.id
-                        strings: slot.preview.strings
-                        icon: Elements.icon(cell.modelData.id)
-                        tooltip: slot.preview.labelOf(cell.modelData.id)
-                        opacity: slot.preview.hidden(cell.modelData.id) ? VitrailTokens.barPreview.hidden : 1
+                        vertical: slot.preview.vertical
+                        contentVisible: slot.preview.entryVisible(cell.modelData)
+                        sourceComponent: slot.preview.componentFor(cell.modelData.id)
                     }
                 }
             }
@@ -192,6 +173,7 @@ Item {
     }
 
     // The strip at its natural size, scaled down only when the box is short.
+    // Inert: the preview must not open a popup or a tooltip.
     Item {
         id: box
 
@@ -200,6 +182,7 @@ Item {
         readonly property real along: root.stripLength
         readonly property real across: root.thickness
 
+        enabled: false
         x: root.inset * root.fit
         y: root.inset * root.fit
         width: root.vertical ? box.across : box.along

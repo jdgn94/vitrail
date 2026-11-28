@@ -8,7 +8,7 @@ import "market.js" as Market
 // price, the day's change (arrow, percentage and colour by sign) and the
 // sparkline from the snapshot; a currency chooser; the refresh button with the
 // age of the data; the CoinGecko line in small print; and a calm line for an
-// error. The gear opens the element's block in Settings → Bar elements.
+// error. The gear opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

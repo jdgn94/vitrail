@@ -640,12 +640,10 @@ var visualiser = {
     waves: { count: 48, lines: 3, amplitude: 0.34, spread: 0.16, fade: 0.55, thickness: 2 }
 }
 
-// The in-place editor's bar preview (bar/desktop/BarPreview.qml): `hidden` is
-// the opacity of an element the document hides (drawn, not left out), and
-// `target` the share of the primary tint behind the group or chip a drop
-// would land in.
+// The in-place editor's bar preview (bar/desktop/BarPreview.qml): `target`
+// is the share of the primary tint behind the group or chip a drop would land
+// in. A hidden element is left out of the strip, as the bar leaves it out.
 var barPreview = {
-    hidden: 0.35,
     target: 0.3
 }
 

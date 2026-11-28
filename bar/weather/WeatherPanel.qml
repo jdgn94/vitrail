@@ -10,7 +10,7 @@ import "weather.js" as Weather
 // days, and a city switcher over `weatherCities` that writes the preference
 // the module reads (`weatherLocation`). With a warm cache an offline answer
 // keeps the reading and adds a calm error line; with no cache it is only that
-// line. The gear opens the element's block in Settings → Bar elements.
+// line. The gear opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

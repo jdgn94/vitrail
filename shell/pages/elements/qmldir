@@ -1,0 +1,28 @@
+# The bar element settings blocks, listed in the Settings window's Bar
+# category. A qmldir so a Loader resolves the sibling
+# types (BarElementSection, DisksBootList) when a block is loaded by URL.
+
+BarElementSection 1.0 BarElementSection.qml
+DisksBootList 1.0 DisksBootList.qml
+BrightnessSettings 1.0 BrightnessSettings.qml
+CaffeineSettings 1.0 CaffeineSettings.qml
+ClipboardBarSettings 1.0 ClipboardBarSettings.qml
+ClockSettings 1.0 ClockSettings.qml
+ColorPickerSettings 1.0 ColorPickerSettings.qml
+ContainersSettings 1.0 ContainersSettings.qml
+DisksSettings 1.0 DisksSettings.qml
+DndSettings 1.0 DndSettings.qml
+DownloadsSettings 1.0 DownloadsSettings.qml
+HealthSettings 1.0 HealthSettings.qml
+MarketSettings 1.0 MarketSettings.qml
+NetUsageSettings 1.0 NetUsageSettings.qml
+NotesSettings 1.0 NotesSettings.qml
+PeripheralsSettings 1.0 PeripheralsSettings.qml
+PomodoroSettings 1.0 PomodoroSettings.qml
+PrivacySettings 1.0 PrivacySettings.qml
+ResourcesSettings 1.0 ResourcesSettings.qml
+SampleSettings 1.0 SampleSettings.qml
+UpdatesSettings 1.0 UpdatesSettings.qml
+VolumeSettings 1.0 VolumeSettings.qml
+WeatherSettings 1.0 WeatherSettings.qml
+ElementBlock 1.0 ElementBlock.qml

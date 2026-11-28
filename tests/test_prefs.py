@@ -185,6 +185,21 @@ class MigrationTests(Base):
         self.assertFalse((self.config / "settings.ini").exists())
         self.assertEqual((self.config / "settings.ini.before-split").read_text(encoding="utf-8"), original)
 
+    def test_the_retired_wallpaper_mode_is_dropped(self) -> None:
+        self.config.mkdir(parents=True)
+        path = self.config / "wallpaper.ini"
+        path.write_text("[wallpaper]\nwallpaper=/w/a.png\nwallpaperMode=frame\n", encoding="utf-8")
+        self.assertTrue(prefs.migrate(self.config))
+        text = path.read_text(encoding="utf-8")
+        self.assertNotIn("wallpaperMode", text)
+        self.assertIn("wallpaper=/w/a.png", text)
+
+    def test_a_legacy_wallpaper_mode_is_not_carried_over(self) -> None:
+        self.legacy("[wallpaper]\nwallpaper=/w/a.png\nwallpaperMode=frame\n")
+        self.assertTrue(prefs.migrate(self.config))
+        self.assertIn("wallpaper=/w/a.png", self.read("wallpaper"))
+        self.assertNotIn("wallpaperMode", self.read("misc"))
+
     def test_it_is_idempotent(self) -> None:
         self.legacy("[appearance]\nradius=14\n")
         prefs.migrate(self.config)
@@ -225,7 +240,7 @@ class MigrationTests(Base):
         self.legacy(text)
         prefs.migrate(self.config)
         self.assertEqual(prefs.read_prefs(self.config), expected)
-        self.assertEqual(len(expected), 56)
+        self.assertEqual(len(expected), 55)
         for key in expected:
             self.assertIn(f"{key}=", self.read(prefs.file_of(key)))
         self.assertNotIn("selftest", self.read("appearance"))

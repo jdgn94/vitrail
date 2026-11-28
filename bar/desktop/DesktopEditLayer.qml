@@ -56,6 +56,10 @@ PanelWindow {
                          style: "", screens: "primary", opacityFollow: true,
                          opacity: VitrailTokens.ranges.opacity.value,
                          size: VitrailTokens.ranges.bar.value })
+    // The shell's own element components and visibility rule: the preview
+    // wears the bar's live faces and leaves out what the bar leaves out.
+    property var componentFor: function (id) { return null }
+    property var entryVisible: function (entry) { return true }
 
     signal layoutChanged(string surface, string text)
     signal prefChanged(string key, var value)
@@ -104,6 +108,8 @@ PanelWindow {
         screenMonitor: root.screenMonitor
         monitors: root.monitors
         bar: root.bar
+        componentFor: root.componentFor
+        entryVisible: root.entryVisible
         onLayoutChanged: function (surface, text) { root.layoutChanged(surface, text) }
         onPrefChanged: function (key, value) { root.prefChanged(key, value) }
         onFinished: root.finished()

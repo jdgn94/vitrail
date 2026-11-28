@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,6 +82,21 @@ class RenderTests(unittest.TestCase):
 
     def test_an_unknown_layout_mode_falls_back(self) -> None:
         self.assertIn('layout = "dwindle"', hyprsettings.render({"windowLayout": '"; evil'}))
+
+
+class WindowRuleTests(unittest.TestCase):
+    """Vitrail's Qt Quick windows float, centred: qml6 reports the class
+    org.qt-project.qml6 (the rule matched org.qt-project.qml alone, so the
+    settings window was tiled)."""
+
+    def test_the_qml_windows_float_and_centre(self) -> None:
+        text = (ROOT / "dots" / ".config" / "hypr" / "hyprland.lua").read_text(encoding="utf-8")
+        match = re.search(r'name = "vitrail-float",(.*?)\n\}\)', text, re.S)
+        self.assertIsNotNone(match, "the vitrail-float window rule is missing")
+        rule = match.group(1)
+        self.assertIn(r'class = "^org\\.qt-project\\.qml6?$"', rule)
+        self.assertIn("float = true", rule)
+        self.assertIn("center = true", rule)
 
 
 class WriteTests(unittest.TestCase):

@@ -10,7 +10,7 @@ import "brightness.js" as Brightness
 // temperature, schedule and the next change the module computed
 // (`vitrail.nightlight`'s `state.next`). Every change leaves as a signal; the
 // shell writes the preference or runs the process. The gear opens the
-// element's block in Settings → Bar elements.
+// element's block in the editor's Bar tab.
 Item {
     id: root
 

@@ -22,7 +22,6 @@ TestCase {
         id: prefs
 
         property string wallpaper: "/w/a.png"
-        property string wallpaperMode: ""
         property string wallpaperDir: ""
         property string wallpaperType: "image"
         property string wallpaperSelection: "/w/a.png|/w/b.png|/w/c.png|/w/d.png"

@@ -7,24 +7,35 @@ import "../barview.js" as BarView
 import "../dragdrop.js" as DragDrop
 import "../elements.js" as Elements
 
-// The bar tab of the in-place editor. It holds everything that used to live in
-// Settings → Bar: the bar's own look (edge, tray style, chips, style, screens,
-// opacity and size) and the placement of its elements — one list per group,
-// with visibility, order, a group selector, chips and dividers, plus density,
-// fullscreen hiding and the per-monitor override. The placements that may
-// differ per monitor (the bar and OSD edges) are written to `barMonitors` for
-// the screen this editor sits on; every other option stays global.
+// The Bar tab of the in-place editor: everything about the bar's arrangement in
+// one place — the preview strip, the bar's own look (edge, per-monitor
+// position, OSD edge, tray style, chips, style, screens, opacity and size) in
+// its column, and the bar's elements in the three columns the bar hangs them in
+// (start, centre, end). Each row places its element (visibility, order, group,
+// chips and dividers); an element's own options live in Settings → Bar →
+// Elements, where a popup's gear lands.
 //
-// Rows reorder by dragging: a grip starts the drag, the preview strip at the
-// top draws the document the drop would write, an insertion line marks the
-// gap and a refused target says why. The group selectors and arrows stay as
-// the keyboard alternative. The document is still the only state: the drop is
-// one whole `barLayout` write, emitted as `committed`, and the parent keeps
-// the text and persists it.
+// Rows reorder by dragging: a grip starts the drag, the strip at the top draws
+// the document the drop would write (the bar's real elements, only the ones it
+// shows), an insertion line marks the gap and a refused target says why. The
+// group selectors and arrows stay as the keyboard alternative. The document is
+// still the only state: a drop is one whole `barLayout` write, emitted as
+// `committed`, and the parent keeps the text and persists it.
 Item {
     id: root
 
     property var strings: ({})
+    // The shell's own element components and visibility rule: the preview
+    // wears the bar's live faces and leaves out what the bar leaves out.
+    property var componentFor: function (id) { return null }
+    property var entryVisible: function (entry) { return true }
+
+    // What the settings blocks expect of a palette (Section's colours).
+    readonly property var palette: ({
+        foreground: VitrailTokens.color("foreground", "#e2e2e9"),
+        muted: VitrailTokens.color("muted", "#9aa0a6"),
+        primary: VitrailTokens.color("primary", "#a8c7fa")
+    })
     // The bar preferences Settings no longer edits (`bar.ini`).
     property var bar: ({ edge: "left", trayStyle: "inline", batteryChip: true,
                          bluetoothChip: true, keyboard: true, style: "",
@@ -95,10 +106,44 @@ Item {
         })
     }
 
+    // The placements that may differ per output. Only this monitor's entry is
+    // written; the rest of the document (and the global bar) stays untouched.
+    function positionOptions() {
+        return [
+            { key: "", icon: "public", label: root.t("bar.monitors.edge.global") },
+            { key: "left", icon: root.icons.edge.left, label: root.t("bar.edge.left") },
+            { key: "top", icon: root.icons.edge.top, label: root.t("bar.edge.top") },
+            { key: "right", icon: root.icons.edge.right, label: root.t("bar.edge.right") },
+            { key: "bottom", icon: root.icons.edge.bottom, label: root.t("bar.edge.bottom") }
+        ]
+    }
+
+
+    function setPosition(field, key) {
+        if (root.positionMonitor === "")
+            return
+        var patch = {}
+        patch[field] = key
+        var text = BarView.update(root.positions || "{}", root.positionMonitor, patch)
+        if (text !== null)
+            root.positionsEdited(text)
+    }
+
+    // The three groups a row can move to, for the keyboard path.
     function groupOptions() {
         return Layouts.groups("bar").map(function (group) {
             return { key: group, icon: root.icons.group[group] || "widgets", label: "" }
         })
+    }
+
+    function setVisible(id, visible) {
+        if (visible === (root.doc.hidden.indexOf(id) < 0))
+            return
+        root.commit({ hidden: Layouts.toggle(root.doc.hidden, id) })
+    }
+
+    function moveWidget(id, delta) {
+        root.commit({ order: Layouts.move(root.doc.order, id, delta) })
     }
 
     function monitorOptions() {
@@ -120,38 +165,6 @@ Item {
         var text = Layouts.write(root.layoutText, "", patch, "bar")
         if (text !== null)
             root.committed(text)
-    }
-
-    // The placements that may differ per output. Only this monitor's entry is
-    // written; the rest of the document (and the global bar) stays untouched.
-    function positionOptions() {
-        return [
-            { key: "", icon: "public", label: root.t("bar.monitors.edge.global") },
-            { key: "left", icon: root.icons.edge.left, label: root.t("bar.edge.left") },
-            { key: "top", icon: root.icons.edge.top, label: root.t("bar.edge.top") },
-            { key: "right", icon: root.icons.edge.right, label: root.t("bar.edge.right") },
-            { key: "bottom", icon: root.icons.edge.bottom, label: root.t("bar.edge.bottom") }
-        ]
-    }
-
-    function setPosition(field, key) {
-        if (root.positionMonitor === "")
-            return
-        var patch = {}
-        patch[field] = key
-        var text = BarView.update(root.positions || "{}", root.positionMonitor, patch)
-        if (text !== null)
-            root.positionsEdited(text)
-    }
-
-    function setVisible(id, visible) {
-        if (visible === (root.doc.hidden.indexOf(id) < 0))
-            return
-        root.commit({ hidden: Layouts.toggle(root.doc.hidden, id) })
-    }
-
-    function moveWidget(id, delta) {
-        root.commit({ order: Layouts.move(root.doc.order, id, delta) })
     }
 
     // --- entries: elements, chips and dividers -------------------------------
@@ -393,7 +406,9 @@ Item {
         spacing: VitrailTokens.gap("md")
 
         // --- the live preview -------------------------------------------
-        // Only the strip, on the panel's own surface: no card behind it.
+        // Only the strip, on the panel's own surface: no card behind it. It
+        // keeps its place while the columns scroll, and it is the bar the
+        // document describes: what the bar would not draw is not in it.
         RowLayout {
             Layout.fillWidth: true
             spacing: VitrailTokens.gap("sm")
@@ -407,73 +422,147 @@ Item {
                 Layout.fillWidth: true
                 variant: "label"
                 elide: Text.ElideRight
-                text: preview.anyHidden ? root.t("bar.editor.preview.hidden")
-                                        : root.t("bar.editor.preview.help")
+                text: root.t("bar.editor.preview.help")
             }
         }
 
-        // The strip sits on the side of the list the bar sits on the screen:
-        // above it for a top bar, under it for a bottom bar, beside it for a
-        // side bar.
-        GridLayout {
+        Item {
+            id: previewBox
+
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            rowSpacing: VitrailTokens.gap("md")
-            columnSpacing: VitrailTokens.gap("md")
+            Layout.preferredHeight: preview.implicitHeight + 2 * VitrailTokens.gap("xs")
 
             BarPreview {
                 id: preview
 
                 objectName: "editorBarPreview"
 
-                Layout.row: root.placement.edge === "bottom" ? 1 : 0
-                Layout.column: root.placement.edge === "right" ? 1 : 0
-                Layout.fillWidth: !preview.vertical
-                Layout.fillHeight: preview.vertical
+                anchors.fill: parent
                 doc: root.previewDoc
                 strings: root.strings
                 target: root.dragTarget
-                edge: root.placement.edge
+                // Across the editor whatever edge the bar sits on: above the
+                // columns, a side bar's strip could not stay readable.
+                edge: "top"
                 variant: root.placement.style
                 opacityLevel: root.opacityFollow ? VitrailTokens.opacity : root.barOpacityValue
+                componentFor: root.componentFor
+                entryVisible: root.entryVisible
             }
+        }
 
-        Flickable {
-            id: scroller
-
-            objectName: "editorBarScroller"
-
-            Layout.row: root.placement.edge === "top" ? 1 : 0
-            Layout.column: root.placement.edge === "left" ? 1 : 0
+        // The bar-wide options, in one line: the columns keep the height.
+        RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            contentHeight: column.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            // A drag owns the pointer; scrolling would move the row under it.
-            interactive: !root.dragging
-
-        ColumnLayout {
-            id: column
-
-            width: parent.width
             spacing: VitrailTokens.gap("md")
 
-            // --- the bar's own options -------------------------------------
-            VitrailSurface {
+            VitrailSettingRow {
                 Layout.fillWidth: true
-                implicitHeight: optionsColumn.implicitHeight + 2 * VitrailTokens.gap("md")
+                icon: "monitor"
+                label: root.t("bar.editor.monitor")
+                foreground: root.palette.foreground
+                muted: root.palette.muted
+
+                VitrailSegmented {
+                    objectName: "editorBarMonitor"
+                    options: root.monitorOptions()
+                    current: root.monitor
+                    foreground: root.palette.foreground
+                    accent: root.palette.primary
+                    onSelected: root.monitor = key
+                }
+            }
+
+            VitrailSettingRow {
+                Layout.fillWidth: true
+                icon: "compress"
+                label: root.t("bar.editor.density")
+                foreground: root.palette.foreground
+                muted: root.palette.muted
+
+                VitrailSegmented {
+                    objectName: "editorBarDensity"
+                    options: [
+                        { key: "comfortable", icon: "density_medium", label: "" },
+                        { key: "compact", icon: "density_small", label: "" }
+                    ]
+                    current: root.doc.density
+                    foreground: root.palette.foreground
+                    accent: root.palette.primary
+                    onSelected: root.commitGlobal({ density: key })
+                }
+            }
+
+            VitrailSettingRow {
+                Layout.fillWidth: true
+                icon: "fullscreen"
+                label: root.t("bar.editor.fullscreen")
+                foreground: root.palette.foreground
+                muted: root.palette.muted
+
+                VitrailSwitch {
+                    objectName: "editorBarFullscreen"
+                    checked: root.doc.hideFullscreen
+                    foreground: root.palette.foreground
+                    accent: root.palette.primary
+                    onToggled: root.commitGlobal({ hideFullscreen: value })
+                }
+            }
+
+            VitrailSettingRow {
+                Layout.fillWidth: true
+                icon: "drag_indicator"
+                label: root.t("bar.editor.drag")
+                foreground: root.palette.foreground
+                muted: root.palette.muted
+
+                VitrailSwitch {
+                    objectName: "editorBarDragReorder"
+                    checked: root.dragReorder
+                    foreground: root.palette.foreground
+                    accent: root.palette.primary
+                    onToggled: root.prefChanged("barDragReorder", value)
+                }
+            }
+        }
+
+        // The bar's own look and its elements side by side: the look in its
+        // column, the three groups as the bar hangs them (each column scrolls
+        // on its own, so the page never does).
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: VitrailTokens.gap("md")
+
+            // The bar's own look, in its column beside the list: the same
+            // controls, the same styles, one scroll of their own.
+            VitrailSurface {
+                objectName: "editorBarOptionsCard"
+
+                // A quarter of the editor, within reach of its controls; the
+                // three columns keep the rest.
+                Layout.preferredWidth: Math.min(640, Math.max(400, root.width * 0.26))
+                Layout.minimumWidth: 400
+                Layout.fillHeight: true
                 radius: VitrailTokens.radius
                 tint: VitrailTokens.color("surfaceHigh", "#282a2f")
                 opacityLevel: VitrailTokens.opacity * 0.83
 
-                ColumnLayout {
-                    id: optionsColumn
+                Flickable {
+                    id: optionsScroller
 
+                    objectName: "editorBarOptions"
                     anchors.fill: parent
                     anchors.margins: VitrailTokens.gap("md")
-                    spacing: VitrailTokens.gap("sm")
+                    contentHeight: optionsColumn.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
 
+                    ColumnLayout {
+                        id: optionsColumn
+
+                        width: parent.width
+                        spacing: VitrailTokens.gap("sm")
                     VitrailText {
                         variant: "subtitle"
                         text: root.t("desktop.edit.bar.options")
@@ -531,19 +620,6 @@ Item {
                             options: root.options("bar.trayStyle.", ["inline", "popup"], ({}))
                             current: root.trayStyle
                             onSelected: root.prefChanged("trayStyle", key)
-                        }
-                    }
-
-                    VitrailSettingRow {
-                        icon: "drag_indicator"
-                        label: root.t("bar.editor.drag")
-                        description: root.t("bar.editor.drag.help")
-
-                        VitrailSwitch {
-                            objectName: "editorBarDragReorder"
-
-                            checked: root.dragReorder
-                            onToggled: root.prefChanged("barDragReorder", value)
                         }
                     }
 
@@ -656,79 +732,16 @@ Item {
                         value: root.barSize
                         onMoved: root.prefChanged("barSize", value)
                     }
+                
+                    }
                 }
             }
 
-            // --- placement --------------------------------------------------
-            VitrailSurface {
+            RowLayout {
                 Layout.fillWidth: true
-                implicitHeight: placementColumn.implicitHeight + 2 * VitrailTokens.gap("md")
-                radius: VitrailTokens.radius
-                tint: VitrailTokens.color("surfaceHigh", "#282a2f")
-                opacityLevel: VitrailTokens.opacity * 0.83
+                Layout.fillHeight: true
+                spacing: VitrailTokens.gap("md")
 
-                ColumnLayout {
-                    id: placementColumn
-
-                    anchors.fill: parent
-                    anchors.margins: VitrailTokens.gap("md")
-                    spacing: VitrailTokens.gap("sm")
-
-                    VitrailText {
-                        variant: "subtitle"
-                        text: root.t("desktop.edit.bar.elements")
-                    }
-
-                    VitrailSettingRow {
-                        icon: "monitor"
-                        label: root.t("bar.editor.monitor")
-                        description: root.t("bar.editor.monitor.help")
-
-                        VitrailSegmented {
-                            objectName: "editorBarMonitor"
-
-                            options: root.monitorOptions()
-                            current: root.monitor
-                            onSelected: root.monitor = key
-                        }
-                    }
-
-                    VitrailSettingRow {
-                        icon: "compress"
-                        label: root.t("bar.editor.density")
-                        description: root.t("bar.editor.density.help")
-
-                        VitrailSegmented {
-                            objectName: "editorBarDensity"
-
-                            options: [
-                                { key: "comfortable", icon: "density_medium",
-                                  label: root.t("bar.editor.density.comfortable") },
-                                { key: "compact", icon: "density_small",
-                                  label: root.t("bar.editor.density.compact") }
-                            ]
-                            current: root.doc.density
-                            onSelected: root.commitGlobal({ density: key })
-                        }
-                    }
-
-                    VitrailSettingRow {
-                        icon: "fullscreen"
-                        label: root.t("bar.editor.fullscreen")
-                        description: root.t("bar.editor.fullscreen.help")
-
-                        VitrailSwitch {
-                            objectName: "editorBarFullscreen"
-
-                            checked: root.doc.hideFullscreen
-                            onToggled: root.commitGlobal({ hideFullscreen: value })
-                        }
-                    }
-                }
-            }
-
-            // One list per group, in the document's order: an element, a chip
-            // or a divider.
             Repeater {
                 model: Layouts.groups("bar")
 
@@ -738,7 +751,7 @@ Item {
                     required property string modelData
 
                     Layout.fillWidth: true
-                    implicitHeight: groupColumn.implicitHeight + 2 * VitrailTokens.gap("md")
+                    Layout.fillHeight: true
                     radius: VitrailTokens.radius
                     tint: VitrailTokens.color("surfaceHigh", "#282a2f")
                     opacityLevel: VitrailTokens.opacity * 0.83
@@ -760,13 +773,57 @@ Item {
                         })
                         Component.onDestruction: root.unregisterZone(groupColumn)
 
-                        VitrailText {
-                            variant: "subtitle"
-                            text: root.t("bar.editor.group." + groupCard.modelData)
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: VitrailTokens.gap("xs")
+
+                            VitrailText {
+                                Layout.fillWidth: true
+                                variant: "subtitle"
+                                elide: Text.ElideRight
+                                text: root.t("bar.editor.group." + groupCard.modelData)
+                            }
+
+                            VitrailButton {
+                                objectName: "editorBarAddChip-" + groupCard.modelData
+                                variant: "text"
+                                size: "sm"
+                                icon: "link"
+                                text: root.t("bar.editor.chip.add")
+                                onClicked: root.addChip(groupCard.modelData)
+                            }
+
+                            VitrailButton {
+                                objectName: "editorBarAddDivider-" + groupCard.modelData
+                                variant: "text"
+                                size: "sm"
+                                icon: "horizontal_rule"
+                                text: root.t("bar.editor.divider.add")
+                                onClicked: root.addDivider(groupCard.modelData)
+                            }
                         }
 
-                        Repeater {
-                            model: root.doc.order[groupCard.modelData] || []
+                        Flickable {
+                            id: groupScroller
+
+                            objectName: "editorBarScroller-" + groupCard.modelData
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentHeight: groupRows.implicitHeight
+                            boundsBehavior: Flickable.StopAtBounds
+                            clip: true
+                            // A drag owns the pointer; scrolling would move the
+                            // row under it.
+                            interactive: !root.dragging
+
+                            ColumnLayout {
+                                id: groupRows
+
+                                width: parent.width
+                                spacing: VitrailTokens.gap("xs")
+
+                                Repeater {
+                                    model: root.doc.order[groupCard.modelData] || []
 
                             delegate: ColumnLayout {
                                 id: widgetRow
@@ -853,7 +910,14 @@ Item {
                                         visible: widgetRow.chipEntry || widgetRow.dividerEntry
                                         onClicked: root.removeEntry(widgetRow.entry)
                                     }
+
+                                    // The element's settings live in the row
+                                    // that places it: order and options in
+                                    // the same list.
                                 }
+
+                                // The one open block: its "only while active"
+                                // switch and its own options, on a surface of
 
                                 // The members and the "add a member" buttons:
                                 // the chip's own drop area. Dropping here puts
@@ -865,6 +929,8 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: VitrailTokens.gap("xs")
                                     visible: widgetRow.chipEntry
+                                    // The candidate buttons only when asked.
+                                    property bool adding: false
 
                                     Component.onCompleted: {
                                         if (widgetRow.chipEntry)
@@ -929,13 +995,32 @@ Item {
                                                 onClicked: root.toggleChipMember(widgetRow.chipId,
                                                                                  memberRow.modelData)
                                             }
+
                                         }
+                                    }
+
+                                    // The members a chip can take, behind a
+                                    // button: the list is long and the column
+                                    // is one third of the editor.
+                                    VitrailButton {
+                                        objectName: "editorBarChipAddToggle-" + widgetRow.chipId
+
+                                        Layout.leftMargin: VitrailTokens.gap("lg")
+                                        Layout.alignment: Qt.AlignLeft
+                                        variant: "text"
+                                        tone: "secondary"
+                                        size: "sm"
+                                        icon: chipBody.adding ? "expand_less" : "add"
+                                        text: root.t("bar.editor.chip.member.add")
+                                        visible: widgetRow.chipEntry
+                                                 && root.chipCandidates(widgetRow.chipId).length > 0
+                                        onClicked: chipBody.adding = !chipBody.adding
                                     }
 
                                     Flow {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: VitrailTokens.gap("lg")
-                                        visible: widgetRow.chipEntry
+                                        visible: chipBody.adding
                                                  && root.chipCandidates(widgetRow.chipId).length > 0
                                         spacing: VitrailTokens.gap("xs")
 
@@ -966,42 +1051,18 @@ Item {
                                         Layout.preferredHeight: root.dragging
                                                                 ? VitrailTokens.gap("md") : 0
                                     }
+
+                                    // A member's settings open here, under the
+                                    // chip that holds it: its own row stays in
                                 }
                             }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailButton {
-                                objectName: "editorBarAddChip-" + groupCard.modelData
-                                variant: "outlined"
-                                tone: "secondary"
-                                size: "sm"
-                                icon: "link"
-                                text: root.t("bar.editor.chip.add")
-                                onClicked: root.addChip(groupCard.modelData)
+                                }
                             }
-
-                            VitrailButton {
-                                objectName: "editorBarAddDivider-" + groupCard.modelData
-                                variant: "outlined"
-                                tone: "secondary"
-                                size: "sm"
-                                icon: "horizontal_rule"
-                                text: root.t("bar.editor.divider.add")
-                                onClicked: root.addDivider(groupCard.modelData)
-                            }
-
-                            Item { Layout.fillWidth: true }
                         }
                     }
                 }
             }
-        }
-        }
-        }
+            }
         }
 
         // The insertion line: the gap the drop would fill, in the primary
@@ -1078,4 +1139,5 @@ Item {
                 }
             }
         }
+    }
 }

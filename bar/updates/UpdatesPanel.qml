@@ -10,7 +10,7 @@ import "updates.js" as Updates
 // its rows (`name  from → to`), the failures as a calm line each, a refresh,
 // and one Update button beside the gear that updates every source at once in a
 // kitty terminal. The rows a source cannot fit become "and N more". The gear
-// opens the element's block in Settings → Bar elements.
+// opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

@@ -19,6 +19,9 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
+        // A block with no title of its own (the editor's accordion: its row
+        // names it) keeps no empty heading space.
+        visible: root.title !== "" || root.icon !== "" || root.badge !== ""
         spacing: VitrailTokens.gap("sm")
 
         VitrailIcon {

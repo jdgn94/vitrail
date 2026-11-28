@@ -139,8 +139,8 @@ TestCase {
     function test_two_editors_show_the_same_global_bar_document() {
         var first = makeMode()
         var second = makeMode()
-        first.tab = "bar"
-        second.tab = "bar"
+        first.tab = "elements"
+        second.tab = "elements"
         var spy = watch(changedSpyComponent, first)
         wait(20)
         findChild(first, "editorBarGroup-clock").selected("start")

@@ -83,6 +83,10 @@ TestCase {
         return findChild(mode, "editorBarTab")
     }
 
+    function elementsTab(mode) {
+        return findChild(mode, "editorBarTab")
+    }
+
     function panelTab(mode) {
         return findChild(mode, "editorPanelTab")
     }
@@ -95,15 +99,16 @@ TestCase {
         return Layouts.sanitize(lastText(spy), "panel")
     }
 
-    // --- the two tabs ---------------------------------------------------------
+    // --- the tabs -------------------------------------------------------------
 
-    function test_the_bar_and_panel_tabs_are_editors_not_notices() {
+    function test_the_tabs_are_editors_not_notices() {
         var mode = makeMode()
         compare(mode.tabs.map(function (tab) { return tab.key }),
                 ["bar", "desktop", "dock", "panel"])
         mode.tab = "bar"
         wait(20)
         verify(barTab(mode).visible)
+        verify(findChild(mode, "editorBarEdge") !== null)
         verify(findChild(mode, "editorBarGroup-clock") !== null)
         mode.tab = "panel"
         wait(20)
@@ -112,6 +117,16 @@ TestCase {
     }
 
     // --- the bar's groups, chips and dividers --------------------------------
+
+    function test_the_group_selector_offers_the_three_columns() {
+        var mode = makeMode()
+        wait(20)
+        var picker = findChild(mode, "editorBarGroup-clock")
+        verify(picker !== null)
+        compare(picker.options.length, 3)
+        compare(picker.options.map(function (option) { return option.key }),
+                ["start", "center", "end"])
+    }
 
     function test_the_group_selector_moves_an_element_between_groups() {
         var mode = makeMode()
@@ -138,8 +153,8 @@ TestCase {
         var picker = findChild(mode, "editorBarGroup-launcher")
         verify(picker !== null)
         verify(!picker.visible)
-        compare(barTab(mode).entryDescription("launcher"), "bar.editor.fixed")
-        barTab(mode).moveEntry("launcher", "end")
+        compare(elementsTab(mode).entryDescription("launcher"), "bar.editor.fixed")
+        elementsTab(mode).moveEntry("launcher", "end")
         compare(spy.count, 0)
     }
 
@@ -273,7 +288,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
         var preview = findChild(mode, "editorBarPreview")
         verify(preview !== null)
 
@@ -289,7 +304,6 @@ TestCase {
         verify(findChild(preview, "barPreviewTarget-start").visible)
         var moved = findChild(findChild(preview, "barPreviewGroup-start"), "barPreviewElement-clock")
         verify(moved !== null)
-        compare(moved.icon, "schedule")
         compare(spy.count, 0)
 
         verify(tab.finishDrag())
@@ -300,21 +314,20 @@ TestCase {
         verify(!findChild(mode, "editorBarGhost").visible)
     }
 
-    function test_the_preview_strip_sits_on_the_bars_edge_with_its_style() {
+    function test_the_preview_stays_horizontal_and_takes_the_bars_style() {
         var mode = makeMode()
         mode.tab = "bar"
         wait(20)
         var preview = findChild(mode, "editorBarPreview")
-        var scroller = findChild(mode, "editorBarScroller")
+        // Above the columns the strip is always across the editor, whatever
+        // edge the bar sits on: a side bar's strip would not be readable.
         mode.bar = { edge: "left", style: "floating" }
         wait(20)
-        verify(preview.vertical)
+        verify(!preview.vertical)
         compare(preview.variant, "floating")
-        verify(preview.x + preview.width <= scroller.x)
         mode.bar = { edge: "bottom", style: "docked" }
         wait(20)
         verify(!preview.vertical)
-        verify(preview.y >= scroller.y + scroller.height)
         compare(findChild(preview, "barPreviewSurface").radius, 0)
         // Only the strip: the old card behind the preview is gone.
         compare(findChild(mode, "editorBarPreviewCard"), null)
@@ -324,7 +337,7 @@ TestCase {
         var mode = makeMode()
         mode.tab = "bar"
         wait(20)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
         compare(tab.entryIcon("weather"), Elements.icon("weather"))
         compare(tab.entryIcon("weather"), "partly_cloudy_day")
         compare(tab.entryIcon("divider-2"), "vertical_split")
@@ -336,7 +349,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
 
         tab.startDrag("network")
         verify(tab.hoverTarget({ kind: "group", group: "start", index: 1 }).valid)
@@ -365,7 +378,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
         tab.startDrag("network")
         verify(tab.hoverTarget({ kind: "chip", chip: "connections", index: 3 }).valid)
         compare(tab.previewDoc.chips.connections.members,
@@ -382,7 +395,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
         findChild(mode, "editorBarAddDivider-center").clicked()
         wait(20)
         compare(spy.count, 1)
@@ -406,7 +419,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
         tab.startDrag("clock")
         verify(tab.hoverTarget({ kind: "group", group: "end", index: 0 }).valid)
         compare(tab.previewDoc.order.end[0], "clock")
@@ -422,7 +435,7 @@ TestCase {
         var mode = makeMode()
         mode.tab = "bar"
         wait(20)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
         verify(findChild(mode, "editorBarInsertion") !== null)
         verify(findChild(mode, "editorBarDragHandle-clock") === null)
         verify(findChild(mode, "editorBarDrag-clock") !== null)
@@ -439,7 +452,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(50)
-        var tab = barTab(mode)
+        var tab = elementsTab(mode)
 
         // A point over the top half of the "media" row marks the gap before
         // it: the editor resolves the row, checks the target and draws the

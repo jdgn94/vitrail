@@ -4,7 +4,7 @@ import "../kit"
 import "../kit/base"
 
 // The sample element's popup: the snapshot's run and when it was taken. The
-// gear opens the element's own page in Settings → Bar elements.
+// gear opens the element's own page in the editor's Bar tab.
 Item {
     id: root
 

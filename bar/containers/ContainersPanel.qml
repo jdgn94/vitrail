@@ -11,7 +11,7 @@ import "containers.js" as Containers
 // terminal). Pinned containers come first and carry a pin toggle. A machine
 // with neither engine gets one calm line naming both, and an engine error is
 // one calm line with the reason. The gear opens the element's block in
-// Settings → Bar elements.
+// the editor's Bar tab.
 Item {
     id: root
 

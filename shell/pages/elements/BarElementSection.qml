@@ -1,14 +1,14 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../kit"
-import "../../kit/base"
-import "../../bar/elements.js" as Elements
+import "../../../kit"
+import "../../../kit/base"
+import "../../../bar/elements.js" as Elements
 
-// One bar element's block in Settings → Bar elements: its glyph and title, the
-// "only while active" switch every element has, and (as children) its own
-// options. `elementId` is the element's id in bar/widgets.js and the tab its
-// popup's gear opens; the glyph is the registry's and the block's row on the
-// page comes from its group (bar/elements.js PAGE_GROUPS).
+// One bar element's block in the Bar category's Elements tab: its glyph and title,
+// the "only while active" switch every element has, and (as children) its own
+// options (settings/<Id>Settings.qml). `elementId` is the element's id in
+// bar/widgets.js and the one its popup's gear opens; the glyph is the
+// registry's.
 Section {
     id: section
 
@@ -16,6 +16,15 @@ Section {
     property var palette
     property var prefs
     property var strings
+    // ~/.cache/vitrail: the Disks block reads the bar's drive list from it.
+    property string cacheDir: ""
+    // The block sits under the element's row in the editor, which already
+    // names it: no second heading there.
+    property bool titled: true
+
+    // A block may send the user to the page that owns a shared setting (the
+    // Do Not Disturb apps live on Bar → Notifications).
+    signal openCategory(string category, string tab)
 
     readonly property var activeOnly: Elements.activeOnly(section.prefs.barActiveOnly)
 
@@ -24,12 +33,8 @@ Section {
         return value === undefined ? key : value
     }
 
-    // A block outside PAGE_GROUPS (the clock, which is not a BarElementBase
-    // button) names its own row; the grouped ones take theirs from the table.
-    property int row: -1
-    Layout.row: section.row >= 0 ? section.row : Elements.pageRow(section.elementId)
-    icon: Elements.icon(section.elementId)
-    title: section.t("bar.widget." + section.elementId)
+    icon: section.titled ? Elements.icon(section.elementId) : ""
+    title: section.titled ? section.t("bar.widget." + section.elementId) : ""
     foreground: section.palette.foreground
     accent: section.palette.primary
 

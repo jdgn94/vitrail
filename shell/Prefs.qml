@@ -141,7 +141,6 @@ QtObject {
     property alias cursorSize: fontsFile.cursorSize
     property alias cursorSpinner: fontsFile.cursorSpinner
     property alias wallpaper: wallpaperFile.wallpaper
-    property alias wallpaperMode: wallpaperFile.wallpaperMode
     property alias wallpaperDir: wallpaperFile.wallpaperDir
     property alias wallpaperType: wallpaperFile.wallpaperType
     property alias wallpaperSelection: wallpaperFile.wallpaperSelection
@@ -429,7 +428,6 @@ QtObject {
         category: "wallpaper"
 
         property string wallpaper: ""
-        property string wallpaperMode: ""
         property string wallpaperDir: ""
         // One kind at a time; several of it rotate every wallpaperInterval min.
         property string wallpaperType: ""

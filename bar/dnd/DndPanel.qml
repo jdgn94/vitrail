@@ -8,7 +8,7 @@ import "dnd.js" as Dnd
 // applications allowed through. It writes the notifications layer's own keys
 // (`notificationDnd`, `notificationMuteUntil`, `notificationUrgentApps`,
 // `notificationUrgentBypass`), so the bell, the panel and this card never
-// disagree. The gear opens the element's block in Settings → Bar elements.
+// disagree. The gear opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

@@ -12,7 +12,7 @@ QtObject {
         frame: "full",
         bar: "docked",
         dock: "attached",
-        wallpaper: "frame",
+        wallpaper: "screen",
         launcher: "popout",
         visualiser: "bars"
     })

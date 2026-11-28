@@ -11,7 +11,7 @@ import "downloads.js" as Downloads
 // recent finished ones with their final name, size and the same two ways to
 // open them. `downloadsRecent` says how many of those the list keeps. A calm
 // line stands in when there is nothing, never an empty card. The gear opens
-// the element's block in Settings → Bar elements.
+// the element's block in the editor's Bar tab.
 Item {
     id: root
 

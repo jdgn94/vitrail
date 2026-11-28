@@ -7,7 +7,7 @@ import "notesbar.js" as NotesBar
 // The notes element's popup: the newest notes with their first line and age, a
 // click that opens the full notes card in the notification panel, and the same
 // field the panel uses to write a new one (QuickNotes → notes.js, one store).
-// The gear opens the element's block in Settings → Bar elements.
+// The gear opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

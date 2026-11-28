@@ -10,7 +10,7 @@ import "netusage.js" as Net
 // tone), the two speeds now, and the bytes received and sent since local
 // midnight in the units the option chooses. A sampler with no counters yet is
 // one calm line instead of an empty graph. The gear opens the element's block
-// in Settings → Bar elements.
+// in the editor's Bar tab.
 Item {
     id: root
 

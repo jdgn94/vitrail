@@ -1,9 +1,9 @@
 import QtQuick
 import QtTest
 import "../../kit"
-import "../../shell/pages"
+import "../../shell/pages/elements"
 
-// Settings → Bar elements → Disks → "Mount at start": a switch per internal
+// Settings → Bar → Elements → Disks → "Mount at start": a switch per internal
 // drive from the bar's drive file, writing the boot list; typed entries and
 // the add field when the file is missing.
 TestCase {

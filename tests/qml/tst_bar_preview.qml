@@ -2,12 +2,13 @@ import QtQuick
 import QtTest
 import "../../bar/desktop"
 import "../../bar/layouts.js" as Layouts
-import "../../bar/elements.js" as Elements
 import "../../kit"
+import "../../bar"
 
-// The editor's bar preview is the bar: the strip alone, the real element
-// buttons with the registry's glyph, the bar's chip and divider, the bar's
-// edge and style, hidden elements dimmed and the drop target marked.
+// The editor's bar preview is the bar: the strip alone, the elements the shell
+// draws (its own components, live), the bar's chip and divider, the bar's edge
+// and style, and only the entries the bar would show — a hidden element, an
+// empty chip and a hidden member are not in it. The strip takes no input.
 TestCase {
     id: testCase
 
@@ -21,6 +22,17 @@ TestCase {
         id: palette
     }
 
+    // What the shell hands in: a real element component. Here a stand-in with
+    // a face the test can read.
+    Component {
+        id: faceComponent
+
+        BarElementBase {
+            icon: "schedule"
+            tooltip: "face"
+        }
+    }
+
     Component {
         id: previewComponent
 
@@ -28,6 +40,7 @@ TestCase {
             width: 1100
             height: 800
             strings: ({})
+            componentFor: function (id) { return faceComponent }
         }
     }
 
@@ -65,18 +78,13 @@ TestCase {
         return findChild(preview, "barPreviewElement-" + id)
     }
 
-    function test_an_element_is_drawn_as_its_own_bar_button() {
+    function test_an_element_is_the_shells_own_component() {
         var preview = make({ doc: documentWith({}), edge: "top" })
         var clock = element(preview, "clock")
-        var g = findChild(preview, "barPreviewGroup-center")
         verify(clock !== null)
         verify(clock.visible)
-        // A BarElementBase, with the registry's glyph, at the bar's size.
-        verify(clock.shown !== undefined)
-        compare(clock.icon, Elements.icon("clock"))
-        compare(clock.icon, "schedule")
-        compare(clock.size, "sm")
-        compare(clock.opacity, 1)
+        verify(clock.item !== null)
+        compare(clock.item.icon, "schedule")
     }
 
     function test_a_chip_is_the_bars_pill_around_its_members() {
@@ -87,7 +95,7 @@ TestCase {
         compare(chip.ids, ["network", "bluetooth", "vpn", "profile"])
         var member = element(chip, "network")
         verify(member !== null)
-        compare(member.icon, Elements.icon("network"))
+        verify(member.item !== null)
     }
 
     function test_a_divider_is_the_bars_hairline() {
@@ -100,24 +108,25 @@ TestCase {
         verify(findChild(divider, "barDividerLine") !== null)
     }
 
-    function test_a_hidden_element_is_drawn_dimmed_not_left_out() {
-        var preview = make({ doc: documentWith({ hidden: ["clock"] }), edge: "top" })
-        var clock = element(preview, "clock")
-        verify(clock !== null)
-        verify(clock.visible)
-        compare(clock.opacity, VitrailTokens.barPreview.hidden)
-        verify(preview.anyHidden)
-        preview.doc = documentWith({ hidden: [] })
+    function test_a_hidden_element_is_left_out_like_the_bar_does() {
+        var preview = make({ doc: documentWith({}), edge: "top" })
+        verify(element(preview, "clock") !== null)
+        preview.doc = documentWith({ hidden: ["clock"] })
         wait(10)
-        verify(!preview.anyHidden)
-        compare(element(preview, "clock").opacity, 1)
+        verify(element(preview, "clock") === null)
     }
 
-    function test_a_hidden_chip_member_is_dimmed_inside_the_pill() {
-        var preview = make({ doc: documentWith({ hidden: ["vpn"] }), edge: "top" })
+    function test_a_hidden_chip_member_is_left_out_and_an_empty_chip_too() {
+        var doc = documentWith({ hidden: ["vpn"] })
+        var preview = make({ doc: doc, edge: "top" })
         var chip = findChild(preview, "barPreviewChip-connections")
-        compare(element(chip, "vpn").opacity, VitrailTokens.barPreview.hidden)
-        compare(element(chip, "network").opacity, 1)
+        compare(chip.ids, ["network", "bluetooth", "profile"])
+        verify(element(chip, "vpn") === null)
+
+        doc = documentWith({ hidden: ["network", "bluetooth", "vpn", "profile"] })
+        preview.doc = doc
+        wait(10)
+        verify(findChild(preview, "barPreviewChip-connections") === null)
     }
 
     function test_a_drag_marks_the_group_or_chip_it_would_land_in() {
@@ -131,6 +140,11 @@ TestCase {
         wait(10)
         verify(!findChild(preview, "barPreviewTarget-end").visible)
         verify(findChild(preview, "barPreviewChipTarget-connections").visible)
+    }
+
+    function test_the_strip_takes_no_input() {
+        var preview = make({ doc: documentWith({}), edge: "top" })
+        verify(!findChild(preview, "barPreviewStrip").enabled)
     }
 
     function test_the_strip_follows_the_edge() {

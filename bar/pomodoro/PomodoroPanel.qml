@@ -8,7 +8,7 @@ import "pomodoro.js" as Pomodoro
 // The pomodoro element's popup: the same TimerEngine the dashboard's focus tab
 // draws (one engine, one truth), its work/break lengths and rounds, the four
 // actions through DashboardFocus, and the quick timers the plan asks for. The
-// gear opens the element's block in Settings → Bar elements.
+// gear opens the element's block in the editor's Bar tab.
 Item {
     id: root
 

@@ -43,8 +43,6 @@ Item {
     // this editor instance is on: the "on this monitor" selectors write it.
     property string positions: ""
     property string screenMonitor: ""
-    // The monitor whose bar override is being edited ("" is global).
-    property string barMonitor: ""
     // Whether every monitor shares one desktop document (bar.ini
     // `desktopSync`); the toggle in the Desktop tab flips it.
     property bool desktopSync: true
@@ -54,6 +52,9 @@ Item {
                          style: "", screens: "primary", opacityFollow: true,
                          opacity: VitrailTokens.ranges.opacity.value,
                          size: VitrailTokens.ranges.bar.value })
+    // The shell's element components and visibility rule, for the previews.
+    property var componentFor: function (id) { return null }
+    property var entryVisible: function (entry) { return true }
     // The live document while the editor is open: a write reaches it before
     // the preference file does, so two quick edits never lose a change.
     property string barText: ""
@@ -870,9 +871,10 @@ Item {
             bar: root.bar
             monitors: root.monitors
             layoutText: root.barText
-            monitor: root.barMonitor
             positions: root.positionsText
             screenMonitor: root.screenMonitor !== "" ? root.screenMonitor : root.monitor
+            componentFor: root.componentFor
+            entryVisible: root.entryVisible
             onCommitted: function (text) {
                 root.barText = text
                 root.layoutChanged("bar", text)

@@ -986,7 +986,7 @@ ShellRoot {
 
     // The editor is modal: every other floating surface leaves first, and the
     // notification panel stays out of the way while it is open.
-    function startDesktopEdit(screen) {
+    function startDesktopEdit(screen, tab, element) {
         if (!screen)
             return
         shell.closeDesktopMenu()
@@ -1004,13 +1004,20 @@ ShellRoot {
         shell.panelEditLayout = shell.prefs.panelLayout || ""
         shell.barMonitorsEditLayout = shell.prefs.barMonitors || "{}"
         shell.editScreen = screen
-        shell.editTab = "desktop"
+        shell.editTab = tab || "desktop"
         shell.editMode = true
     }
 
     function stopDesktopEdit() {
         shell.editMode = false
         shell.editScreen = null
+    }
+
+    // A bar element's gear: Settings → Bar → Elements, on that element's
+    // block. The bar's arrangement stays in the editor; its options are one
+    // page in the settings window.
+    function openElementSettings(id) {
+        shell.openSettingsAt("bar", "elements:" + id)
     }
 
     // The one close rule: the popup may close only once the pointer has left
@@ -4930,14 +4937,12 @@ ShellRoot {
 
                     VitrailWallpaper {
                         anchors.fill: parent
-                        variant: shell.prefs.wallpaperMode || ""
                         source: shell.wallpaperFor(monitor.modelData.name)
                         paused: monitor.wallpaperHeld
                         transition: shell.wallpaperReady && !monitor.wallpaperHeld
                                     ? (shell.prefs.wallpaperTransition || "random") : "none"
                         transitionTime: Number(shell.prefs.wallpaperTransitionTime)
                                         || VitrailTokens.ranges.transition.value
-                        hole: bar.layout.hole
                         radius: bar.layout.radius
                     }
 
@@ -5328,6 +5333,10 @@ ShellRoot {
                     monitors: Quickshell.screens.map(function (screen) {
                         return { name: screen.name }
                     })
+                    // The preview wears this monitor's own bar: its element
+                    // components and its visibility rule, live.
+                    componentFor: function (id) { return monitor.widgetComponent(id) }
+                    entryVisible: function (entry) { return monitor.entryVisible(entry) }
                     bar: ({
                         edge: shell.prefs.barEdge || "left",
                         trayStyle: shell.prefs.trayStyle || "inline",
@@ -6246,7 +6255,7 @@ ShellRoot {
                         timerEngine: focusTimers
                         dashboardWidgets: shell.prefs.dashboardWidgets || ""
                         onPlayerChosen: function (index) { shell.mprisIndex = index }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "clock")
+                        onSettingsRequested: shell.openElementSettings("clock")
                     }
                 }
 
@@ -6302,7 +6311,7 @@ ShellRoot {
                     SamplePanel {
                         strings: shell.strings
                         snapshot: sampleData.snapshot
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "sample")
+                        onSettingsRequested: shell.openElementSettings("sample")
                     }
                 }
 
@@ -6316,7 +6325,7 @@ ShellRoot {
                         hideSilent: shell.prefBool("volumeHideSilent", false)
                         iconPath: function (name) { return Quickshell.iconPath(name, true) }
                         onAudioAction: function (args) { shell.audioAction(args) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "volume")
+                        onSettingsRequested: shell.openElementSettings("volume")
                     }
                 }
 
@@ -6328,7 +6337,7 @@ ShellRoot {
                         snapshot: updatesData.snapshot
                         onUpdateAllRequested: function (line) { shell.runUpdates(line) }
                         onRefreshRequested: updatesData.refresh()
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "updates")
+                        onSettingsRequested: shell.openElementSettings("updates")
                     }
                 }
 
@@ -6342,7 +6351,7 @@ ShellRoot {
                         busy: disksAction.running
                         error: shell.disksError
                         onActionRequested: function (action, target) { shell.disksAct([action, target]) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "disks")
+                        onSettingsRequested: shell.openElementSettings("disks")
                     }
                 }
 
@@ -6360,7 +6369,7 @@ ShellRoot {
                             shell.prefs.containersPinned =
                                 Containers.withPinned(shell.prefs.containersPinned, name, on)
                         }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "containers")
+                        onSettingsRequested: shell.openElementSettings("containers")
                     }
                 }
 
@@ -6371,7 +6380,7 @@ ShellRoot {
                         strings: shell.strings
                         snapshot: peripheralsData.snapshot
                         hide: shell.prefs.peripheralsHide || ""
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "peripherals")
+                        onSettingsRequested: shell.openElementSettings("peripherals")
                     }
                 }
 
@@ -6399,7 +6408,7 @@ ShellRoot {
                             shell.setPref("nightLightSchedule", text)
                             nightlightData.refresh()
                         }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "brightness")
+                        onSettingsRequested: shell.openElementSettings("brightness")
                     }
                 }
 
@@ -6413,7 +6422,7 @@ ShellRoot {
                         units: shell.prefs.resourcesUnits
                         killResult: resourcesSampler.killResult
                         onKillRequested: function (pid, force) { resourcesSampler.kill(pid, force) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "resources")
+                        onSettingsRequested: shell.openElementSettings("resources")
                     }
                 }
 
@@ -6425,7 +6434,7 @@ ShellRoot {
                         snapshot: resourcesSampler.snapshot
                         history: resourcesSampler.history
                         units: shell.prefs.netusageUnits
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "netusage")
+                        onSettingsRequested: shell.openElementSettings("netusage")
                     }
                 }
 
@@ -6439,7 +6448,7 @@ ShellRoot {
                         onFixRequested: function (argv) { shell.runHealth(argv) }
                         onLogsRequested: function (argv) { shell.runHealth(argv) }
                         onRefreshRequested: healthData.refresh()
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "health")
+                        onSettingsRequested: shell.openElementSettings("health")
                     }
                 }
 
@@ -6452,7 +6461,7 @@ ShellRoot {
                         watch: String(shell.prefs.privacyWatch)
                         busy: privacyCutter.running
                         onCutRequested: function (kind, node) { shell.privacyCut(kind, node) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "privacy")
+                        onSettingsRequested: shell.openElementSettings("privacy")
                     }
                 }
 
@@ -6470,7 +6479,7 @@ ShellRoot {
                             shell.prefs.weatherLocation = city
                             weatherData.refresh()
                         }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "weather")
+                        onSettingsRequested: shell.openElementSettings("weather")
                     }
                 }
                 Component {
@@ -6483,7 +6492,7 @@ ShellRoot {
                         currency: String(shell.prefs.marketCurrency)
                         onCurrencyRequested: function (code) { shell.setPref("marketCurrency", code) }
                         onRefreshRequested: marketData.refresh()
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "market")
+                        onSettingsRequested: shell.openElementSettings("market")
                     }
                 }
 
@@ -6498,7 +6507,7 @@ ShellRoot {
                         onOpenFolderRequested: function (path) { shell.openAttachment(path) }
                         onOpenFileRequested: function (path) { shell.openAttachment(path) }
                         onCancelRequested: function (path) { shell.cancelDownload(path) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "downloads")
+                        onSettingsRequested: shell.openElementSettings("downloads")
                     }
                 }
 
@@ -6518,7 +6527,7 @@ ShellRoot {
                         onDurationRequested: function (minutes) { shell.setDndDuration(minutes) }
                         onAppsEdited: function (text) { shell.setDndApps(text) }
                         onBypassToggled: function (value) { shell.setDndBypass(value) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "dnd")
+                        onSettingsRequested: shell.openElementSettings("dnd")
                     }
                 }
 
@@ -6534,7 +6543,7 @@ ShellRoot {
                         now: shell.now.getTime()
                         onToggleRequested: shell.toggleCaffeine()
                         onDurationRequested: function (minutes) { shell.setCaffeineDuration(minutes) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "caffeine")
+                        onSettingsRequested: shell.openElementSettings("caffeine")
                     }
                 }
 
@@ -6545,7 +6554,7 @@ ShellRoot {
                     PomodoroPanel {
                         strings: shell.strings
                         engine: focusTimers
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "pomodoro")
+                        onSettingsRequested: shell.openElementSettings("pomodoro")
                     }
                 }
 
@@ -6564,7 +6573,7 @@ ShellRoot {
                             shell.closePopup()
                             shell.openNotifications(monitor.modelData)
                         }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "notes")
+                        onSettingsRequested: shell.openElementSettings("notes")
                     }
                 }
 
@@ -6591,7 +6600,7 @@ ShellRoot {
                         onRefreshRequested: if (!clipList.busy) clipList.run(Commands.clipList(), "")
                         onPreviewRequested: function (id) { shell.requestPreview(id) }
                         onThumbRequested: function (id) { shell.requestThumb(id) }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "clipboardbar")
+                        onSettingsRequested: shell.openElementSettings("clipboardbar")
                     }
                 }
 
@@ -6610,7 +6619,7 @@ ShellRoot {
                             shell.closePopup()
                             shell.openClipboard("color")
                         }
-                        onSettingsRequested: shell.openSettingsAt("bar-elements", "colorpicker")
+                        onSettingsRequested: shell.openElementSettings("colorpicker")
                     }
                 }
 

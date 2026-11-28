@@ -17,27 +17,27 @@ POPUPS = {
     "bar/network/VpnPanel.qml": ("connection", "vpn"),
     "bar/network/PowerProfilePanel.qml": ("connection", "power"),
     "bar/keyboard/KeyboardPanel.qml": ("input", "keyboard"),
-    "bar/sample/SamplePanel.qml": ("bar-elements", "sample"),
-    "bar/volume/VolumePanel.qml": ("bar-elements", "volume"),
-    "bar/updates/UpdatesPanel.qml": ("bar-elements", "updates"),
-    "bar/disks/DisksPanel.qml": ("bar-elements", "disks"),
-    "bar/containers/ContainersPanel.qml": ("bar-elements", "containers"),
-    "bar/battery/PeripheralsPanel.qml": ("bar-elements", "peripherals"),
-    "bar/brightness/BrightnessPanel.qml": ("bar-elements", "brightness"),
-    "bar/resources/ResourcesPanel.qml": ("bar-elements", "resources"),
-    "bar/netusage/NetUsagePanel.qml": ("bar-elements", "netusage"),
-    "bar/health/HealthPanel.qml": ("bar-elements", "health"),
-    "bar/privacy/PrivacyPanel.qml": ("bar-elements", "privacy"),
-    "bar/weather/WeatherPanel.qml": ("bar-elements", "weather"),
-    "bar/market/MarketPanel.qml": ("bar-elements", "market"),
-    "bar/downloads/DownloadsPanel.qml": ("bar-elements", "downloads"),
-    "bar/pomodoro/PomodoroPanel.qml": ("bar-elements", "pomodoro"),
-    "bar/notes/NotesPanel.qml": ("bar-elements", "notes"),
-    "bar/dnd/DndPanel.qml": ("bar-elements", "dnd"),
-    "bar/caffeine/CaffeinePanel.qml": ("bar-elements", "caffeine"),
-    "bar/clipboardbar/ClipboardBarPanel.qml": ("bar-elements", "clipboardbar"),
-    "bar/colorpicker/ColorPickerPanel.qml": ("bar-elements", "colorpicker"),
-    "bar/dashboard/Dashboard.qml": ("bar-elements", "clock"),
+    "bar/sample/SamplePanel.qml": ("element", "sample"),
+    "bar/volume/VolumePanel.qml": ("element", "volume"),
+    "bar/updates/UpdatesPanel.qml": ("element", "updates"),
+    "bar/disks/DisksPanel.qml": ("element", "disks"),
+    "bar/containers/ContainersPanel.qml": ("element", "containers"),
+    "bar/battery/PeripheralsPanel.qml": ("element", "peripherals"),
+    "bar/brightness/BrightnessPanel.qml": ("element", "brightness"),
+    "bar/resources/ResourcesPanel.qml": ("element", "resources"),
+    "bar/netusage/NetUsagePanel.qml": ("element", "netusage"),
+    "bar/health/HealthPanel.qml": ("element", "health"),
+    "bar/privacy/PrivacyPanel.qml": ("element", "privacy"),
+    "bar/weather/WeatherPanel.qml": ("element", "weather"),
+    "bar/market/MarketPanel.qml": ("element", "market"),
+    "bar/downloads/DownloadsPanel.qml": ("element", "downloads"),
+    "bar/pomodoro/PomodoroPanel.qml": ("element", "pomodoro"),
+    "bar/notes/NotesPanel.qml": ("element", "notes"),
+    "bar/dnd/DndPanel.qml": ("element", "dnd"),
+    "bar/caffeine/CaffeinePanel.qml": ("element", "caffeine"),
+    "bar/clipboardbar/ClipboardBarPanel.qml": ("element", "clipboardbar"),
+    "bar/colorpicker/ColorPickerPanel.qml": ("element", "colorpicker"),
+    "bar/dashboard/Dashboard.qml": ("element", "clock"),
 }
 
 
@@ -72,7 +72,12 @@ class PopupGearTests(unittest.TestCase):
             if target is None:
                 continue
             with self.subTest(popup=popup):
-                self.assertIn(f'onSettingsRequested: shell.openSettingsAt("{target[0]}", "{target[1]}")', shell)
+                if target[0] == "element":
+                    # A bar element's settings live in the in-place editor's
+                    # Bar tab, under the element's own row.
+                    self.assertIn(f'onSettingsRequested: shell.openElementSettings("{target[1]}")', shell)
+                else:
+                    self.assertIn(f'onSettingsRequested: shell.openSettingsAt("{target[0]}", "{target[1]}")', shell)
         # The connection popup carries two tabs, each with its own page.
         self.assertIn('onSettingsRequested: shell.openSettingsAt("connection", "internet")', shell)
         self.assertIn('onSettingsRequested: shell.openSettingsAt("connection", "bluetooth")', shell)

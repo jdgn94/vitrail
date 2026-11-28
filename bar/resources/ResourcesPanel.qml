@@ -10,7 +10,7 @@ import "resources.js" as Resources
 // SIGTERM; a process that is still there offers "Force quit", which asks for a
 // confirmation before it sends SIGKILL. Nothing is ever killed without a click.
 // A metric that is missing gets one calm line. The gear opens the element's
-// block in Settings → Bar elements.
+// block in the editor's Bar tab.
 Item {
     id: root
 
