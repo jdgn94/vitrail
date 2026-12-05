@@ -21,7 +21,6 @@ PeripheralsSettings 1.0 PeripheralsSettings.qml
 PomodoroSettings 1.0 PomodoroSettings.qml
 PrivacySettings 1.0 PrivacySettings.qml
 ResourcesSettings 1.0 ResourcesSettings.qml
-SampleSettings 1.0 SampleSettings.qml
 UpdatesSettings 1.0 UpdatesSettings.qml
 VolumeSettings 1.0 VolumeSettings.qml
 WeatherSettings 1.0 WeatherSettings.qml

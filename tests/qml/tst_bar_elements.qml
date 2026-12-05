@@ -2,12 +2,10 @@ import QtQuick
 import QtQuick.Layouts
 import QtTest
 import "../../bar"
-import "../../bar/sample"
 import "../../bar/elements.js" as Elements
 
 // BarElementBase and the pieces every bar element shares: the "only while
-// active" switch, the four inputs, the custom face, the sample element built
-// on them, and bar/elements.js.
+// active" switch, the four inputs, the custom face, and bar/elements.js.
 TestCase {
     id: testCase
 
@@ -52,25 +50,6 @@ TestCase {
                     implicitHeight: 12
                 }
             }
-        }
-    }
-
-    Component {
-        id: sampleButton
-
-        SampleButton {
-            strings: ({ "bar.widget.sample.run": "Run #%1", "bar.widget.sample.unavailable": "No data" })
-        }
-    }
-
-    Component {
-        id: samplePanel
-
-        SamplePanel {
-            width: 320
-            height: 80
-            strings: ({ "bar.widget.sample.run": "Run #%1", "bar.widget.sample.updated": "At %1" })
-            snapshot: ({ counter: 3, updated: 1763750000 })
         }
     }
 
@@ -155,37 +134,6 @@ TestCase {
         compare(clicks.count, 1)
     }
 
-    function test_the_sample_is_only_active_with_a_good_snapshot() {
-        var item = make(sampleButton)
-        compare(item.active, false)
-        compare(item.tooltip, "No data")
-        item.snapshot = { counter: 4, updated: 1 }
-        compare(item.active, true)
-        compare(item.tooltip, "Run #4")
-        item.snapshot = { counter: 4, updated: 1, error: "cache" }
-        compare(item.active, false)
-        item.snapshot = { error: "unreadable" }
-        compare(item.active, false)
-    }
-
-    function test_the_sample_hides_itself_when_the_user_asks_for_active_only() {
-        var item = make(sampleButton)
-        item.showMode = Elements.showMode(Elements.parseActiveOnly('["sample"]'), "sample")
-        compare(item.shown, false)
-        item.snapshot = { counter: 1, updated: 1 }
-        compare(item.shown, true)
-    }
-
-    function test_the_sample_popup_gear_asks_for_settings() {
-        var panel = make(samplePanel)
-        var gear = findChild(panel, "popupSettings")
-        verify(gear !== null)
-        var asked = 0
-        panel.settingsRequested.connect(function () { asked++ })
-        mouseClick(gear, gear.width / 2, gear.height / 2)
-        compare(asked, 1)
-    }
-
     function test_show_mode_round_trips_through_the_preference() {
         compare(Elements.parseActiveOnly(""), [])
         compare(Elements.parseActiveOnly("not json"), [])
@@ -200,7 +148,7 @@ TestCase {
 
     function test_an_unwritten_preference_starts_the_updates_element_active_only() {
         compare(Elements.activeOnly(undefined), ["updates", "disks", "containers", "peripherals", "health", "privacy", "market", "downloads", "pomodoro"])
-        compare(Elements.activeOnly('["sample"]'), ["sample"])
+        compare(Elements.activeOnly('["volume"]'), ["volume"])
         compare(Elements.activeOnly("[]"), [])
     }
 

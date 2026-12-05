@@ -164,6 +164,56 @@ function cityOptions(text, currentCity) {
     })
 }
 
+// The geocoder the settings search asks (Open-Meteo, the module's own service).
+var GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+
+// The suggestion request for what the user typed. The search only runs after
+// the typing stops (the settings block debounces it).
+function searchUrl(query, count, language) {
+    return GEOCODE_URL
+        + "?name=" + encodeURIComponent(String(query || "").trim())
+        + "&count=" + (count || 6)
+        + "&language=" + (language || "en")
+        + "&format=json"
+}
+
+// The geocoder's answer as suggestion rows: { key, label, name }. The label
+// names the region and country so two cities with one name stay apart; the
+// stored city is the plain name the module geocodes. A broken answer has no
+// suggestions.
+function places(text) {
+    var data = null
+    try {
+        data = JSON.parse(String(text || ""))
+    } catch (error) {
+        return []
+    }
+    var results = data && Array.isArray(data.results) ? data.results : []
+    var out = []
+    for (var i = 0; i < results.length; i++) {
+        var row = results[i] || ({})
+        var name = String(row.name || "").trim()
+        if (name === "")
+            continue
+        var admin = String(row.admin1 || "").trim()
+        var country = String(row.country || "").trim()
+        var parts = [name]
+        if (admin !== "" && admin !== name && parts.indexOf(admin) < 0)
+            parts.push(admin)
+        if (country !== "" && country !== name && parts.indexOf(country) < 0)
+            parts.push(country)
+        var label = parts.join(", ")
+        var seen = false
+        for (var j = 0; j < out.length; j++) {
+            if (out[j].label === label)
+                seen = true
+        }
+        if (!seen)
+            out.push({ key: label, label: label, name: name })
+    }
+    return out
+}
+
 function intervalMinutes(value) {
     var number = Math.round(Number(value))
     if (!isFinite(number))

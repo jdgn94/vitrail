@@ -31,7 +31,6 @@ var WIDGETS = [
     { id: "vpn", surfaces: ["bar"], group: "end", labelKey: "bar.widget.vpn", icon: "shield_lock", sizes: [], styles: [] },
     { id: "profile", surfaces: ["bar"], group: "end", labelKey: "bar.widget.profile", icon: "speed", sizes: [], styles: [] },
     { id: "battery", surfaces: ["bar"], group: "end", labelKey: "bar.widget.battery", icon: "battery_full", sizes: [], styles: [] },
-    { id: "sample", surfaces: ["bar"], group: "end", labelKey: "bar.widget.sample", icon: "widgets", sizes: [], styles: [] },
     { id: "volume", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.volume", icon: "volume_up", sizes: [], styles: [] },
     { id: "updates", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.updates", icon: "update", sizes: [], styles: [] },
     { id: "disks", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.disks", icon: "storage", sizes: [], styles: [] },

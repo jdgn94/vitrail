@@ -163,6 +163,30 @@ TestCase {
         compare(Weather.cityOptions('["Madrid"]', "Madrid").length, 1)
     }
 
+    function test_the_city_search_url_encodes_the_query() {
+        var url = Weather.searchUrl("San José", 6)
+        verify(url.indexOf("name=San%20Jos%C3%A9") >= 0, url)
+        verify(url.indexOf("count=6") >= 0, url)
+        verify(url.indexOf("format=json") >= 0, url)
+        verify(url.indexOf("https://geocoding-api.open-meteo.com/v1/search") === 0, url)
+    }
+
+    function test_the_geocoder_answer_becomes_one_suggestion_per_place() {
+        var places = Weather.places(JSON.stringify({ results: [
+            { name: "Madrid", admin1: "Community of Madrid", country: "Spain" },
+            { name: "Madrid", admin1: "Cundinamarca", country: "Colombia" },
+            { name: "", admin1: "Nowhere", country: "Nowhere" },
+            { name: "Madrid", admin1: "Community of Madrid", country: "Spain" }
+        ] }))
+        compare(places.length, 2)
+        compare(places[0].name, "Madrid")
+        compare(places[0].label, "Madrid, Community of Madrid, Spain")
+        compare(places[1].label, "Madrid, Cundinamarca, Colombia")
+        compare(Weather.places("not json"), [])
+        compare(Weather.places('{"results":null}'), [])
+        compare(Weather.places(""), [])
+    }
+
     function test_the_interval_is_whole_minutes_within_the_module_window() {
         compare(Weather.intervalMinutes(15), 15)
         compare(Weather.intervalMinutes("30"), 30)

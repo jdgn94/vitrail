@@ -10,8 +10,89 @@ BarElementSection {
     id: weatherSection
 
     elementId: "weather"
+    objectName: "weatherSettings"
 
     Layout.fillWidth: true
+
+    // The city search: it waits for the typing to stop (searchTimer) and
+    // ignores an answer that belongs to a query the user has already changed.
+    property var suggestions: []
+    property bool searching: false
+    property bool searched: false
+    property int searchToken: 0
+    property bool suppressSearch: false
+
+    function setCityText(text) {
+        weatherSection.suppressSearch = true
+        weatherCityField.text = text
+        weatherSection.suppressSearch = false
+    }
+
+    function clearSuggestions() {
+        weatherSection.searchToken += 1
+        weatherSection.suggestions = []
+        weatherSection.searching = false
+        weatherSection.searched = false
+    }
+
+    // Only runs from the debounce timer: one request per pause, and a response
+    // from an earlier query never replaces the current one.
+    function searchCity() {
+        var query = weatherCityField.text.trim()
+        if (query.length < 2) {
+            weatherSection.clearSuggestions()
+            return
+        }
+        weatherSection.searchToken += 1
+        var token = weatherSection.searchToken
+        weatherSection.searching = true
+        weatherSection.searched = false
+        var request = new XMLHttpRequest()
+        request.onreadystatechange = function () {
+            if (request.readyState !== XMLHttpRequest.DONE)
+                return
+            if (token !== weatherSection.searchToken)
+                return
+            weatherSection.searching = false
+            weatherSection.searched = true
+            weatherSection.suggestions = request.status === 200
+                                                ? Weather.places(request.responseText) : []
+        }
+        request.ontimeout = function () {
+            if (token !== weatherSection.searchToken)
+                return
+            weatherSection.searching = false
+            weatherSection.searched = true
+            weatherSection.suggestions = []
+        }
+        request.timeout = 8000
+        request.open("GET", Weather.searchUrl(query, 6))
+        request.send()
+    }
+
+    function addCity() {
+        var name = weatherCityField.text.trim()
+        if (name === "")
+            return
+        var names = Weather.cities(prefs.weatherCities, "")
+        names.push(name)
+        prefs.weatherCities = Weather.withCities(names)
+        weatherSection.clearSuggestions()
+        weatherSection.setCityText("")
+    }
+
+    function pickCity(suggestion) {
+        weatherSection.setCityText(suggestion.name)
+        weatherSection.clearSuggestions()
+    }
+
+    Timer {
+        id: searchTimer
+
+        objectName: "weatherCitySearchTimer"
+        interval: VitrailTokens.duration("slow") * 2
+        onTriggered: weatherSection.searchCity()
+    }
 
     VitrailText {
         Layout.fillWidth: true
@@ -65,32 +146,84 @@ BarElementSection {
         text: weatherSection.t("bar.weather.cities.empty")
     }
 
-    RowLayout {
+    // The city search: the field searches a moment after the typing stops; a
+    // suggestion fills the name, and Add is the one action, centred under it.
+    VitrailField {
+        id: weatherCityField
+
+        objectName: "weatherCitySearch"
         Layout.fillWidth: true
-        spacing: VitrailTokens.gap("sm")
-
-        VitrailField {
-            id: weatherCityField
-
-            Layout.fillWidth: true
-            label: weatherSection.t("bar.weather.cities.add")
+        label: weatherSection.t("bar.weather.cities.search")
+        placeholder: weatherSection.t("bar.weather.cities.add")
+        leadingIcon: "search"
+        onTextChanged: {
+            if (weatherSection.suppressSearch)
+                return
+            weatherSection.suggestions = []
+            weatherSection.searched = false
+            weatherSection.searchToken += 1
+            weatherSection.searching = false
+            if (weatherCityField.text.trim().length >= 2)
+                searchTimer.restart()
+            else
+                searchTimer.stop()
         }
+        onAccepted: weatherSection.addCity()
+        onEscaped: {
+            weatherSection.clearSuggestions()
+            weatherSection.setCityText("")
+        }
+    }
 
-        VitrailButton {
-            objectName: "weatherCityAdd"
+    VitrailText {
+        Layout.fillWidth: true
+        visible: weatherSection.searching
+        variant: "label"
+        opacity: 0.7
+        text: weatherSection.t("bar.weather.cities.searching")
+    }
 
-            Layout.alignment: Qt.AlignBottom
-            variant: "tonal"
-            icon: "add"
-            text: weatherSection.t("action.add")
-            enabled: weatherCityField.text.trim() !== ""
-            onClicked: {
-                var names = Weather.cities(prefs.weatherCities, "")
-                names.push(weatherCityField.text)
-                prefs.weatherCities = Weather.withCities(names)
-                weatherCityField.text = ""
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: 0
+        visible: weatherSection.suggestions.length > 0
+
+        Repeater {
+            model: weatherSection.suggestions
+
+            delegate: VitrailButton {
+                required property var modelData
+
+                objectName: "weatherCitySuggestion"
+                Layout.fillWidth: true
+                variant: "text"
+                tone: "secondary"
+                size: "sm"
+                icon: "place"
+                text: modelData.label
+                onClicked: weatherSection.pickCity(modelData)
             }
         }
+    }
+
+    VitrailText {
+        Layout.fillWidth: true
+        visible: !weatherSection.searching && weatherSection.searched
+                 && weatherSection.suggestions.length === 0
+                 && weatherCityField.text.trim().length >= 2
+        variant: "label"
+        text: weatherSection.t("bar.weather.cities.noResults")
+    }
+
+    VitrailButton {
+        objectName: "weatherCityAdd"
+
+        Layout.alignment: Qt.AlignHCenter
+        variant: "tonal"
+        icon: "add"
+        text: weatherSection.t("action.add")
+        enabled: weatherCityField.text.trim() !== ""
+        onClicked: weatherSection.addCity()
     }
 
     VitrailSelect {

@@ -7,7 +7,6 @@
 .pragma library
 
 var FILES = {
-    "sample": "SampleSettings.qml",
     "volume": "VolumeSettings.qml",
     "updates": "UpdatesSettings.qml",
     "disks": "DisksSettings.qml",

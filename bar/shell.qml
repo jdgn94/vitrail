@@ -66,7 +66,6 @@ import "osd"
 import "osd/osd.js" as Osd
 import "session"
 import "session/actions.js" as Session
-import "sample"
 import "volume"
 import "updates"
 import "disks"
@@ -1884,14 +1883,6 @@ ShellRoot {
         return Quickshell.screens.some(function (screen) {
             return Layouts.effective(text, screen.name).hidden.indexOf(id) < 0
         })
-    }
-
-    // The sample bar element's data (vitrail/sample.py).
-    BarSnapshot {
-        id: sampleData
-
-        module: "sample"
-        active: shell.barShows("sample")
     }
 
     // The volume bar element's data (vitrail/audio.py): polled faster while
@@ -4115,7 +4106,6 @@ ShellRoot {
                     case "battery": return batteryWidget
                     case "keyboard": return keyboardWidget
                     case "power": return powerWidget
-                    case "sample": return sampleWidget
                     case "volume": return volumeWidget
                     case "updates": return updatesWidget
                     case "disks": return disksWidget
@@ -4460,25 +4450,6 @@ ShellRoot {
                             tooltips.hover(powerButton, hovered)
                             if (hovered)
                                 shell.hoverPopup("power", powerButton, monitor.modelData)
-                        }
-                    }
-                }
-
-                Component {
-                    id: sampleWidget
-
-                    SampleButton {
-                        id: sampleButton
-
-                        strings: shell.strings
-                        snapshot: sampleData.snapshot
-                        showMode: Elements.showMode(shell.activeOnlyIds, "sample")
-                        opened: shell.popupOpen && shell.popupKind === "sample" && shell.popupScreen === monitor.modelData
-                        onClicked: shell.togglePopup("sample", sampleButton, monitor.modelData)
-                        onHoveredChanged: {
-                            tooltips.hover(sampleButton, hovered)
-                            if (hovered)
-                                shell.hoverPopup("sample", sampleButton, monitor.modelData)
                         }
                     }
                 }
@@ -4948,7 +4919,6 @@ ShellRoot {
                     case "launcher": return monitor.loadedItem("launcher")
                     // The cheatsheet has no button: it grows from the bar's centre.
                     case "binds": return monitor.loadedItem("clock")
-                    case "sample": return monitor.loadedItem("sample")
                     case "volume": return monitor.loadedItem("volume")
                     case "updates": return monitor.loadedItem("updates")
                     case "disks": return monitor.loadedItem("disks")
@@ -5960,13 +5930,6 @@ ShellRoot {
                             }
 
                             Popout {
-                                name: "sample"
-                                current: popouts.name
-                                handover: popouts.handover
-                                sourceComponent: sampleComponent
-                            }
-
-                            Popout {
                                 name: "volume"
                                 current: popouts.name
                                 handover: popouts.handover
@@ -6401,16 +6364,6 @@ ShellRoot {
                         keyboards: shell.keyboards
                         onLayoutRequested: function (layout) { shell.applyKeyboardLayout(layout) }
                         onSettingsRequested: shell.openSettingsAt("input", "keyboard")
-                    }
-                }
-
-                Component {
-                    id: sampleComponent
-
-                    SamplePanel {
-                        strings: shell.strings
-                        snapshot: sampleData.snapshot
-                        onSettingsRequested: shell.openElementSettings("sample")
                     }
                 }
 

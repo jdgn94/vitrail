@@ -121,6 +121,36 @@ TestCase {
         compare(String(slider.foreground), String(theme.foreground))
     }
 
+    function test_a_select_menu_takes_the_theme_panel() {
+        var dialog = make("resources")
+        var select = findChild(dialog, "resourcesBar")
+        verify(select !== null)
+        // The block asks for `colors.surfaceHigh`; missing from the contract,
+        // the menu opened black instead of the theme's surface.
+        compare(String(select.panel), String(theme.surfaceHigh))
+    }
+
+    function test_the_weather_search_waits_for_the_typing_to_stop() {
+        var dialog = make("weather")
+        var block = findChild(dialog, "weatherSettings")
+        var field = findChild(dialog, "weatherCitySearch")
+        var add = findChild(dialog, "weatherCityAdd")
+        verify(block !== null && field !== null && add !== null)
+        // Nothing is asked for while the field is empty...
+        compare(block.searching, false)
+        compare(block.suggestions.length, 0)
+        // ...and typing only arms the debounce; the request waits for it.
+        field.text = "Madrid"
+        var timer = findChild(block, "weatherCitySearchTimer")
+        verify(timer !== null)
+        verify(timer.running, "the search is not waiting for the typing to stop")
+        compare(block.searching, false)
+        timer.stop()
+        // The one action sits centred under the field.
+        var centre = add.mapToItem(field, add.width / 2, 0).x
+        verify(Math.abs(centre - field.width / 2) < 2, "the Add button is not centred")
+    }
+
     function test_every_configurable_element_has_a_panel() {
         var ids = ["volume", "brightness", "weather", "market", "disks", "clock", "pomodoro"]
         for (var i = 0; i < ids.length; i++) {

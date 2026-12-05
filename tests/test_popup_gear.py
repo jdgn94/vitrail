@@ -17,7 +17,6 @@ POPUPS = {
     "bar/network/VpnPanel.qml": ("connection", "vpn"),
     "bar/network/PowerProfilePanel.qml": ("connection", "power"),
     "bar/keyboard/KeyboardPanel.qml": ("input", "keyboard"),
-    "bar/sample/SamplePanel.qml": ("element", "sample"),
     "bar/volume/VolumePanel.qml": ("element", "volume"),
     "bar/updates/UpdatesPanel.qml": ("element", "updates"),
     "bar/disks/DisksPanel.qml": ("element", "disks"),

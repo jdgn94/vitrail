@@ -2,8 +2,9 @@
 
 A bar element is its button, its popup and its data. `bar/BarElementBase.qml`
 draws the button, `bar/BarSnapshot.qml` brings the data from Python, and
-`bar/elements.js` holds the shared logic. `bar/sample/` is the reference: copy
-it, then rename. Names below use `<id>` for the element's id (`sample`).
+`bar/elements.js` holds the shared logic. Copy an existing element (e.g.
+`bar/volume/` for a panel, `bar/updates/` for a Python snapshot), then rename
+it. Names below use `<id>` for the element's id (`volume`).
 
 ## The pieces
 
@@ -36,12 +37,13 @@ active** (hidden whenever its `active` is false: no data, nothing to report).
 The choice is the `barActiveOnly` preference, one JSON array of element ids in
 `bar.ini`; `BarElementSection` writes it and the shell reads it with
 `Elements.showMode(shell.activeOnlyIds, "<id>")`. An element decides what
-"active" means: the dot of the privacy indicator is `active: anyUse`, the
-sample's is "the last snapshot has no error".
+"active" means: the dot of the privacy indicator is `active: anyUse`, the updates
+element's is "the last snapshot has no error".
 
 ### Snapshots
 
-`vitrail/<id>.py` follows `vitrail/sample.py`:
+`vitrail/<id>.py` follows an existing element's module (for example
+`vitrail/updates.py`):
 
 - `state()` returns a dict of numbers, booleans and short codes, no words (words
   are translated in QML). Cache it on disk so a poll is cheap.
@@ -65,7 +67,7 @@ skips this part and keeps the rest.
    duration or spacing; a list in the popup is one `PopupCard` (`import ".."`)
    per item. Add `import "<id>"` to `bar/shell.qml`.
 4. `bar/shell.qml`: a `BarSnapshot` if it has data; a `Component { id:
-   <id>Widget }` next to `sampleWidget` (click → `togglePopup`, hover →
+   <id>Widget }` next to the other element widgets (click → `togglePopup`, hover →
    `tooltips.hover` + `hoverPopup`, `showMode`); `case "<id>"` in
    `widgetComponent` and in the anchor function; a `Popout { name: "<id>" }` and
    its `Component`; `onSettingsRequested: shell.openElementSettings("<id>")`,
@@ -115,7 +117,9 @@ The element keeps its own `<Id>Panel.qml` and its own style; `bar/shell.qml`
 hands each panel to `DashboardPopout` (`dashboardPanelFor`) and keeps that
 element's data reader on while its tab is on screen, even when the element is
 not in the bar. The list and its order are `dashboardWidgets` in `bar.ini`;
-empty means the dashboard's own five.
+empty means the dashboard's own five. The settings list
+keeps the widgets that are on first, a divider, then the ones that are off; a
+shown row reorders by dragging its grip (the arrows stay as the keyboard path).
 
 ## The Bar category (Settings)
 
@@ -161,10 +165,3 @@ container), and it stays above the columns while they scroll. During a drag the
 strip draws the proposed document and tints the group or chip the drop would
 land in. A strip longer than its box is scaled to fit.
 
-## The sample
-
-Hidden by default. Show it in the bar's editor (→ Bar). Its popup shows
-the snapshot's run number and time, and the gear opens its block in Settings →
-Bar → Elements. Its snapshot changes every five
-minutes, which is enough to see "only while active" work: break the cache folder
-and the element disappears.

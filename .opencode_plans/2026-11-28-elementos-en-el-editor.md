@@ -256,3 +256,24 @@ its own style.
   loads an extra panel and sees the refresh ask); `test_dashboard_widgets.py`
   for the registry, the shell mapping and the data readers.
 - Verification: 1574 Python, 1820 QML, 126 smoke checks, all green.
+## Phase 10 — select menus, city search and reordering the clock (2026-12-05)
+
+- The element blocks' `colors` contract lacked `surfaceHigh`: every `VitrailSelect`
+  passed `panel: colors.surfaceHigh` and the menu opened black. It is now in
+  `BarLayoutTab.colors`, and a test compares the menu panel with the theme.
+- The development `sample` is no longer a clock widget: its registry entry lost
+  `panel: true`, and the shell's `dashboardPanelFor` no longer maps it. The bar
+  keeps the element as the reference.
+- Weather settings: the city field is a search. It asks Open-Meteo's geocoder
+  (`Weather.searchUrl` / `Weather.places`) only after the typing stops
+  (`VitrailTokens.duration("slow") * 2`), ignores answers to older queries and
+  shows the matching places; picking one fills the name. Add is one centred
+  button under the field. New words in all six languages.
+- Clock settings: the on widgets stay first, a divider separates them from the
+  off ones, and a shown row reorders by dragging its grip (`BarDragHandle`).
+  `Dash.moveTo` is the pure gap-to-order write; the preference is written once,
+  on release, and the arrows remain as the keyboard path.
+- Tests: `tst_element_dialog` (select panel, debounce, centred Add),
+  `tst_clock_widgets` (`moveTo`, divider, drag handles, finish), `tst_weather`
+  (search URL, geocoder places), `test_dashboard_widgets.py` (sample excluded,
+  component mapping). 1574 Python, 1827 QML, 126 smoke checks green.

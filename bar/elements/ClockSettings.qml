@@ -178,8 +178,8 @@ BarElementSection {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     y: 0
-                    height: 2
-                    radius: 1
+                    height: VitrailTokens.gap("xs")
+                    radius: height / 2
                     z: 2
                     visible: clockSection.dragging && widgetRow.modelData.shown === true
                              && clockSection.dragGap === widgetRow.index
@@ -190,8 +190,8 @@ BarElementSection {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     y: parent.height - height
-                    height: 2
-                    radius: 1
+                    height: VitrailTokens.gap("xs")
+                    radius: height / 2
                     z: 2
                     visible: clockSection.dragging && widgetRow.modelData.shown === true
                              && clockSection.dragGap === widgetRow.index + 1
