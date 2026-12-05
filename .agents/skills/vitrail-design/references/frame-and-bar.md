@@ -36,14 +36,21 @@
   tab corner (sweep 0). A profile touching an end of the edge takes that
   corner.
 - Two tabs on perpendicular edges can share one corner (a top bar's end island
-  stretched into the corner, the notification panel starting from the bar's
-  inner face). The tab that runs into the corner then hands it to the
-  perpendicular edge (`Frame.corners()`): its corner region becomes a tab
-  there, so the outline steps from one inner face to the other. Left on its own
-  edge, both would round the same corner and the crossing arcs would be filled
-  as a hole — a chip cut out of the frame corner, ringed by the glass stroke.
-  A tab on the same edge that overlaps it keeps the corner: it borrows the
-  depth the tab gives it.
+  stretched into the corner, the notification panel or toast stack starting
+  from the bar's inner face). `Frame.corners()` resolves both cases:
+  - When the perpendicular tab is at least as deep as the corner tab's width
+    (and nothing on the corner tab's edge overlaps it), the corner tab hands
+    the corner off to the perpendicular edge, so the outline steps from one
+    inner face to the other.
+  - When the corner tab is wider than the perpendicular tab (e.g. a wide bar
+    island over the notification panel or toast stack), the corner tab stays on
+    its own edge and the perpendicular tab extends into the corner; `holePath`
+    joins the two profiles at their inner-face intersection with one concave
+    fillet (`sweep 1`) and no seam, clamping adjacent steps to the remaining
+    visible flat.
+  Left unresolved, both would trace the inner face independently — drawing a
+  seam across the join and a convex corner (or a chip cut out of the frame
+  corner).
 - Insets/corner animate in `VitrailFrame` (`leftInset`…, `corner`); anything
   glued to the frame must follow those animated values.
 

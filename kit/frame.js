@@ -192,18 +192,38 @@ function depthsOf(tab, width, height, hole) {
     return { full: full, d: base + (full - base) * reveal }
 }
 
-// A tab that runs into the end of its edge while a tab of the perpendicular
-// edge starts from its inner face cannot stay a tab of its own edge: its inner
-// face is no boundary there, and both edges would round the same corner, the
-// two fillets crossing into a chip cut out of the frame corner. It becomes a
-// tab of the perpendicular edge instead, whose tongue runs on past the corner,
-// so the corner steps from one inner face to the other. `near` picks the
-// corner: true for the edge's near end, false for its far one. Returns
-// { other, rect } for that tab, or null when the corner stays.
-function handedOff(tab, width, height, hole, near, tabs) {
+// Copy of `tab` extended along its own edge to include `at` (a corner of the
+// hole), preserving its depth, reveal, base and swell.
+function extendTo(tab, at) {
+    var r = tab.rect
+    var rect
+    if (tab.edge === "top" || tab.edge === "bottom") {
+        var x0 = Math.min(r.x, r.x + r.width, at)
+        var x1 = Math.max(r.x, r.x + r.width, at)
+        rect = Qt.rect(x0, r.y, x1 - x0, r.height)
+    } else {
+        var y0 = Math.min(r.y, r.y + r.height, at)
+        var y1 = Math.max(r.y, r.y + r.height, at)
+        rect = Qt.rect(r.x, y0, r.width, y1 - y0)
+    }
+    return { edge: tab.edge, rect: rect, reveal: tab.reveal, base: tab.base, swell: tab.swell }
+}
+
+// How a tab running into a corner (`near`: true for near end, false for far)
+// joins any perpendicular tab(s) starting at its inner face:
+// - If a touching perpendicular tab is at least as deep as this tab's width
+//   from the corner (and nothing else on this edge overlaps it), this tab hands
+//   the corner off and moves onto the perpendicular edge ("handoff").
+// - If this tab is wider than every touching perpendicular tab (e.g. a wide bar
+//   island over the notification panel or toast stack), this tab stays on its
+//   own edge and those perpendicular tabs extend into the corner ("extend"), so
+//   holePath joins both profiles with one concave fillet and no seam.
+function cornerJoin(tab, width, height, hole, near, tabs) {
     var ends = endsOf(tab.edge, width, height, hole)
     var span = spanOf(tab)
     var dep = depthsOf(tab, width, height, hole)
+    if (!(dep.d > 0.01))
+        return null
     var corner = near ? ends.near : ends.far
     var high = near ? ends.nearHigh : ends.farHigh
     if (high ? span[1] < corner : span[0] > corner)
@@ -213,21 +233,48 @@ function handedOff(tab, width, height, hole, near, tabs) {
     if (!(depth > 0.01))
         return null
 
-    // The perpendicular edge, its corner, and the tab that starts there.
+    // The perpendicular edge, its corner, and the tabs that start at this inner face.
     var other = near ? ends.next : ends.prev
     var inner = innerLine(tab.edge, dep.full, width, height, hole)
     var otherEnds = endsOf(other, width, height, hole)
     var at = near ? otherEnds.far : otherEnds.near
     var atHigh = near ? otherEnds.farHigh : otherEnds.nearHigh
-    var touches = tabs.some(function (o) {
+    var touching = []
+    var maxDepth = 0
+    for (var i = 0; i < tabs.length; i++) {
+        var o = tabs[i]
         if (o.edge !== other)
-            return false
+            continue
         var os = spanOf(o)
-        return Math.abs((atHigh ? os[1] : os[0]) - inner) < 0.5
-               && depthsOf(o, width, height, hole).full >= depth
-    })
-    if (!touches)
+        if (Math.abs((atHigh ? os[1] : os[0]) - inner) >= 0.5)
+            continue
+        var od = depthsOf(o, width, height, hole).d
+        if (!(od > 0.01))
+            continue
+        touching.push(i)
+        if (od > maxDepth)
+            maxDepth = od
+    }
+    if (touching.length === 0)
         return null
+
+    if (maxDepth < depth) {
+        // Another deeper tab on this edge may already occupy part of the corner.
+        var avail = depth
+        for (var j = 0; j < tabs.length; j++) {
+            var p = tabs[j]
+            if (p === tab || p.edge !== tab.edge || !(depthsOf(p, width, height, hole).d > dep.d))
+                continue
+            var ps = spanOf(p)
+            if (high && ps[1] > nearEdge + 0.5)
+                avail = Math.min(avail, corner - ps[1])
+            else if (!high && ps[0] < nearEdge - 0.5)
+                avail = Math.min(avail, ps[0] - corner)
+        }
+        if (maxDepth >= avail)
+            return null
+        return { kind: "extend", at: at, indices: touching }
+    }
 
     // Another tab on this edge would lose the depth this one gives it.
     var overlapping = tabs.some(function (o) {
@@ -252,22 +299,40 @@ function handedOff(tab, width, height, hole, near, tabs) {
     case "bottom": rect = Qt.rect(lo, height - hole.bottom - depth, hi - lo, depth); break
     default: rect = Qt.rect(lo, hole.top, hi - lo, depth)
     }
-    return { other: other, rect: rect }
+    return { kind: "handoff", other: other, rect: rect }
 }
 
-// Hole tabs with every corner hand-off resolved (see handedOff).
+// Hole tabs with every perpendicular corner join resolved (see cornerJoin).
 function corners(width, height, hole, tabs) {
-    var out = []
+    var work = tabs.slice()
+    var handed = {}
     var moved = []
-    tabs.forEach(function (tab) {
-        var hand = handedOff(tab, width, height, hole, true, tabs)
-                   || handedOff(tab, width, height, hole, false, tabs)
-        if (hand === null) {
-            out.push(tab)
-            return
+    for (var i = 0; i < tabs.length; i++) {
+        var tab = tabs[i]
+        var joins = [cornerJoin(tab, width, height, hole, true, tabs),
+                     cornerJoin(tab, width, height, hole, false, tabs)]
+        for (var k = 0; k < joins.length; k++) {
+            var join = joins[k]
+            if (!join)
+                continue
+            if (join.kind === "handoff" && !handed[i]) {
+                handed[i] = true
+                moved.push({ edge: join.other, rect: join.rect, reveal: 1, swell: tab.swell || 1 })
+                break
+            }
+            if (join.kind === "extend") {
+                for (var m = 0; m < join.indices.length; m++) {
+                    var idx = join.indices[m]
+                    work[idx] = extendTo(work[idx], join.at)
+                }
+            }
         }
-        moved.push({ edge: hand.other, rect: hand.rect, reveal: 1, swell: tab.swell || 1 })
-    })
+    }
+    var out = []
+    for (var n = 0; n < work.length; n++) {
+        if (!handed[n])
+            out.push(work[n])
+    }
     return out.concat(moved)
 }
 
@@ -326,18 +391,36 @@ function holePath(width, height, hole, radius, tabs, fillet) {
         profiles[side] = profile(bumps[side], k.t, k.h - k.b)
     })
 
+    function visibleLen(pSegs, pPrevEnd, pNext0, idx) {
+        var s = pSegs[idx]
+        var len = s.e - s.s
+        if (idx === 0 && s.d > 0 && pPrevEnd.d > 0)
+            len -= pPrevEnd.d
+        if (idx === pSegs.length - 1 && s.d > 0 && pNext0.d > 0)
+            len -= pNext0.d
+        return Math.max(0, len)
+    }
+
     edges.forEach(function (side, at) {
         var k = frames[side]
         var l = k.l, t = k.t, h = k.h, b = k.b
         var segs = profiles[side]
+        var prev = profiles[edges[(at + 3) % 4]]
+        var prevEnd = prev[prev.length - 1]
+        var next = profiles[edges[(at + 1) % 4]]
+        var next0 = next[0]
+        var end = segs[segs.length - 1]
+        var farShared = segs[0].d > 0 && prevEnd.d > 0
+        var nearShared = end.d > 0 && next0.d > 0
         function pt(x, y) { var p = turn(side, width, height, x, y); return n(p[0]) + " " + n(p[1]) }
         function line(x, y) { return "L" + pt(x, y) }
         function arc(rad, sweep, x, y) { return "A" + n(rad) + " " + n(rad) + " 0 0 " + sweep + " " + pt(x, y) }
 
-        // A profile that starts at the far end takes the corner into the edge.
+        // A profile that starts at the far end takes the corner into the edge,
+        // unless the previous edge already joined it via a shared corner fillet.
         // With no frame border and square screen corners that corner is the
         // screen's own, so it stays square too.
-        if (segs[0].d > 0) {
+        if (segs[0].d > 0 && !farShared) {
             var f0 = k.b > 0 || R > 0 ? Math.min(F * segs[0].k, segs[0].d) : 0
             out.push(line(l + segs[0].d + f0, h - b), arc(f0, 1, l + segs[0].d, h - b - f0))
         }
@@ -346,8 +429,10 @@ function holePath(width, height, hole, radius, tabs, fillet) {
         for (var i = 0; i + 1 < segs.length; i++) {
             var from = segs[i], to = segs[i + 1]
             var p = from.s
-            var r = Math.min(F * Math.max(from.k, to.k), Math.abs(to.d - from.d) / 2,
-                             (from.e - from.s) / 2, (to.e - to.s) / 2)
+            var fromLen = visibleLen(segs, prevEnd, next0, i)
+            var toLen = visibleLen(segs, prevEnd, next0, i + 1)
+            var r = Math.max(0, Math.min(F * Math.max(from.k, to.k), Math.abs(to.d - from.d) / 2,
+                                         fromLen / 2, toLen / 2))
             // The corner at the hole line is on the screen edge when there is no
             // frame border and no rounded screen corner: it stays square.
             var edge = l === 0 && R === 0
@@ -361,15 +446,31 @@ function holePath(width, height, hole, radius, tabs, fillet) {
                          line(l + to.d + rTo, p), arc(rTo, 1, l + to.d, p - rTo))
         }
 
-        var end = segs[segs.length - 1]
-        if (end.d > 0) {
+        // Two perpendicular tabs meeting at this corner join at their inner
+        // faces with one concave fillet; otherwise a single tab takes the corner.
+        if (nearShared) {
+            var nextNext = profiles[edges[(at + 2) % 4]]
+            var endRoom = visibleLen(segs, prevEnd, next0, segs.length - 1)
+            var nextRoom = visibleLen(next, end, nextNext[0], 0)
+            if (segs.length > 1 || farShared || k.b > 0 || R > 0)
+                endRoom /= 2
+            if (next.length > 1 || (next.length === 1 && next[0].d > 0 && nextNext[0].d > 0)
+                    || frames[edges[(at + 1) % 4]].t > 0 || R > 0)
+                nextRoom /= 2
+            var fc = Math.min(F * Math.max(end.k, next0.k), endRoom, nextRoom)
+            if (k.t === 0 && R === 0)
+                fc = Math.min(fc, next0.d)
+            if (k.l === 0 && R === 0)
+                fc = Math.min(fc, end.d)
+            fc = Math.max(0, fc)
+            out.push(line(l + end.d, t + next0.d + fc), arc(fc, 1, l + end.d + fc, t + next0.d))
+        } else if (end.d > 0) {
             var f1 = k.t > 0 || R > 0 ? Math.min(F * end.k, end.d) : 0
             out.push(line(l + end.d, t + f1), arc(f1, 1, l + end.d + f1, t))
         }
 
         // The corner into the next edge, unless a profile on either side took it.
-        var next = profiles[edges[(at + 1) % 4]]
-        if (end.d <= 0 && next[0].d <= 0)
+        if (end.d <= 0 && next0.d <= 0)
             out.push(line(l, t + R), arc(R, 1, l + R, t))
     })
 

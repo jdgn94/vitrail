@@ -199,6 +199,108 @@ TestCase {
                 + " A10 10 0 0 1 394 16 L394 284 A10 10 0 0 1 384 294 Z")
     }
 
+    function test_a_wider_island_fuses_into_the_top_right_panel_with_a_concave_fillet() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        var island = { edge: "top", rect: Qt.rect(100, 0, 300, 36), reveal: 1 }
+        var panel = { edge: "right", rect: Qt.rect(250, 36, 150, 264), reveal: 1 }
+        compare(Frame.holePath(400, 300, screen, 0, [island, panel], 10),
+                "M0 0 A0 0 0 0 1 0 0 L100 0 A0 0 0 0 1 100 0 L100 26 A10 10 0 0 0 110 36"
+                + " L240 36 A10 10 0 0 1 250 46 L250 300 A0 0 0 0 1 250 300"
+                + " L0 300 A0 0 0 0 1 0 300 Z")
+    }
+
+    function test_a_wider_island_fuses_into_a_top_right_toast_stack() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        var island = { edge: "top", rect: Qt.rect(100, 0, 300, 36), reveal: 1 }
+        var toast = { edge: "right", rect: Qt.rect(250, 36, 150, 120), reveal: 1 }
+        compare(Frame.holePath(400, 300, screen, 0, [island, toast], 10),
+                "M0 0 A0 0 0 0 1 0 0 L100 0 A0 0 0 0 1 100 0 L100 26 A10 10 0 0 0 110 36"
+                + " L240 36 A10 10 0 0 1 250 46 L250 146 A10 10 0 0 0 260 156"
+                + " L400 156 A0 0 0 0 1 400 156 L400 300 A0 0 0 0 1 400 300"
+                + " L0 300 A0 0 0 0 1 0 300 Z")
+    }
+
+    function test_a_wider_island_fuses_at_every_corner() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        var topLeft = Frame.holePath(400, 300, screen, 0, [
+            { edge: "top", rect: Qt.rect(0, 0, 300, 36), reveal: 1 },
+            { edge: "left", rect: Qt.rect(0, 36, 150, 120), reveal: 1 }
+        ], 10)
+        verify(topLeft.indexOf("L150 46 A10 10 0 0 1 160 36") >= 0, topLeft)
+        verify(topLeft.indexOf("L140 156 A10 10 0 0 0 150 146") >= 0, topLeft)
+        verify(topLeft.indexOf("L0 36") < 0, topLeft)
+
+        var bottomRight = Frame.holePath(400, 300, screen, 0, [
+            { edge: "bottom", rect: Qt.rect(100, 264, 300, 36), reveal: 1 },
+            { edge: "right", rect: Qt.rect(250, 144, 150, 120), reveal: 1 }
+        ], 10)
+        verify(bottomRight.indexOf("L250 254 A10 10 0 0 1 240 264") >= 0, bottomRight)
+        verify(bottomRight.indexOf("L260 144 A10 10 0 0 0 250 154") >= 0, bottomRight)
+        verify(bottomRight.indexOf("L400 264") < 0, bottomRight)
+
+        var bottomLeft = Frame.holePath(400, 300, screen, 0, [
+            { edge: "bottom", rect: Qt.rect(0, 264, 300, 36), reveal: 1 },
+            { edge: "left", rect: Qt.rect(0, 144, 150, 120), reveal: 1 }
+        ], 10)
+        verify(bottomLeft.indexOf("L160 264 A10 10 0 0 1 150 254") >= 0, bottomLeft)
+        verify(bottomLeft.indexOf("M150 154 A10 10 0 0 0 140 144") >= 0, bottomLeft)
+        verify(bottomLeft.indexOf("L0 264") < 0, bottomLeft)
+    }
+
+    function test_revealing_past_the_island_width_transitions_cleanly_at_equality() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        var island = { edge: "top", rect: Qt.rect(250, 0, 150, 36), reveal: 1 }
+        var exact = Frame.holePath(400, 300, screen, 0, [
+            island, { edge: "right", rect: Qt.rect(250, 36, 150, 264), reveal: 1 }
+        ], 10)
+        // Equal width: one unbroken vertical line at x = 250 from top to bottom.
+        verify(exact.indexOf("L250 0") >= 0 || exact.indexOf("M250 0") >= 0, exact)
+        verify(exact.indexOf("L250 300") >= 0, exact)
+        verify(exact.indexOf("36") < 0, exact)
+    }
+
+    function test_a_wider_island_fuses_inside_a_full_frame() {
+        var frame = { left: 6, top: 6, right: 6, bottom: 6 }
+        var island = { edge: "top", rect: Qt.rect(100, 0, 300, 36), reveal: 1 }
+        var panel = { edge: "right", rect: Qt.rect(244, 36, 150, 258), reveal: 1 }
+        var path = Frame.holePath(400, 300, frame, 10, [island, panel], 10)
+        verify(path.indexOf("L234 36 A10 10 0 0 1 244 46") >= 0, path)
+        verify(path.indexOf("L244 284 A10 10 0 0 1 234 294") >= 0, path)
+        verify(path.indexOf("L394 36") < 0, path)
+    }
+
+    function test_a_narrow_overhang_clamps_both_the_island_step_and_the_corner_fillet() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        var island = { edge: "top", rect: Qt.rect(240, 0, 160, 36), reveal: 1 }
+        var panel = { edge: "right", rect: Qt.rect(250, 36, 150, 264), reveal: 1 }
+        var path = Frame.holePath(400, 300, screen, 0, [island, panel], 10)
+        verify(path.indexOf("L240 31 A5 5 0 0 0 245 36 L245 36 A5 5 0 0 1 250 41") >= 0, path)
+    }
+
+    function test_revealing_a_panel_under_a_wider_island_grows_the_fillet_smoothly() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        var island = { edge: "top", rect: Qt.rect(100, 0, 300, 36), reveal: 1 }
+        var closed = { edge: "right", rect: Qt.rect(250, 36, 150, 264), reveal: 0 }
+        compare(Frame.holePath(400, 300, screen, 0, [island, closed], 10),
+                Frame.holePath(400, 300, screen, 0, [island], 10))
+        var emerging = { edge: "right", rect: Qt.rect(250, 36, 150, 264), reveal: 0.04 }
+        var early = Frame.holePath(400, 300, screen, 0, [island, emerging], 10)
+        verify(early.indexOf("L388 36 A6 6 0 0 1 394 42") >= 0, early)
+        var half = { edge: "right", rect: Qt.rect(250, 36, 150, 264), reveal: 0.5 }
+        var mid = Frame.holePath(400, 300, screen, 0, [island, half], 10)
+        verify(mid.indexOf("L315 36 A10 10 0 0 1 325 46") >= 0, mid)
+    }
+
+    function test_a_wider_island_with_another_popup_still_fuses_with_the_panel() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        var island = { edge: "top", rect: Qt.rect(100, 0, 300, 36), reveal: 1 }
+        var popup = { edge: "top", rect: Qt.rect(120, 36, 80, 100), reveal: 1 }
+        var panel = { edge: "right", rect: Qt.rect(250, 36, 150, 264), reveal: 1 }
+        var path = Frame.holePath(400, 300, screen, 0, [island, popup, panel], 10)
+        verify(path.indexOf("L120 126 A10 10 0 0 0 130 136") >= 0, path)
+        verify(path.indexOf("L240 36 A10 10 0 0 1 250 46") >= 0, path)
+    }
+
     readonly property var tall: ({ left: 36, top: 6, right: 6, bottom: 6 })
     readonly property string rest: " L184 6 A10 10 0 0 1 194 16 L194 184 A10 10 0 0 1 184 194"
                                    + " L46 194 A10 10 0 0 1 36 184 Z"
