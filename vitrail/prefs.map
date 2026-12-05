@@ -284,6 +284,16 @@ language languageSystem
 
 datetime timezone
 datetime ntp
+datetime clockFormat
+datetime clockAmPm
+datetime dateFormat
+datetime dateFormatCustom
+datetime clockWidgetStyle
+datetime clockAnalogBg
+datetime clockAnalogHands
+datetime clockFont
+datetime clockWeight
+datetime clockItalic
 
 # A request from the Connection page ("wifi-connect:<ssid>") and a counter the
 # page raises with each one; scripts/apply-settings.sh acts when the counter

@@ -9,16 +9,26 @@ Item {
     // A name from shapes.names.
     property string kind: "circle"
     property color fill: "transparent"
+    property color stroke: "transparent"
+    property real strokeWidth: 0
 
     Shape {
-        anchors.fill: parent
+        id: shape
+
+        readonly property real span: Math.max(0, Math.min(root.width, root.height) - root.strokeWidth)
+
+        x: (root.width - shape.span) / 2
+        y: (root.height - shape.span) / 2
+        width: shape.span
+        height: shape.span
         preferredRendererType: Shape.CurveRenderer
 
         ShapePath {
             fillColor: root.fill
-            strokeColor: "transparent"
+            strokeColor: root.strokeWidth > 0 ? root.stroke : "transparent"
+            strokeWidth: root.strokeWidth > 0 ? root.strokeWidth : 0
 
-            PathSvg { path: Shapes.path(root.kind, Math.max(root.width, root.height)) }
+            PathSvg { path: Shapes.path(root.kind, shape.span) }
         }
     }
 }

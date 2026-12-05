@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import "../kit"
 import "../kit/base"
+import "../kit/clock.js" as Clock
 
 // The time in the centre of the bar: hours over minutes on a vertical bar,
 // one line on a horizontal one. A click opens the dashboard, whose header is
@@ -13,6 +14,10 @@ Item {
     property bool opened: false
     property string language: "en"
     property var strings: ({})
+    property string timeFormat: "24h"
+    property bool showAmPm: true
+    property string dateFormat: "long"
+    property string dateFormatCustom: ""
 
     signal clicked()
 
@@ -20,10 +25,7 @@ Item {
     readonly property alias pressed: area.pressed
 
     // What the pointer reads: today's full date, and what the click opens.
-    property string tooltip: {
-        var day = clock.date.toLocaleDateString(Qt.locale(root.language), "dddd d MMMM yyyy")
-        return day.charAt(0).toUpperCase() + day.slice(1)
-    }
+    property string tooltip: Clock.formatDate(clock.date, root.dateFormat, root.language, root.dateFormatCustom)
     property string tooltipDetail: root.t("dashboard.title")
 
     implicitWidth: label.implicitWidth + 2 * VitrailTokens.gap("sm")
@@ -59,11 +61,7 @@ Item {
         font.weight: Font.DemiBold
         font.features: ({ "tnum": 1 })
         color: root.opened ? VitrailTokens.color("primary") : VitrailTokens.color("foreground")
-        text: {
-            var hours = String(clock.hours).padStart(2, "0")
-            var minutes = String(clock.minutes).padStart(2, "0")
-            return root.vertical ? hours + "\n" + minutes : hours + ":" + minutes
-        }
+        text: Clock.formatBarTime(clock.date, root.timeFormat, root.showAmPm, root.vertical)
     }
 
     HoverHandler {

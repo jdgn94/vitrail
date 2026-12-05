@@ -453,4 +453,68 @@ TestCase {
         compare(Dash.parse(""), ({}))
         compare(Dash.parse('{"cpu": 1}'), { cpu: 1 })
     }
+
+    function test_dashboard_forwards_clock_settings_to_header_clock() {
+        var when = new Date(2026, 10, 4, 14, 5)
+        var box = make({
+            now: when,
+            clockFormat: "12h",
+            clockAmPm: true,
+            dateFormat: "iso",
+            clockWidgetStyle: "full",
+            clockFont: "DejaVu Sans",
+            clockWeight: "bold",
+            clockItalic: true
+        })
+        var time = findChild(box, "dashboardClock")
+        var date = findChild(box, "dashboardClockDate")
+        verify(time !== null)
+        verify(date !== null)
+        compare(time.text, "2:05 PM")
+        compare(date.text, "2026-11-04")
+        compare(time.font.family, "DejaVu Sans")
+        compare(time.font.weight, Font.Bold)
+        compare(time.font.italic, true)
+
+        box.clockAmPm = false
+        compare(time.text, "2:05")
+
+        box.clockWidgetStyle = "analogModern"
+        box.clockAnalogBg = "squircle"
+        box.clockAnalogHands = "needle"
+        var dial = findChild(box, "analogClockFace")
+        verify(dial !== null)
+        compare(dial.resolvedBackground, "squircle")
+        compare(dial.resolvedHands, "needle")
+        compare(time.visible, false)
+        compare(date.visible, true)
+
+        box.clockWidgetStyle = "full"
+        box.dateFormat = "custom"
+        box.dateFormatCustom = "dd.MM.yyyy"
+        compare(date.text, "04.11.2026")
+    }
+
+    function test_header_keeps_actions_at_right_edge_and_compact_height_for_every_clock_style() {
+        var styles = ["full", "stacked", "overlap", "pill", "oval", "split", "editorial", "card", "analogClassic", "analogModern"]
+        for (var i = 0; i < styles.length; i++) {
+            var style = styles[i]
+            var box = make({
+                clockWidgetStyle: style,
+                clockFormat: "12h",
+                clockAmPm: true,
+                dateFormat: "short",
+                clockAnalogBg: "cookie",
+                clockAnalogHands: "material",
+                now: new Date(2026, 11, 5, 14, 5, 30)
+            })
+            wait(10)
+            var header = findChild(box, "dashboardHeader")
+            var actions = findChild(box, "dashboardHeaderActions")
+            verify(header !== null, style)
+            verify(actions !== null, style)
+            verify(actions.x + actions.width >= header.width - 2, style)
+            verify(header.height <= 140, style + " height=" + header.height)
+        }
+    }
 }

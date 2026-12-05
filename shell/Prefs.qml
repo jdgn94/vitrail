@@ -198,6 +198,16 @@ QtObject {
     property alias languageSystem: languageFile.languageSystem
     property alias timezone: datetimeFile.timezone
     property alias ntp: datetimeFile.ntp
+    property alias clockFormat: datetimeFile.clockFormat
+    property alias clockAmPm: datetimeFile.clockAmPm
+    property alias dateFormat: datetimeFile.dateFormat
+    property alias dateFormatCustom: datetimeFile.dateFormatCustom
+    property alias clockWidgetStyle: datetimeFile.clockWidgetStyle
+    property alias clockAnalogBg: datetimeFile.clockAnalogBg
+    property alias clockAnalogHands: datetimeFile.clockAnalogHands
+    property alias clockFont: datetimeFile.clockFont
+    property alias clockWeight: datetimeFile.clockWeight
+    property alias clockItalic: datetimeFile.clockItalic
     property alias connectionRequest: connectionFile.connectionRequest
     property alias connectionSeq: connectionFile.connectionSeq
     property alias networkMetrics: connectionFile.networkMetrics
@@ -637,6 +647,16 @@ QtObject {
         // "" leaves the system's zone / clock sync as they are.
         property string timezone: ""
         property string ntp: ""
+        property string clockFormat: "24h"
+        property bool clockAmPm: true
+        property string dateFormat: "long"
+        property string dateFormatCustom: "ddd, d MMM yyyy"
+        property string clockWidgetStyle: "full"
+        property string clockAnalogBg: "circle"
+        property string clockAnalogHands: "classic"
+        property string clockFont: ""
+        property string clockWeight: ""
+        property bool clockItalic: false
     }
 
     property Settings connectionSettings: Settings {

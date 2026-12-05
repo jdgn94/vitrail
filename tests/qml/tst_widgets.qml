@@ -153,7 +153,14 @@ TestCase {
         for (var i = 0; i < ids.length; i++) {
             var widget = Widgets.find(ids[i], "desktop")
             verify(widget !== null, ids[i])
-            compare(widget.styles.length, 3, ids[i])
+            if (ids[i] === "clock") {
+                compare(widget.styles,
+                        ["full", "compact", "minimal", "stacked",
+                         "overlap", "pill", "oval", "split", "editorial", "card",
+                         "analogClassic", "analogClassicMinimal", "analogModern", "analogMinimal"])
+            } else {
+                compare(widget.styles.length, 3, ids[i])
+            }
         }
         compare(Widgets.find("image", "desktop").sizes, ["sm", "md", "lg"])
         compare(Widgets.find("image", "desktop").labelKey, "panel.widget.image")

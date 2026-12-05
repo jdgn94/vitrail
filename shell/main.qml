@@ -745,6 +745,8 @@ Window {
                                         zones: app.zones
                                         systemZone: app.systemZone
                                         systemNtp: app.systemNtp
+                                        fonts: app.fonts.fonts || []
+                                        language: prefs.language || "en"
                                     }
                                 }
 

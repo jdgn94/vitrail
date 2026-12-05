@@ -24,6 +24,16 @@ Scope {
     property bool hiddenFullscreen: false
     property var strings: ({})
     property string language: "en"
+    property string clockFormat: "24h"
+    property bool clockAmPm: true
+    property string dateFormat: "long"
+    property string dateFormatCustom: ""
+    property string clockWidgetStyle: "full"
+    property string clockAnalogBg: "circle"
+    property string clockAnalogHands: "classic"
+    property string clockFont: ""
+    property string clockWeight: ""
+    property bool clockItalic: false
 
     property var weather: ({})
     property var resources: ({})
@@ -112,6 +122,16 @@ Scope {
                     strings: root.strings
                     now: root.now
                     language: root.language
+                    clockFormat: root.clockFormat
+                    clockAmPm: root.clockAmPm
+                    dateFormat: root.dateFormat
+                    dateFormatCustom: root.dateFormatCustom
+                    clockWidgetStyle: root.clockWidgetStyle
+                    clockAnalogBg: root.clockAnalogBg
+                    clockAnalogHands: root.clockAnalogHands
+                    clockFont: root.clockFont
+                    clockWeight: root.clockWeight
+                    clockItalic: root.clockItalic
                     weather: root.weather
                     readings: root.resources
                     timerEngine: root.timerEngine

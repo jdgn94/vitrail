@@ -103,6 +103,7 @@ layer contract.
   `references/components.md`.
 - Variant colour roles must exist in `VitrailPalette` (`accentForeground`,
   not `onPrimary`).
+- Adding inline `component Foo:` declarations to an already-loaded QML file breaks Quickshell live hot-reload (`Foo is not a type`); prefer `Repeater` or plain items.
 
 ## Verification
 

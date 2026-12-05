@@ -181,7 +181,7 @@ TestCase {
         compare(mode.paletteWidgets, ["clock", "media", "image", "notes"])
         for (var i = 0; i < mode.paletteWidgets.length; i++) {
             var id = mode.paletteWidgets[i]
-            compare(mode.variants(id).length, 3, id)
+            compare(mode.variants(id).length, id === "clock" ? 14 : 3, id)
             verify(findChild(mode, "desktopPalette." + id) !== null, id)
         }
         verify(findChild(mode, "desktopPalette.clock") !== null)

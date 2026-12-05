@@ -35,3 +35,10 @@ UTC offset now, note, from `zone1970.tab`), `--timezone` and `--ntp`
   root-owned by `install.sh`, never the repo copy: a file the user can edit must
   not run as root); the helper accepts one locale found in
   `/usr/share/i18n/SUPPORTED`, enables it in `/etc/locale.gen`, runs `locale-gen`.
+
+## Clock widgets
+
+- Formatting & variant helpers (`kit/clock.js`): validates `timeFormat` (`24h`, `12h`), `dateFormat` (`long`, `short`, `numeric`, `iso`), 14 `widgetStyle` values (10 digital + 4 analog), 9 `analogBackground` options, 5 `analogHands` styles, locale-aware date/weekday formatting, and analog hand angles.
+- Analog dial primitive (`kit/base/VitrailAnalogClock.qml`): renders the 4 analog faces (`analogClassic`, `analogClassicMinimal`, `analogModern`, `analogMinimal`) over 9 Material 3 `shapes.js` backgrounds (`none`, `circle`, `filled`, `squircle`, `cookie`, `clover`, `flower`, `sunny`, `gem`) and 5 hand styles (`classic`, `material`, `needle`, `lollipop`, `minimal`) using `VitrailTokens.clock` tokens.
+- Composed clock widget (`kit/composed/VitrailClock.qml`): supports all 10 digital layouts (`full`, `compact`, `minimal`, `stacked`, `overlap`, `pill`, `oval`, `split`, `editorial`, `card`) and 4 analog variants, shared across Settings preview (`shell/pages/DateTimePage.qml`), dashboard header (`bar/widgets/DashboardClock.qml`), and desktop widget (`bar/widgets/DesktopWidget.qml`).
+- Preferences (`datetime.ini` in `vitrail/prefs.map` & `shell/Prefs.qml`): `clockFormat`, `clockAmPm`, `dateFormat`, `clockWidgetStyle`, `clockAnalogBg`, `clockAnalogHands`, `clockFont`, `clockWeight`, `clockItalic`.

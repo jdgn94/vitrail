@@ -18,37 +18,46 @@ RowLayout {
     Layout.fillWidth: true
     spacing: VitrailTokens.gap("sm")
 
-    VitrailIcon {
-        Layout.alignment: Qt.AlignTop
-        Layout.topMargin: 1
-        Layout.preferredWidth: 24
-        visible: root.icon !== ""
-        icon: root.icon
-        color: root.muted
-        pixelSize: 20
-    }
-
-    ColumnLayout {
+    RowLayout {
         Layout.fillWidth: true
-        spacing: 2
+        Layout.alignment: Qt.AlignVCenter
+        spacing: VitrailTokens.gap("sm")
 
-        Text {
-            Layout.fillWidth: true
-            text: root.label
-            color: root.foreground
-            wrapMode: Text.WordWrap
-            font.pixelSize: 14
-            font.family: VitrailTokens.fontFamily
+        VitrailIcon {
+            objectName: "settingRowIcon"
+            Layout.alignment: root.description === "" ? Qt.AlignVCenter : Qt.AlignTop
+            Layout.topMargin: root.description === "" ? 0 : 1
+            Layout.preferredWidth: 24
+            visible: root.icon !== ""
+            icon: root.icon
+            color: root.muted
+            pixelSize: 20
         }
 
-        Text {
+        ColumnLayout {
             Layout.fillWidth: true
-            visible: root.description !== ""
-            text: root.description
-            color: root.muted
-            wrapMode: Text.WordWrap
-            font.pixelSize: 12
-            font.family: VitrailTokens.fontFamily
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 2
+
+            Text {
+                objectName: "settingRowLabel"
+                Layout.fillWidth: true
+                text: root.label
+                color: root.foreground
+                wrapMode: Text.WordWrap
+                font.pixelSize: 14
+                font.family: VitrailTokens.fontFamily
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: root.description !== ""
+                text: root.description
+                color: root.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                font.family: VitrailTokens.fontFamily
+            }
         }
     }
 

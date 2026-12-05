@@ -64,7 +64,7 @@ var WIDGETS = [
     { id: "session", surfaces: ["panel"], labelKey: "panel.widget.session", icon: "power_settings_new", sizes: ["sm", "md", "lg"], styles: [], interactive: true },
 
     // --- the desktop (bar → Editor → Desktop)
-    { id: "clock", surfaces: ["desktop"], labelKey: "panel.widget.clock", icon: "schedule", sizes: ["sm", "md", "lg"], styles: ["full", "compact", "minimal"], interactive: false },
+    { id: "clock", surfaces: ["desktop"], labelKey: "panel.widget.clock", icon: "schedule", sizes: ["sm", "md", "lg"], styles: ["full", "compact", "minimal", "stacked", "overlap", "pill", "oval", "split", "editorial", "card", "analogClassic", "analogClassicMinimal", "analogModern", "analogMinimal"], interactive: false },
     { id: "weather", surfaces: ["desktop"], labelKey: "panel.widget.weather", icon: "partly_cloudy_day", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
     { id: "resources", surfaces: ["desktop"], labelKey: "panel.widget.resources", icon: "monitor_heart", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
     { id: "pomodoro", surfaces: ["desktop"], labelKey: "panel.widget.pomodoro", icon: "timer", sizes: ["sm", "md", "lg"], styles: ["card", "plain"], interactive: true },

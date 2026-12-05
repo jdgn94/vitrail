@@ -172,4 +172,50 @@ TestCase {
         compare(time.font.weight, Font.Bold)
         compare(time.font.italic, true)
     }
+
+    function test_clock_inherits_global_defaults_and_allows_widget_overrides() {
+        var host = createTemporaryObject(clockHost, testCase, {
+            clockWidgetStyle: "full",
+            clockFormat: "12h",
+            clockAmPm: true,
+            dateFormat: "iso",
+            clockFont: "DejaVu Sans",
+            clockWeight: "medium",
+            clockItalic: true
+        })
+        verify(host !== null)
+        var time = findChild(host, "dashboardClock")
+        var date = findChild(host, "dashboardClockDate")
+        verify(time !== null)
+        verify(date !== null)
+        compare(time.text, "2:05 PM")
+        compare(date.text, "2026-11-06")
+        compare(time.font.family, "DejaVu Sans")
+        compare(time.font.weight, Font.Medium)
+        compare(time.font.italic, true)
+
+        // Switching global default to an analog style renders the analog dial.
+        host.clockWidgetStyle = "analogClassic"
+        host.clockAnalogBg = "cookie"
+        host.clockAnalogHands = "material"
+        var dial = findChild(host, "analogClockFace")
+        verify(dial !== null)
+        compare(dial.resolvedBackground, "cookie")
+        compare(dial.resolvedHands, "material")
+        compare(time.visible, false)
+
+        // Per-widget style, fontFamily and fontWeight override global defaults.
+        host.style = "full"
+        host.fontFamily = "Inter"
+        host.fontWeight = "bold"
+        compare(time.visible, true)
+        compare(time.font.family, "Inter")
+        compare(time.font.weight, Font.Bold)
+        compare(time.font.italic, true)
+
+        // Custom date format reaches the desktop clock widget.
+        host.dateFormat = "custom"
+        host.dateFormatCustom = "dd.MM.yyyy"
+        compare(date.text, "06.11.2026")
+    }
 }

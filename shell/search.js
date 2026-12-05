@@ -109,7 +109,7 @@ var index = [
     { category: "datetime", tab: "zone", key: "datetime.zone", label: "Time zone",
       terms: ["timezone", "clock", "zone"] },
     { category: "datetime", tab: "clock", key: "datetime.clock", label: "Clock",
-      terms: ["clock", "time", "24h", "format"] },
+      terms: ["clock", "time", "24h", "12h", "ampm", "date", "format", "custom", "analog", "digital", "widget", "font", "hands", "dial", "shape"] },
     { category: "datetime", tab: "weather", key: "weather.title", label: "Weather",
       terms: ["weather", "city", "units", "temperature", "forecast"] },
 

@@ -115,6 +115,22 @@ TestCase {
         }
     }
 
+    Component {
+        id: settingRowComponent
+
+        VitrailSettingRow {
+            width: 480
+            icon: "tune"
+            label: "Style"
+            description: ""
+
+            Item {
+                implicitWidth: 240
+                implicitHeight: 52
+            }
+        }
+    }
+
     SignalSpy {
         id: selected
 
@@ -277,5 +293,28 @@ TestCase {
         picker.activateAction("delete")
         compare(actionSpy.count, 1)
         compare(actionSpy.signalArguments[0][0], "delete")
+    }
+
+    function test_trigger_preview_hides_when_current_option_has_no_visual() {
+        var picker = createTemporaryObject(pickerComponent, testCase)
+        verify(picker !== null)
+        var preview = findChild(picker, "pickerTriggerPreview")
+        verify(preview !== null)
+        compare(preview.visible, false)
+        picker.current = "c"
+        compare(preview.visible, true)
+    }
+
+    function test_setting_row_aligns_icon_and_label_vertically_with_tall_control() {
+        var row = createTemporaryObject(settingRowComponent, testCase)
+        verify(row !== null)
+        wait(10)
+        var iconItem = findChild(row, "settingRowIcon")
+        var labelItem = findChild(row, "settingRowLabel")
+        verify(iconItem !== null)
+        verify(labelItem !== null)
+        var iconCenterY = iconItem.mapToItem(row, 0, iconItem.height / 2).y
+        var labelCenterY = labelItem.mapToItem(row, 0, labelItem.height / 2).y
+        verify(Math.abs(iconCenterY - labelCenterY) <= 2)
     }
 }

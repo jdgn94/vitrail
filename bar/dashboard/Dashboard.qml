@@ -16,6 +16,16 @@ Item {
 
     property var strings: ({})
     property string language: "en"
+    property string clockFormat: "24h"
+    property bool clockAmPm: true
+    property string dateFormat: "long"
+    property string dateFormatCustom: ""
+    property string clockWidgetStyle: "full"
+    property string clockAnalogBg: "circle"
+    property string clockAnalogHands: "classic"
+    property string clockFont: ""
+    property string clockWeight: ""
+    property bool clockItalic: false
     // The state of vitrail/weather.py and vitrail/resources.py; {} is empty.
     property var weather: ({})
     property var resources: ({})
@@ -112,26 +122,51 @@ Item {
         anchors.fill: parent
         spacing: VitrailTokens.gap("md")
 
-        RowLayout {
+        Item {
+            id: header
+
+            objectName: "dashboardHeader"
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
+            implicitHeight: Math.max(headerClock.implicitHeight, headerActions.implicitHeight)
 
             DashboardClock {
-                Layout.fillWidth: true
+                id: headerClock
+
+                anchors.centerIn: parent
                 now: root.now
                 language: root.language
                 size: "md"
+                variant: root.clockWidgetStyle
+                timeFormat: root.clockFormat
+                showAmPm: root.clockAmPm
+                dateFormat: root.dateFormat
+                dateFormatCustom: root.dateFormatCustom
+                compactAnalog: true
+                analogBackground: root.clockAnalogBg
+                analogHands: root.clockAnalogHands
+                fontFamily: root.clockFont
+                fontWeight: root.clockWeight
+                italic: root.clockItalic
             }
 
-            VitrailIcon {
-                icon: "space_dashboard"
-                size: "md"
-                tone: "primary"
-            }
+            RowLayout {
+                id: headerActions
 
-            VitrailPopupGear {
-                Layout.alignment: Qt.AlignTop
-                onClicked: root.settingsRequested()
+                objectName: "dashboardHeaderActions"
+                anchors.top: parent.top
+                anchors.right: parent.right
+                spacing: VitrailTokens.gap("xs")
+
+                VitrailIcon {
+                    icon: "space_dashboard"
+                    size: "md"
+                    tone: "primary"
+                }
+
+                VitrailPopupGear {
+                    Layout.alignment: Qt.AlignTop
+                    onClicked: root.settingsRequested()
+                }
             }
         }
 

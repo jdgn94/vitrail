@@ -14,7 +14,8 @@ QtObject {
         dock: "attached",
         wallpaper: "screen",
         launcher: "popout",
-        visualiser: "bars"
+        visualiser: "bars",
+        clock: "full"
     })
 
     function resolve(kind, name) {

@@ -54,6 +54,7 @@ QtObject {
     readonly property var tray: Tokens.tray
     readonly property var barPreview: Tokens.barPreview
     readonly property var dashboard: Tokens.dashboard
+    readonly property var clock: Tokens.clock
     readonly property var visualiser: Tokens.visualiser
     readonly property var density: Tokens.density
     readonly property bool glass: root.surfaceMode === "glass"

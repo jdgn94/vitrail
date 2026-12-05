@@ -98,6 +98,9 @@ if [[ -d "${ROOT}/dots" ]]; then
         relative="${source#"${ROOT}/dots"/}"
         remove_link "${HOME_DIR}/${relative}"
     done < <(find "${ROOT}/dots" -type f -print0)
+    if [[ $DRY_RUN -eq 0 ]] && command -v fc-cache >/dev/null 2>&1 && [[ -d "${HOME_DIR}/.local/share/fonts" ]]; then
+        fc-cache -f "${HOME_DIR}/.local/share/fonts" >/dev/null 2>&1 || true
+    fi
 fi
 
 bin_dir="${HOME_DIR}/.local/bin"

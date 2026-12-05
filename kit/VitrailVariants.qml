@@ -125,4 +125,22 @@ QtObject {
         circle: { shape: "circle", reflection: false, panel: false, motion: "base" },
         waves: { shape: "waves", reflection: false, panel: false, motion: "base" }
     })
+
+    // Clock widget presentations: ten digital layouts and four analog dials.
+    readonly property var clock: ({
+        full:                 { kind: "digital", layout: "full",      date: true,  stacked: false, compact: false, minimal: false, motion: "base" },
+        compact:              { kind: "digital", layout: "compact",   date: false, stacked: false, compact: true,  minimal: false, motion: "base" },
+        minimal:              { kind: "digital", layout: "minimal",   date: false, stacked: false, compact: false, minimal: true,  motion: "base" },
+        stacked:              { kind: "digital", layout: "stacked",   date: true,  stacked: true,  compact: false, minimal: false, motion: "base" },
+        overlap:              { kind: "digital", layout: "overlap",   date: true,  stacked: false, compact: false, minimal: false, motion: "base" },
+        pill:                 { kind: "digital", layout: "pill",      date: true,  stacked: false, compact: false, minimal: false, motion: "base" },
+        oval:                 { kind: "digital", layout: "oval",      date: true,  stacked: false, compact: false, minimal: false, motion: "base" },
+        split:                { kind: "digital", layout: "split",     date: true,  stacked: false, compact: false, minimal: false, motion: "base" },
+        editorial:            { kind: "digital", layout: "editorial", date: true,  stacked: false, compact: false, minimal: false, motion: "base" },
+        card:                 { kind: "digital", layout: "card",      date: true,  stacked: false, compact: false, minimal: false, motion: "base" },
+        analogClassic:        { kind: "analog",  date: true,  face: "classic",        seconds: true,  numerals: "all",      ticks: "none",        motion: "base" },
+        analogClassicMinimal: { kind: "analog",  date: true,  face: "classicMinimal", seconds: true,  numerals: "cardinal", ticks: "nonCardinal", motion: "base" },
+        analogModern:         { kind: "analog",  date: true,  face: "modern",         seconds: true,  numerals: "none",     ticks: "modern12",    motion: "base" },
+        analogMinimal:        { kind: "analog",  date: false, face: "minimal",        seconds: false, numerals: "none",     ticks: "cardinal",    motion: "base" }
+    })
 }

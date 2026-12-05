@@ -613,6 +613,45 @@ var dashboard = {
     height: 440
 }
 
+// Clock faces and stacked typography: dial sizes per density, ring/surface
+// geometry, tick/numeral/hand ratios and stacked line height.
+var clock = {
+    dial: { sm: 92, md: 128, lg: 168 },
+    dashboardDial: 84,
+    ringWidth: 1.5,
+    ringOpacity: 0.28,
+    surfaceOpacity: 0.22,
+    filledOpacity: 0.22,
+    shapeOpacity: 0.34,
+    accentBar: 3,
+    tickMajor: { length: 0.14, width: 2.2, inset: 0.08, opacity: 0.9 },
+    tickMinor: { length: 0.07, width: 1.2, inset: 0.08, opacity: 0.4 },
+    modernDot: 0.036,
+    numeralInset: 0.26,
+    numeralInsetAll: 0.24,
+    numeralScaleAll: 0.105,
+    numeralScaleCardinal: 0.13,
+    numeralMinSize: 8,
+    periodOffset: 0.28,
+    hand: {
+        hour:   { length: 0.48, width: 3.4, tail: 0.10 },
+        minute: { length: 0.72, width: 2.4, tail: 0.14 },
+        second: { length: 0.78, width: 1.4, tail: 0.18 }
+    },
+    materialHand: { hourLength: 0.44, hourWidth: 0.085, minuteLength: 0.68, minuteWidth: 0.085, dotSize: 0.11, dotRadius: 0.78 },
+    needleHand: { hourLength: 0.50, hourWidth: 0.048, minuteLength: 0.74, minuteWidth: 0.036, tail: 0.14 },
+    lollipopHand: { hourLength: 0.48, minuteLength: 0.72, stemWidth: 2, capsuleWidth: 5, capsuleStart: 0.16, innerWidth: 2 },
+    minimalHand: { hourLength: 0.48, hourWidth: 2, minuteLength: 0.74, minuteWidth: 1.5 },
+    pivot: 6,
+    pivotInner: 3,
+    stackedLineHeight: 0.88,
+    stacked: { scale: 1.35, compactScale: 1.05, lineHeight: 0.85 },
+    overlap: { scale: 1.85, compactScale: 1.30, offsetX: 0.16, offsetY: 0.42, hoursOpacity: 0.42, periodOverlap: 0.72, lineHeight: 0.82 },
+    pill: { padX: 28, padY: 16, compactPadX: 22, compactPadY: 10, minWidth: 168 },
+    oval: { padX: 28, padY: 22, compactPadX: 22, compactPadY: 10, minWidth: 132, compactMinWidth: 108, digitScale: 1.25, compactDigitScale: 0.85 },
+    card: { padX: 22, padY: 16, compactPadX: 18, compactPadY: 10, minWidth: 176 }
+}
+
 // The audio visualiser (bar/shell.qml background layer): `bars` is cava's
 // count, `coverage` the bar's share of its cell (the rest is the gap), `floor`
 // the smallest bar as a fraction of the height, `width` / `maxWidth` the strip

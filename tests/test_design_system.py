@@ -90,6 +90,27 @@ class VariantContractTests(unittest.TestCase):
     def test_the_five_visualiser_looks_exist(self) -> None:
         self.assertEqual(variant_names("visualiser"), {"bars", "reflection", "panel", "circle", "waves"})
 
+    def test_clock_variants_exist(self) -> None:
+        self.assertEqual(
+            variant_names("clock"),
+            {
+                "full",
+                "compact",
+                "minimal",
+                "stacked",
+                "overlap",
+                "pill",
+                "oval",
+                "split",
+                "editorial",
+                "card",
+                "analogClassic",
+                "analogClassicMinimal",
+                "analogModern",
+                "analogMinimal",
+            },
+        )
+
     def test_launcher_has_a_popout_and_a_fullscreen_variant_over_real_tokens(self) -> None:
         self.assertEqual(variant_names("launcher"), {"popout", "fullscreen"})
         text = VARIANTS.read_text(encoding="utf-8")

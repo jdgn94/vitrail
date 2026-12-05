@@ -4266,6 +4266,10 @@ ShellRoot {
                         vertical: bar.vertical
                         language: shell.prefs.language || "en"
                         strings: shell.strings
+                        timeFormat: shell.prefs.clockFormat || "24h"
+                        showAmPm: shell.prefBool("clockAmPm", true)
+                        dateFormat: shell.prefs.dateFormat || "long"
+                        dateFormatCustom: shell.prefs.dateFormatCustom || ""
                         opened: shell.popupOpen && shell.popupKind === "dashboard" && shell.popupScreen === monitor.modelData
                         onClicked: shell.togglePopup("dashboard", clockButton, monitor.modelData)
                         onHoveredChanged: {
@@ -5042,6 +5046,16 @@ ShellRoot {
                     sync: shell.prefBool("desktopSync", true)
                     strings: shell.strings
                     language: shell.prefs.language || "en"
+                    clockFormat: shell.prefs.clockFormat || "24h"
+                    clockAmPm: shell.prefBool("clockAmPm", true)
+                    dateFormat: shell.prefs.dateFormat || "long"
+                    dateFormatCustom: shell.prefs.dateFormatCustom || ""
+                    clockWidgetStyle: shell.prefs.clockWidgetStyle || "full"
+                    clockAnalogBg: shell.prefs.clockAnalogBg || "circle"
+                    clockAnalogHands: shell.prefs.clockAnalogHands || "classic"
+                    clockFont: shell.prefs.clockFont || ""
+                    clockWeight: shell.prefs.clockWeight || ""
+                    clockItalic: shell.prefBool("clockItalic", false)
                     weather: desktopData.weather
                     resources: desktopData.resources
                     timerEngine: focusTimers
@@ -6308,6 +6322,16 @@ ShellRoot {
                         open: shell.popupOpen && shell.popupKind === "dashboard"
                         strings: shell.strings
                         language: shell.prefs.language || "en"
+                        clockFormat: shell.prefs.clockFormat || "24h"
+                        clockAmPm: shell.prefBool("clockAmPm", true)
+                        dateFormat: shell.prefs.dateFormat || "long"
+                        dateFormatCustom: shell.prefs.dateFormatCustom || ""
+                        clockWidgetStyle: shell.prefs.clockWidgetStyle || "full"
+                        clockAnalogBg: shell.prefs.clockAnalogBg || "circle"
+                        clockAnalogHands: shell.prefs.clockAnalogHands || "classic"
+                        clockFont: shell.prefs.clockFont || ""
+                        clockWeight: shell.prefs.clockWeight || ""
+                        clockItalic: shell.prefBool("clockItalic", false)
                         mediaPlayer: shell.mprisPlayer
                         mediaPlayers: shell.mprisPlayers
                         mediaIndex: shell.mprisIndex

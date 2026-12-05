@@ -607,6 +607,59 @@ grep -q "could not create the VPN folders" "$tmp/storage.err" \
 ROOT_DIR="$REPO"
 rm -rf "$tmp"
 
+# ------------------------------------------------------------ bundled fonts
+
+for font_file in \
+    'Doto[ROND,wght].ttf' \
+    'DotGothic16-Regular.ttf' \
+    'Codystar-Regular.ttf' \
+    'Codystar-Light.ttf' \
+    'OFL-Doto.txt' \
+    'OFL-DotGothic16.txt' \
+    'OFL-Codystar.txt'; do
+    if [[ -f "$REPO/dots/.local/share/fonts/vitrail/$font_file" ]]; then
+        ok "bundled font asset exists: $font_file"
+    else
+        not_ok "bundled font asset exists: $font_file"
+    fi
+done
+
+tmp="$(sandbox)"
+mkdir -p "$tmp/bin" "$tmp/home"
+cat >"$tmp/bin/fc-cache" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >"$tmp/fc-cache.args"
+STUB
+chmod +x "$tmp/bin/fc-cache"
+
+if (
+    set -euo pipefail
+    HOME_DIR="$tmp/home" PATH="$tmp/bin:$PATH" refresh_font_cache
+); then
+    if [[ ! -e "$tmp/fc-cache.args" ]]; then
+        ok "refresh_font_cache does nothing when font folder is absent"
+    else
+        not_ok "refresh_font_cache does nothing when font folder is absent" \
+            "called with: $(cat "$tmp/fc-cache.args")"
+    fi
+else
+    not_ok "refresh_font_cache does nothing when font folder is absent"
+fi
+
+mkdir -p "$tmp/home/.local/share/fonts"
+rm -f "$tmp/fc-cache.args"
+if (
+    set -euo pipefail
+    HOME_DIR="$tmp/home" PATH="$tmp/bin:$PATH" refresh_font_cache
+); then
+    expect_eq "refresh_font_cache runs fc-cache -f on local font folder" \
+        "-f $tmp/home/.local/share/fonts" \
+        "$(cat "$tmp/fc-cache.args" 2>/dev/null || true)"
+else
+    not_ok "refresh_font_cache runs fc-cache -f on local font folder"
+fi
+rm -rf "$tmp"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]
 

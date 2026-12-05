@@ -26,6 +26,7 @@ import "../bar/caffeine"
 import "../bar/desktop"
 import "../bar/kit" as BarKit
 import "../kit/args.js" as Args
+import "../kit/clock.js" as Clock
 import "../kit/frame.js" as Frame
 
 // Visual contract: every component × every variant for one theme.
@@ -2582,6 +2583,156 @@ Window {
                     doc: stripMatrix.doc
                     edge: modelData.split("/")[0]
                     variant: modelData.split("/")[1]
+                }
+            }
+        }
+
+        VitrailText {
+            variant: "title"
+            text: "VitrailClock · digital & analog styles"
+        }
+
+        GridLayout {
+            columns: 5
+            columnSpacing: VitrailTokens.gap("xl")
+            rowSpacing: VitrailTokens.gap("lg")
+
+            Repeater {
+                model: Clock.DIGITAL_STYLES
+
+                delegate: ColumnLayout {
+                    id: digitalClockColumn
+
+                    required property string modelData
+
+                    Layout.alignment: Qt.AlignTop
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailText {
+                        variant: "label"
+                        text: digitalClockColumn.modelData
+                    }
+
+                    VitrailClock {
+                        variant: digitalClockColumn.modelData
+                        now: new Date(2026, 11, 5, 14, 5, 30)
+                        timeFormat: "12h"
+                        showAmPm: true
+                        dateFormat: "short"
+                        language: "en"
+                    }
+                }
+            }
+        }
+
+        VitrailText {
+            variant: "subtitle"
+            text: "VitrailClock · analog faces"
+        }
+
+        RowLayout {
+            spacing: VitrailTokens.gap("xl")
+
+            Repeater {
+                model: Clock.ANALOG_STYLES
+
+                delegate: ColumnLayout {
+                    id: analogFaceColumn
+
+                    required property string modelData
+
+                    Layout.alignment: Qt.AlignTop
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailText {
+                        variant: "label"
+                        text: analogFaceColumn.modelData
+                    }
+
+                    VitrailClock {
+                        variant: analogFaceColumn.modelData
+                        now: new Date(2026, 11, 5, 14, 5, 30)
+                        timeFormat: "12h"
+                        showAmPm: true
+                        dateFormat: "short"
+                        language: "en"
+                    }
+                }
+            }
+        }
+
+        VitrailText {
+            variant: "subtitle"
+            text: "VitrailClock · analog backgrounds"
+        }
+
+        GridLayout {
+            columns: 5
+            columnSpacing: VitrailTokens.gap("xl")
+            rowSpacing: VitrailTokens.gap("lg")
+
+            Repeater {
+                model: Clock.ANALOG_BACKGROUNDS
+
+                delegate: ColumnLayout {
+                    id: analogBgColumn
+
+                    required property string modelData
+
+                    Layout.alignment: Qt.AlignTop
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailText {
+                        variant: "label"
+                        text: analogBgColumn.modelData
+                    }
+
+                    VitrailClock {
+                        variant: "analogModern"
+                        analogBackground: analogBgColumn.modelData
+                        now: new Date(2026, 11, 5, 14, 5, 30)
+                        timeFormat: "12h"
+                        showAmPm: false
+                        dateFormat: "short"
+                        language: "en"
+                    }
+                }
+            }
+        }
+
+        VitrailText {
+            variant: "subtitle"
+            text: "VitrailClock · analog hands"
+        }
+
+        RowLayout {
+            spacing: VitrailTokens.gap("xl")
+
+            Repeater {
+                model: Clock.ANALOG_HANDS
+
+                delegate: ColumnLayout {
+                    id: analogHandsColumn
+
+                    required property string modelData
+
+                    Layout.alignment: Qt.AlignTop
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailText {
+                        variant: "label"
+                        text: analogHandsColumn.modelData
+                    }
+
+                    VitrailClock {
+                        variant: "analogModern"
+                        analogHands: analogHandsColumn.modelData
+                        now: new Date(2026, 11, 5, 14, 5, 30)
+                        timeFormat: "12h"
+                        showAmPm: false
+                        dateFormat: "short"
+                        language: "en"
+                    }
                 }
             }
         }

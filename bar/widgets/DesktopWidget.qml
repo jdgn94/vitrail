@@ -22,6 +22,16 @@ Item {
     property date now: new Date()
     property date month: new Date()
     property string language: "en"
+    property string clockFormat: "24h"
+    property bool clockAmPm: true
+    property string dateFormat: "long"
+    property string dateFormatCustom: ""
+    property string clockWidgetStyle: "full"
+    property string clockAnalogBg: "circle"
+    property string clockAnalogHands: "classic"
+    property string clockFont: ""
+    property string clockWeight: ""
+    property bool clockItalic: false
 
     // The services.
     property var weather: ({})
@@ -106,10 +116,17 @@ Item {
             now: root.now
             language: root.language
             size: root.size
-            fontFamily: root.fontFamily
-            fontWeight: root.fontWeight
-            italic: root.italic
             variant: root.style
+            defaultStyle: root.clockWidgetStyle
+            timeFormat: root.clockFormat
+            showAmPm: root.clockAmPm
+            dateFormat: root.dateFormat
+            dateFormatCustom: root.dateFormatCustom
+            analogBackground: root.clockAnalogBg
+            analogHands: root.clockAnalogHands
+            fontFamily: root.fontFamily !== "" ? root.fontFamily : root.clockFont
+            fontWeight: root.fontWeight !== "" ? root.fontWeight : root.clockWeight
+            italic: root.italic || root.clockItalic
         }
     }
 

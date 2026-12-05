@@ -223,6 +223,7 @@ FocusScope {
                                      : (preview.maxShown > 0 ? Math.min(preview.maxShown,
                                                                         preview.icons.length)
                                                              : preview.icons.length)
+        readonly property bool hasVisual: preview.count > 0 || (!!preview.option && (!!preview.option.glyph || !!preview.option.family))
         readonly property int rows: preview.count === 0 ? 1
                                    : Math.ceil(preview.count / Math.max(1, preview.columns))
         readonly property real gap: 2
@@ -349,7 +350,10 @@ FocusScope {
             spacing: VitrailTokens.gap("sm")
 
             Preview {
-                visible: root.triggerPreview && root.triggerSize > 0
+                id: triggerPreviewBox
+
+                objectName: "pickerTriggerPreview"
+                visible: root.triggerPreview && root.triggerSize > 0 && triggerPreviewBox.hasVisual
                 Layout.preferredWidth: root.triggerSize
                 Layout.preferredHeight: root.triggerSize
                 option: root.currentOption

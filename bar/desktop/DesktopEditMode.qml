@@ -956,10 +956,24 @@ Item {
                     VitrailSegmented {
                         objectName: "desktopEditStyles"
 
+                        visible: root.styleOptions(root.selection).length <= 5
                         options: root.styleOptions(root.selection)
                         current: root.selectedEntry ? root.selectedEntry.style : ""
                         foreground: VitrailTokens.color("foreground", "#e2e2e9")
                         accent: VitrailTokens.color("primary", "#a8c7fa")
+                        onSelected: root.setStyle(root.selection, key)
+                    }
+
+                    VitrailSelect {
+                        objectName: "desktopEditStylesSelect"
+
+                        visible: root.styleOptions(root.selection).length > 5
+                        Layout.preferredWidth: 200
+                        options: root.styleOptions(root.selection)
+                        current: root.selectedEntry ? root.selectedEntry.style : ""
+                        foreground: VitrailTokens.color("foreground", "#e2e2e9")
+                        accent: VitrailTokens.color("primary", "#a8c7fa")
+                        panel: VitrailTokens.color("surfaceHigh", "#282a2f")
                         onSelected: root.setStyle(root.selection, key)
                     }
 
@@ -1075,26 +1089,31 @@ Item {
                     visible: root.paletteWidget !== ""
 
                     VitrailText {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: VitrailTokens.gap("xs")
                         variant: "label"
                         color: VitrailTokens.color("muted", "#9aa0a6")
                         text: root.t("desktop.edit.variants")
                     }
 
-                    Repeater {
-                        model: root.variants(root.paletteWidget)
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("xs")
 
-                        delegate: VitrailButton {
-                            required property string modelData
+                        Repeater {
+                            model: root.variants(root.paletteWidget)
 
-                            objectName: "desktopVariant." + root.paletteWidget + "." + modelData
-                            variant: "outlined"
-                            size: "sm"
-                            text: root.variantLabel(modelData)
-                            onClicked: root.chooseVariant(root.paletteWidget, modelData)
+                            delegate: VitrailButton {
+                                required property string modelData
+
+                                objectName: "desktopVariant." + root.paletteWidget + "." + modelData
+                                variant: "outlined"
+                                size: "sm"
+                                text: root.variantLabel(modelData)
+                                onClicked: root.chooseVariant(root.paletteWidget, modelData)
+                            }
                         }
                     }
-
-                    Item { Layout.fillWidth: true }
                 }
             }
         }

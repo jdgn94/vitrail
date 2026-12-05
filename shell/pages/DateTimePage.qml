@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import "../../kit"
 import "../../kit/base"
+import "../../kit/composed"
+import "../../kit/clock.js" as Clock
 import "../worldmap.js" as Map
 
 // Date & time category: the time zone on a world map, and automatic time.
@@ -20,6 +22,8 @@ Item {
     property var zones: []
     property string systemZone: ""
     property bool systemNtp: true
+    property var fonts: []
+    property string language: "en"
     property string tab: "zone"
 
     // The zone clicked or searched; before any, the one in the settings or the system's.
@@ -29,7 +33,16 @@ Item {
     readonly property var systemEntry: Map.find(page.zones, page.systemZone)
     readonly property var matches: Map.search(page.zones, search.text)
     readonly property bool ntp: page.prefs.ntp === "" ? page.systemNtp : page.prefs.ntp === "true"
+    readonly property string clockFormat: Clock.timeFormat(page.prefs.clockFormat)
+    readonly property bool clockAmPm: page.prefs.clockAmPm !== false
+    readonly property string dateFormat: Clock.dateFormat(page.prefs.dateFormat)
+    readonly property string dateFormatCustom: page.prefs.dateFormatCustom || ""
+    readonly property string clockWidgetStyle: Clock.widgetStyle(page.prefs.clockWidgetStyle)
+    readonly property string clockMode: Clock.modeOf(page.clockWidgetStyle)
+    readonly property string clockAnalogBg: Clock.analogBackground(page.prefs.clockAnalogBg)
+    readonly property string clockAnalogHands: Clock.analogHands(page.prefs.clockAnalogHands)
     property real now: Date.now()
+    property date previewNow: new Date()
 
     onTabChanged: scroller.contentY = 0
 
@@ -42,11 +55,48 @@ Item {
         return zone ? zone.id.replace(/_/g, " ") + " · " + Map.offsetLabel(zone.offset) : page.systemZone
     }
 
+    function fontOptions() {
+        return [{ key: "", label: page.t("desktop.editor.font.inherit") }].concat(
+            (page.fonts || []).map(function (f) { return { key: f, label: f, family: f } })
+        )
+    }
+
+    function weightOptions() {
+        return ["", "regular", "medium", "bold"].map(function (w) {
+            return { key: w, label: page.t("desktop.editor.weight." + (w === "" ? "inherit" : w)) }
+        })
+    }
+
+    function styleOptions() {
+        return Clock.stylesForMode(page.clockMode).map(function (s) {
+            return { key: s, label: page.t("panel.editor.style." + s) }
+        })
+    }
+
+    function analogBgOptions() {
+        return Clock.ANALOG_BACKGROUNDS.map(function (k) {
+            return { key: k, label: page.t("datetime.clock.analogBg." + k) }
+        })
+    }
+
+    function analogHandsOptions() {
+        return Clock.ANALOG_HANDS.map(function (k) {
+            return { key: k, label: page.t("datetime.clock.analogHands." + k) }
+        })
+    }
+
     Timer {
         interval: 30000
         running: page.visible
         repeat: true
         onTriggered: page.now = Date.now()
+    }
+
+    Timer {
+        interval: 1000
+        running: page.visible && page.tab === "clock"
+        repeat: true
+        onTriggered: page.previewNow = new Date()
     }
 
     VitrailTabs {
@@ -245,6 +295,90 @@ Item {
                 accent: page.palette.primary
 
                 VitrailSettingRow {
+                    icon: "schedule"
+                    label: page.t("datetime.clock.format")
+                    description: page.t("datetime.clock.format.help")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: [
+                            { key: "24h", label: page.t("datetime.clock.format.24h") },
+                            { key: "12h", label: page.t("datetime.clock.format.12h") }
+                        ]
+                        current: page.clockFormat
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.prefs.clockFormat = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    visible: page.clockFormat === "12h"
+                    icon: "visibility"
+                    label: page.t("datetime.clock.ampm")
+                    description: page.t("datetime.clock.ampm.help")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSwitch {
+                        checked: page.clockAmPm
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onToggled: function (value) { page.prefs.clockAmPm = value }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "calendar_month"
+                    label: page.t("datetime.clock.dateFormat")
+                    description: Clock.formatDate(page.previewNow, page.dateFormat, page.language, page.dateFormatCustom)
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: [
+                            { key: "long", label: page.t("datetime.clock.dateFormat.long") },
+                            { key: "short", label: page.t("datetime.clock.dateFormat.short") },
+                            { key: "numeric", label: page.t("datetime.clock.dateFormat.numeric") },
+                            { key: "iso", label: page.t("datetime.clock.dateFormat.iso") },
+                            { key: "custom", label: page.t("datetime.clock.dateFormat.custom") }
+                        ]
+                        current: page.dateFormat
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.prefs.dateFormat = key }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: page.dateFormat === "custom"
+                    spacing: VitrailTokens.gap("xs")
+
+                    VitrailField {
+                        id: customDateField
+
+                        Layout.fillWidth: true
+                        label: page.t("datetime.clock.dateFormat.pattern")
+                        placeholder: "dddd, d MMM yyyy"
+                        leadingIcon: "edit_note"
+                        text: page.prefs.dateFormatCustom || ""
+                        onTextChanged: if (customDateField.text !== (page.prefs.dateFormatCustom || ""))
+                                           page.prefs.dateFormatCustom = customDateField.text
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: page.palette.muted
+                        font.pixelSize: 12
+                        font.family: VitrailTokens.fontFamily
+                        text: page.t("datetime.clock.dateFormat.help")
+                    }
+                }
+
+                VitrailSettingRow {
                     icon: "sync"
                     label: page.t("datetime.ntp")
                     description: page.t("datetime.ntp.help")
@@ -256,6 +390,179 @@ Item {
                         foreground: page.palette.foreground
                         accent: page.palette.primary
                         onToggled: function (value) { page.prefs.ntp = value ? "true" : "false" }
+                    }
+                }
+            }
+
+            Section {
+                Layout.fillWidth: true
+                visible: page.tab === "clock"
+                icon: "widgets"
+                title: page.t("datetime.clock.widgets")
+                foreground: page.palette.foreground
+                accent: page.palette.primary
+
+                Text {
+                    Layout.fillWidth: true
+                    text: page.t("datetime.clock.widgets.help")
+                    color: page.palette.muted
+                    font.pixelSize: 12
+                    font.family: VitrailTokens.fontFamily
+                    wrapMode: Text.WordWrap
+                }
+
+                VitrailSurface {
+                    Layout.fillWidth: true
+                    implicitHeight: previewClock.implicitHeight + 2 * VitrailTokens.gap("lg")
+                    radius: VitrailTokens.radius
+                    tint: page.palette.surfaceHigh
+
+                    VitrailClock {
+                        id: previewClock
+
+                        anchors.centerIn: parent
+                        now: page.previewNow
+                        language: page.language
+                        size: "md"
+                        variant: page.clockWidgetStyle
+                        timeFormat: page.clockFormat
+                        showAmPm: page.clockAmPm
+                        dateFormat: page.dateFormat
+                        dateFormatCustom: page.dateFormatCustom
+                        analogBackground: page.clockAnalogBg
+                        analogHands: page.clockAnalogHands
+                        fontFamily: page.prefs.clockFont || ""
+                        fontWeight: page.prefs.clockWeight || ""
+                        italic: page.prefs.clockItalic === true
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "style"
+                    label: page.t("datetime.clock.type")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: [
+                            { key: "digital", label: page.t("datetime.clock.type.digital") },
+                            { key: "analog", label: page.t("datetime.clock.type.analog") }
+                        ]
+                        current: page.clockMode
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) {
+                            if (key !== page.clockMode)
+                                page.prefs.clockWidgetStyle = Clock.defaultStyleForMode(key)
+                        }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "tune"
+                    label: page.t("datetime.clock.style")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSelect {
+                        visible: page.clockMode === "digital"
+                        Layout.preferredWidth: 240
+                        options: page.styleOptions()
+                        current: page.clockWidgetStyle
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        panel: page.palette.surfaceHigh
+                        onSelected: function (key) { page.prefs.clockWidgetStyle = key }
+                    }
+
+                    VitrailSegmented {
+                        visible: page.clockMode === "analog"
+                        options: page.styleOptions()
+                        current: page.clockWidgetStyle
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.prefs.clockWidgetStyle = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    visible: page.clockMode === "analog"
+                    icon: "interests"
+                    label: page.t("datetime.clock.analogBg")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSelect {
+                        Layout.preferredWidth: 240
+                        options: page.analogBgOptions()
+                        current: page.clockAnalogBg
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        panel: page.palette.surfaceHigh
+                        onSelected: function (key) { page.prefs.clockAnalogBg = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    visible: page.clockMode === "analog"
+                    icon: "straighten"
+                    label: page.t("datetime.clock.analogHands")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: page.analogHandsOptions()
+                        current: page.clockAnalogHands
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.prefs.clockAnalogHands = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "font_download"
+                    label: page.t("datetime.clock.font")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailPicker {
+                        Layout.preferredWidth: 240
+                        current: page.prefs.clockFont || ""
+                        options: page.fontOptions()
+                        searchHint: page.t("desktop.editor.font.search")
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        panel: page.palette.surfaceHigh
+                        onSelected: function (key) { page.prefs.clockFont = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "format_bold"
+                    label: page.t("datetime.clock.weight")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: page.weightOptions()
+                        current: page.prefs.clockWeight || ""
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.prefs.clockWeight = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "format_italic"
+                    label: page.t("datetime.clock.italic")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSwitch {
+                        checked: page.prefs.clockItalic === true
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onToggled: function (value) { page.prefs.clockItalic = value }
                     }
                 }
             }

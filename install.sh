@@ -525,6 +525,13 @@ link_dotfiles() {
     [[ $conflicts -eq 0 ]]
 }
 
+refresh_font_cache() {
+    local font_dir="${HOME_DIR}/.local/share/fonts"
+    [[ -d "$font_dir" ]] || return 0
+    command -v fc-cache >/dev/null 2>&1 || return 0
+    fc-cache -f "$font_dir" >/dev/null 2>&1 || warn "could not refresh font cache in ${font_dir}"
+}
+
 link_binaries() {
     local bin_dir="${HOME_DIR}/.local/bin"
     local name source target
@@ -1098,6 +1105,7 @@ main() {
     if ! link_dotfiles apply "$(date +%Y-%m-%dT%H-%M-%S)"; then
         die "some dotfiles could not be linked"
     fi
+    refresh_font_cache
     link_binaries
     # Record the install before the optional system steps: a late failure must
     # never leave `vitrail update` without a record to replay.
