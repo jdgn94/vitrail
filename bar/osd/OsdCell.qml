@@ -95,7 +95,8 @@ Item {
             length: root.metrics.length
             from: 0
             to: 100
-            stepSize: 1
+            // The wheel's partial turns add up to whole steps, never 1 % each.
+            stepSize: root.step
             wheelStep: root.step
             value: root.value
             enabled: root.available

@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/caffeine/caffeine.js" as Caffeine
+import "../kit"
+import "../kit/base"
+import "../caffeine/caffeine.js" as Caffeine
 
 // caffeine element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -25,9 +25,9 @@ BarElementSection {
             { key: "0", label: caffeineSection.t("bar.caffeine.untilOff") }
         ]
         current: String(Caffeine.minutesOf(prefs.caffeineMinutes))
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.caffeineMinutes = Number(key) }
     }
 

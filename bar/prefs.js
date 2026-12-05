@@ -45,6 +45,21 @@ function parse(text) {
     return out
 }
 
+// The keys one file holds, from the map's text ("<file> <key>" per line).
+function keysOf(mapText, name) {
+    var out = []
+    var lines = String(mapText || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim()
+        if (line === "" || line[0] === "#")
+            continue
+        var pair = line.split(/\s+/)
+        if (pair[0] === name && pair.length > 1 && out.indexOf(pair[1]) < 0)
+            out.push(pair[1])
+    }
+    return out
+}
+
 // The parsed files (by name) as one object, in the order of `names`.
 function merge(parts, names) {
     var out = {}

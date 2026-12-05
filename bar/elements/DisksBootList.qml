@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/disks/disks.js" as Disks
+import "../kit"
+import "../kit/base"
+import "../disks/disks.js" as Disks
 
 // Bar tab → Disks → "Mount at start": one switch per internal
 // data drive, writing `disksBootMount` (the drive's UUID; Disks.withBootDrive
@@ -16,7 +16,7 @@ import "../../../bar/disks/disks.js" as Disks
 ColumnLayout {
     id: root
 
-    property var palette
+    property var colors
     property var prefs
     property var strings: ({})
     // The window's cache folder (~/.cache/vitrail); empty reads nothing.
@@ -80,14 +80,14 @@ ColumnLayout {
             label: Disks.nameOf(drive.modelData)
             description: [Disks.humanSize(drive.modelData.size)].concat(Disks.details(drive.modelData))
                          .concat([String(drive.modelData.name || "")]).join(" · ")
-            foreground: root.palette.foreground
-            muted: root.palette.muted
+            foreground: root.colors.foreground
+            muted: root.colors.muted
 
             VitrailSwitch {
                 objectName: "disksBootSwitch"
                 checked: Disks.bootWanted(root.prefs.disksBootMount, drive.modelData)
-                foreground: root.palette.foreground
-                accent: root.palette.primary
+                foreground: root.colors.foreground
+                accent: root.colors.primary
                 onToggled: function (value) {
                     root.prefs.disksBootMount = Disks.withBootDrive(root.prefs.disksBootMount, drive.modelData, value)
                 }
@@ -118,8 +118,8 @@ ColumnLayout {
             icon: "storage"
             label: startup.modelData
             description: root.listed ? root.t("bar.disks.boot.stray") : ""
-            foreground: root.palette.foreground
-            muted: root.palette.muted
+            foreground: root.colors.foreground
+            muted: root.colors.muted
 
             VitrailButton {
                 objectName: "disksBootRemove"

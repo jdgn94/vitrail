@@ -56,10 +56,115 @@ def link(link_id: int, output: int, sink: int) -> dict:
     }
 
 
+def device(
+    device_id: int,
+    card: str,
+    product: str,
+    routes: list[tuple[str, str, str, int]],
+    input_port: str = "",
+    port_type: str = "hdmi",
+    unknown: tuple[str, ...] = (),
+) -> dict:
+    """One `PipeWire:Interface:Device` (a card) with its output ports.
+
+    `routes` is (port name, description, profile name, profile index) per
+    available output port. `input_port` adds the card's microphone route, live
+    first as WirePlumber lists it (a card's `Route` holds one per direction).
+    """
+    profiles = [
+        {"index": index, "name": name, "description": name, "available": "yes", "classes": []}
+        for _, _, name, index in routes
+    ]
+    enum = []
+    live = []
+    if input_port:
+        info = [
+            8,
+            "port.type",
+            "headset",
+            "device.icon_name",
+            "audio-input-microphone",
+            "device.product.name",
+            product,
+            "card.profile.port",
+            "9",
+        ]
+        entry = {
+            "index": 99,
+            "direction": "Input",
+            "name": input_port,
+            "description": "Headset Microphone",
+            "priority": 9000,
+            "available": "unknown",
+            "info": info,
+            "profiles": [],
+            "devices": [],
+        }
+        enum.append(entry)
+        live.append(entry)
+    for at, (port, description, name, index) in enumerate(routes):
+        info = [
+            8,
+            "port.type",
+            port_type,
+            "device.icon_name",
+            "video-display",
+            "device.product.name",
+            product,
+            "card.profile.port",
+            str(at),
+        ]
+        entry = {
+            "index": at,
+            "direction": "Output",
+            "name": port,
+            "description": description,
+            "priority": 5900 - at,
+            "available": "unknown" if port in unknown else "yes",
+            "info": info,
+            "profiles": [index],
+            "devices": [at + 1],
+        }
+        enum.append(entry)
+        if at == 0:
+            live.append(entry)
+    return {
+        "id": device_id,
+        "type": "PipeWire:Interface:Device",
+        "info": {
+            "props": {"media.class": "Audio/Device", "api.alsa.card.name": card, "device.description": product},
+            "params": {"EnumProfile": profiles, "Profile": profiles[:1], "EnumRoute": enum, "Route": live},
+        },
+    }
+
+
 DUMP = [
-    node(34, 58, "Audio/Sink", ANALOG, "Ryzen HD Audio Controller Analog Stereo", [0.125, 0.125]),
     node(
-        45, 60, "Audio/Sink", USB_SINK, "HyperX Virtual Surround Sound Analog Stereo", [0.015625, 0.015625], mute=True
+        34,
+        58,
+        "Audio/Sink",
+        ANALOG,
+        "Ryzen HD Audio Controller Analog Stereo",
+        [0.125, 0.125],
+        **{
+            "node.nick": "ALC897 Analog",
+            "device.profile.name": "analog-stereo",
+            "api.alsa.card.name": "HD-Audio Generic",
+        },
+    ),
+    node(
+        45,
+        60,
+        "Audio/Sink",
+        USB_SINK,
+        "HyperX Virtual Surround Sound Analog Stereo",
+        [0.015625, 0.015625],
+        mute=True,
+        **{
+            "node.nick": "HyperX Virtual Surround Sound",
+            "device.profile.name": "analog-stereo",
+            "api.alsa.card.name": "HyperX",
+        },
     ),
     node(46, 59, "Audio/Source", ANALOG_IN, "Ryzen HD Audio Controller Analog Stereo", [1.0, 1.0]),
     node(44, 61, "Audio/Source", USB_IN, "HyperX Virtual Surround Sound Analog Stereo", [1.0, 1.0]),
@@ -103,6 +208,15 @@ DUMP = [
         "Capture",
         [1.0, 1.0],
         **{"application.name": "Recorder", "media.name": "Microphone"},
+    ),
+    device(
+        51,
+        "HDA ATI HDMI",
+        "MSI MAG 275QF",
+        [
+            ("hdmi-output-0", "HDMI / DisplayPort", "output:hdmi-stereo", 1),
+            ("hdmi-output-1", "HDMI / DisplayPort 2", "output:hdmi-stereo-extra1", 2),
+        ],
     ),
     link(80, 79, 34),
     link(81, 79, 34),
@@ -194,6 +308,9 @@ class SnapshotTests(unittest.TestCase):
                     "serial": 58,
                     "name": ANALOG,
                     "description": "Ryzen HD Audio Controller Analog Stereo",
+                    "nickname": "ALC897 Analog",
+                    "profile": "analog-stereo",
+                    "card": "HD-Audio Generic",
                     "volume": 50,
                     "muted": False,
                 },
@@ -202,6 +319,9 @@ class SnapshotTests(unittest.TestCase):
                     "serial": 60,
                     "name": USB_SINK,
                     "description": "HyperX Virtual Surround Sound Analog Stereo",
+                    "nickname": "HyperX Virtual Surround Sound",
+                    "profile": "analog-stereo",
+                    "card": "HyperX",
                     "volume": 25,
                     "muted": True,
                 },
@@ -262,9 +382,158 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(audio.parse_dump(text)["defaultSink"]["name"], ANALOG)
 
     def test_the_document_has_exactly_the_documented_shape(self) -> None:
-        self.assertEqual(set(self.data), {"defaultSink", "defaultSource", "sinks", "sources", "streams", "error"})
+        self.assertEqual(
+            set(self.data), {"defaultSink", "defaultSource", "sinks", "sources", "streams", "outputs", "error"}
+        )
         self.assertIsNone(self.data["error"])
         json.dumps(self.data)
+
+
+class OutputTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.data = audio.parse_dump(json.dumps(DUMP))
+
+    def test_the_two_monitor_ports_are_two_outputs(self) -> None:
+        # The card exposes one sink per port; the popup lists the ports, so
+        # the second monitor is a choice of its own.
+        routes = [entry for entry in self.data["outputs"] if entry["kind"] == "route"]
+        self.assertEqual(
+            [entry["profileName"] for entry in routes], ["output:hdmi-stereo", "output:hdmi-stereo-extra1"]
+        )
+        self.assertEqual(len({entry["label"] for entry in routes}), 2, "the two monitors need different names")
+        self.assertFalse(any(entry["active"] for entry in routes), "the card is not the default output")
+
+    def test_a_sink_no_card_port_exposes_is_still_a_choice(self) -> None:
+        sinks = [entry for entry in self.data["outputs"] if entry["kind"] == "sink"]
+        self.assertEqual([entry["sink"] for entry in sinks], [34, 45])
+        self.assertTrue(sinks[0]["active"], "the default sink is marked")
+
+    def test_a_card_on_spdif_still_offers_its_line_out(self) -> None:
+        # A built-in card playing on S/PDIF still has its analog line out: one
+        # physical output per row, so both are offered.
+        card = device(
+            53,
+            "Built-in Audio",
+            "Built-in Audio",
+            [
+                ("iec958-stereo-output", "Digital Output (S/PDIF)", "output:iec958-stereo", 4),
+                ("analog-output-lineout", "Line Out", "output:analog-stereo", 2),
+            ],
+            port_type="analog",
+            unknown=("iec958-stereo-output",),
+        )
+        data = audio.parse_dump(json.dumps(DUMP + [card]))
+        routes = [entry for entry in data["outputs"] if entry["kind"] == "route" and entry["device"] == 53]
+        self.assertEqual([entry["profileName"] for entry in routes], ["output:iec958-stereo", "output:analog-stereo"])
+        self.assertEqual(routes[1]["label"], "Built-in Audio · Line Out")
+
+    def test_a_headset_lists_one_output_and_keeps_its_microphone(self) -> None:
+        # A card's live routes hold one per direction, the microphone first.
+        # The output is still the port it plays on: one row, headphones, and
+        # no bare sink row beside it. Its unconfirmed S/PDIF sibling is the
+        # same headset, so it is not a second choice.
+        card = device(
+            52,
+            "HyperX",
+            "HyperX Virtual Surround Sound",
+            [
+                ("analog-output", "Analog Output", "output:analog-stereo", 3),
+                ("iec958-stereo-output", "Digital Output (S/PDIF)", "output:iec958-stereo", 6),
+            ],
+            input_port="analog-input-headset-mic",
+            port_type="analog",
+            unknown=("iec958-stereo-output",),
+        )
+        sink = node(
+            58,
+            58,
+            "Audio/Sink",
+            USB_SINK,
+            "HyperX Virtual Surround Sound Analog Stereo",
+            [0.25, 0.25],
+            **{
+                "node.nick": "HyperX Virtual Surround Sound",
+                "device.profile.name": "analog-stereo",
+                "api.alsa.card.name": "HyperX",
+            },
+        )
+        data = audio.parse_dump(json.dumps(DUMP + [card, sink]))
+        routes = [entry for entry in data["outputs"] if entry["kind"] == "route" and entry["device"] == 52]
+        self.assertEqual(len(routes), 1, "one physical device, one row")
+        self.assertEqual(routes[0]["form"], "headphones")
+        self.assertEqual(routes[0]["sink"], 58)
+        self.assertFalse(
+            any(entry["kind"] == "sink" and entry["sink"] == 58 for entry in data["outputs"]),
+            "the port covers the sink",
+        )
+
+    def test_switching_a_port_sets_the_profile_and_the_default_sink(self) -> None:
+        answers = {
+            ("wpctl", "set-profile", "51", "2"): "",
+            ("pactl", "list", "short", "sinks"): (
+                "57\talsa_output.pci-0000_03_00.1.hdmi-stereo\tPipeWire\tfloat32le 2ch 48000Hz\tSUSPENDED\n"
+                "58\talsa_output.pci-0000_03_00.1.hdmi-stereo-extra1\tPipeWire\tfloat32le 2ch 48000Hz\tSUSPENDED\n"
+            ),
+            ("pactl", "set-default-sink", "alsa_output.pci-0000_03_00.1.hdmi-stereo-extra1"): "",
+        }
+        calls = []
+
+        def run(cmd: list[str]) -> str | None:
+            calls.append(cmd)
+            return answers.get(tuple(cmd), "")
+
+        result = audio.set_output(51, 2, "output:hdmi-stereo-extra1", run=run)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["sink"], "alsa_output.pci-0000_03_00.1.hdmi-stereo-extra1")
+        self.assertEqual(calls[0], ["wpctl", "set-profile", "51", "2"])
+        self.assertEqual(calls[-1], ["pactl", "set-default-sink", "alsa_output.pci-0000_03_00.1.hdmi-stereo-extra1"])
+
+    def test_choosing_an_output_keeps_the_cards_input(self) -> None:
+        # A card with a microphone offers duplex profiles; the output-only one
+        # would take the microphone away, so the duplex one is chosen.
+        by_index = {
+            3: {
+                "index": 3,
+                "name": "output:analog-stereo",
+                "classes": [1, ["Audio/Sink", 1, "card.profile.devices", [4]]],
+            },
+            1: {
+                "index": 1,
+                "name": "output:analog-stereo+input:analog-stereo",
+                "classes": [
+                    2,
+                    ["Audio/Source", 1, "card.profile.devices", [0]],
+                    ["Audio/Sink", 1, "card.profile.devices", [4]],
+                ],
+            },
+        }
+        route = {"name": "analog-output", "profiles": [3, 1]}
+        self.assertEqual(audio._best_profile(route, by_index, 3), 1)
+        self.assertEqual(audio._profile_suffix("output:analog-stereo+input:analog-stereo"), "analog-stereo")
+
+    def test_an_output_only_card_keeps_its_output_profile(self) -> None:
+        by_index = {
+            1: {
+                "index": 1,
+                "name": "output:hdmi-stereo",
+                "classes": [1, ["Audio/Sink", 1, "card.profile.devices", [4]]],
+            },
+            2: {
+                "index": 2,
+                "name": "output:hdmi-stereo-extra1",
+                "classes": [1, ["Audio/Sink", 1, "card.profile.devices", [5]]],
+            },
+        }
+        route = {"name": "hdmi-output-1", "profiles": [2]}
+        self.assertEqual(audio._best_profile(route, by_index, 1), 2)
+
+    def test_the_output_action_is_wired(self) -> None:
+        result = audio.act(
+            ["output", "51", "2", "output:hdmi-stereo-extra1"],
+            run=Recorder("1\talsa_output.x.hdmi-stereo-extra1\tPipeWire\n"),
+        )
+        self.assertEqual(result["action"], "set-output")
+        self.assertIsNone(audio.act(["output", "51", "x", "p"], run=Recorder("")))
 
 
 class ActionTests(unittest.TestCase):

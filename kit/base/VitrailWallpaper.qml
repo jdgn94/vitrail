@@ -6,9 +6,8 @@ import "../wallpaper.js" as Transition
 
 // Wallpaper: an image or a looping, muted video.
 //
-// The media covers the whole screen and never moves. Only the rounded hole
-// shows it sharp: on glass a blurred copy fills the screen behind the
-// translucent frame; on solid the frame sits on the plain surface color.
+// The media covers the whole screen, sharp to the very edges: it is never
+// masked or blurred (the picture is the desktop, not a pane in a frame).
 //
 // A picture change can carry a short animation (`transition`: random, ink,
 // outline or fade). A shader draws the outgoing picture and the incoming one
@@ -18,22 +17,16 @@ import "../wallpaper.js" as Transition
 Item {
     id: root
 
-    property string variant: ""
     // Absolute path to an image or a video file.
     property string source: ""
     // none | random | ink | outline | fade. "random" picks between ink and
     // outline from the incoming picture's path.
     property string transition: "none"
     property int transitionTime: VitrailTokens.ranges.transition.value
-    // Corner radius, usually from frame.js layout().
-    property real radius: 0
     // A fullscreen window owns the screen: the video stops instead of decoding
     // behind it, and the change animation is skipped (nothing to animate for).
     property bool paused: false
 
-    readonly property var style: VitrailStyle.resolve("wallpaper", root.variant)
-    readonly property var surface: VitrailStyle.resolve("surface", VitrailTokens.surfaceMode)
-    readonly property int duration: VitrailTokens.duration(root.style.motion)
     readonly property bool video: root.isVideo(root.source)
     readonly property bool leavingVideo: root.isVideo(root.leavingSource)
 
@@ -46,9 +39,6 @@ Item {
         else
             video.play()
     }
-
-    // Same animation as VitrailFrame, so both glide together.
-    Behavior on radius { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
 
     // --- the change ---------------------------------------------------------
     // `shownSource` is on screen; `leavingSource` is what the animation is
@@ -268,38 +258,9 @@ Item {
         }
     }
 
+    // The media is hidden: this draws its layer across the whole rect.
     MultiEffect {
         anchors.fill: parent
-        visible: root.surface.blur
         source: media
-        blurEnabled: true
-        blur: VitrailTokens.blur / VitrailTokens.ranges.blur.max
-    }
-
-    // Only the rounded hole shows the media sharp.
-    MultiEffect {
-        x: media.x
-        y: media.y
-        width: media.width
-        height: media.height
-        source: media
-        maskEnabled: true
-        maskSource: holeMask
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1.0
-    }
-
-    Item {
-        id: holeMask
-
-        width: media.width
-        height: media.height
-        visible: false
-        layer.enabled: true
-
-        Rectangle {
-            anchors.fill: parent
-            radius: root.radius
-        }
     }
 }

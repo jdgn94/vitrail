@@ -6,14 +6,16 @@ import "../layouts.js" as Layouts
 import "../barview.js" as BarView
 import "../dragdrop.js" as DragDrop
 import "../elements.js" as Elements
+import "../elements/registry.js" as Settings
 
-// The Bar tab of the in-place editor: everything about the bar's arrangement in
-// one place — the preview strip, the bar's own look (edge, per-monitor
-// position, OSD edge, tray style, chips, style, screens, opacity and size) in
-// its column, and the bar's elements in the three columns the bar hangs them in
-// (start, centre, end). Each row places its element (visibility, order, group,
-// chips and dividers); an element's own options live in Settings → Bar →
-// Elements, where a popup's gear lands.
+// The Bar tab of the in-place editor: everything about where the bar and its
+// elements go — the preview strip, the bar's own look (edge, per-monitor
+// position, OSD edge, tray style, chips, style, screens, opacity and size) and
+// the bar-wide switches (monitor, density, fullscreen, drag) in its column, and
+// the bar's elements in the three columns the bar hangs them in (start, centre,
+// end). Each row places its element (visibility, order, group, chips and
+// dividers) and the gear on the row opens the element's own settings in a
+// dialog (bar/desktop/ElementDialog.qml).
 //
 // Rows reorder by dragging: a grip starts the drag, the strip at the top draws
 // the document the drop would write (the bar's real elements, only the ones it
@@ -29,12 +31,20 @@ Item {
     // wears the bar's live faces and leaves out what the bar leaves out.
     property var componentFor: function (id) { return null }
     property var entryVisible: function (entry) { return true }
+    // The bar's preference model, and the cache folder the Disks block reads.
+    property var prefs
+    property string cacheDir: ""
+    // The element whose settings the dialog has open ("" = closed). A popup's
+    // gear sets it from the shell.
+    property string element: ""
+    property string dialogElement: ""
 
-    // What the settings blocks expect of a palette (Section's colours).
-    readonly property var palette: ({
+    // The theme colours the settings blocks and the dialog draw with.
+    readonly property var colors: ({
         foreground: VitrailTokens.color("foreground", "#e2e2e9"),
         muted: VitrailTokens.color("muted", "#9aa0a6"),
-        primary: VitrailTokens.color("primary", "#a8c7fa")
+        primary: VitrailTokens.color("primary", "#a8c7fa"),
+        surfaceHigh: VitrailTokens.color("surfaceHigh", "#282a2f")
     })
     // The bar preferences Settings no longer edits (`bar.ini`).
     property var bar: ({ edge: "left", trayStyle: "inline", batteryChip: true,
@@ -99,6 +109,14 @@ Item {
         var value = root.strings[key]
         return value === undefined ? key : value
     }
+
+    // A row's gear: its element's settings, in a dialog over the editor.
+    function openElement(id) {
+        root.dialogElement = root.dialogElement === id ? "" : id
+    }
+
+    onElementChanged: if (root.element !== "") root.dialogElement = root.element
+    Component.onCompleted: if (root.element !== "") root.dialogElement = root.element
 
     function options(prefix, keys, icons) {
         return keys.map(function (key) {
@@ -194,18 +212,6 @@ Item {
     function chipMembers(chipId) {
         var chip = Layouts.chipEntry(root.doc.chips, chipId)
         return chip ? chip.members.slice() : []
-    }
-
-    function entryDescription(entry) {
-        if (Layouts.isChipToken(entry)) {
-            var members = root.chipMembers(Layouts.chipName(entry))
-            if (members.length === 0)
-                return root.t("bar.editor.chip.empty")
-            return members.map(function (id) { return root.labelOf(id) }).join(" · ")
-        }
-        if (Layouts.isDivider(entry))
-            return root.t("bar.editor.divider.help")
-        return root.entryFixed(entry) ? root.t("bar.editor.fixed") : ""
     }
 
     function chipCandidates(chipId) {
@@ -430,7 +436,11 @@ Item {
             id: previewBox
 
             Layout.fillWidth: true
-            Layout.preferredHeight: preview.implicitHeight + 2 * VitrailTokens.gap("xs")
+            // A side bar's strip runs down the box; a top or bottom bar's
+            // across it. The frame at the bar's edge is part of the strip.
+            Layout.preferredHeight: preview.vertical
+                                    ? VitrailTokens.bar * 6
+                                    : preview.implicitHeight + 2 * VitrailTokens.gap("xs")
 
             BarPreview {
                 id: preview
@@ -441,88 +451,12 @@ Item {
                 doc: root.previewDoc
                 strings: root.strings
                 target: root.dragTarget
-                // Across the editor whatever edge the bar sits on: above the
-                // columns, a side bar's strip could not stay readable.
-                edge: "top"
+                edge: root.placement.edge
                 variant: root.placement.style
+                frameVariant: root.bar.frameStyle || ""
                 opacityLevel: root.opacityFollow ? VitrailTokens.opacity : root.barOpacityValue
                 componentFor: root.componentFor
                 entryVisible: root.entryVisible
-            }
-        }
-
-        // The bar-wide options, in one line: the columns keep the height.
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("md")
-
-            VitrailSettingRow {
-                Layout.fillWidth: true
-                icon: "monitor"
-                label: root.t("bar.editor.monitor")
-                foreground: root.palette.foreground
-                muted: root.palette.muted
-
-                VitrailSegmented {
-                    objectName: "editorBarMonitor"
-                    options: root.monitorOptions()
-                    current: root.monitor
-                    foreground: root.palette.foreground
-                    accent: root.palette.primary
-                    onSelected: root.monitor = key
-                }
-            }
-
-            VitrailSettingRow {
-                Layout.fillWidth: true
-                icon: "compress"
-                label: root.t("bar.editor.density")
-                foreground: root.palette.foreground
-                muted: root.palette.muted
-
-                VitrailSegmented {
-                    objectName: "editorBarDensity"
-                    options: [
-                        { key: "comfortable", icon: "density_medium", label: "" },
-                        { key: "compact", icon: "density_small", label: "" }
-                    ]
-                    current: root.doc.density
-                    foreground: root.palette.foreground
-                    accent: root.palette.primary
-                    onSelected: root.commitGlobal({ density: key })
-                }
-            }
-
-            VitrailSettingRow {
-                Layout.fillWidth: true
-                icon: "fullscreen"
-                label: root.t("bar.editor.fullscreen")
-                foreground: root.palette.foreground
-                muted: root.palette.muted
-
-                VitrailSwitch {
-                    objectName: "editorBarFullscreen"
-                    checked: root.doc.hideFullscreen
-                    foreground: root.palette.foreground
-                    accent: root.palette.primary
-                    onToggled: root.commitGlobal({ hideFullscreen: value })
-                }
-            }
-
-            VitrailSettingRow {
-                Layout.fillWidth: true
-                icon: "drag_indicator"
-                label: root.t("bar.editor.drag")
-                foreground: root.palette.foreground
-                muted: root.palette.muted
-
-                VitrailSwitch {
-                    objectName: "editorBarDragReorder"
-                    checked: root.dragReorder
-                    foreground: root.palette.foreground
-                    accent: root.palette.primary
-                    onToggled: root.prefChanged("barDragReorder", value)
-                }
             }
         }
 
@@ -566,6 +500,72 @@ Item {
                     VitrailText {
                         variant: "subtitle"
                         text: root.t("desktop.edit.bar.options")
+                    }
+
+                    // The bar-wide switches, with the look.
+                    VitrailSettingRow {
+                        icon: "monitor"
+                        label: root.t("bar.editor.monitor")
+                        foreground: root.colors.foreground
+                        muted: root.colors.muted
+
+                        VitrailSegmented {
+                            objectName: "editorBarMonitor"
+                            options: root.monitorOptions()
+                            current: root.monitor
+                            foreground: root.colors.foreground
+                            accent: root.colors.primary
+                            onSelected: root.monitor = key
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "compress"
+                        label: root.t("bar.editor.density")
+                        foreground: root.colors.foreground
+                        muted: root.colors.muted
+
+                        VitrailSegmented {
+                            objectName: "editorBarDensity"
+                            options: [
+                                { key: "comfortable", icon: "density_medium", label: "" },
+                                { key: "compact", icon: "density_small", label: "" }
+                            ]
+                            current: root.doc.density
+                            foreground: root.colors.foreground
+                            accent: root.colors.primary
+                            onSelected: root.commitGlobal({ density: key })
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "fullscreen"
+                        label: root.t("bar.editor.fullscreen")
+                        foreground: root.colors.foreground
+                        muted: root.colors.muted
+
+                        VitrailSwitch {
+                            objectName: "editorBarFullscreen"
+                            checked: root.doc.hideFullscreen
+                            foreground: root.colors.foreground
+                            accent: root.colors.primary
+                            onToggled: root.commitGlobal({ hideFullscreen: value })
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "drag_indicator"
+                        label: root.t("bar.editor.drag")
+                        foreground: root.colors.foreground
+                        muted: root.colors.muted
+
+                        VitrailSwitch {
+                            objectName: "editorBarDragReorder"
+                            checked: root.dragReorder
+                            foreground: root.colors.foreground
+                            accent: root.colors.primary
+                            onToggled: root.prefChanged("barDragReorder", value)
+                        }
                     }
 
                     VitrailSettingRow {
@@ -852,16 +852,18 @@ Item {
                                 })
                                 Component.onDestruction: root.unregisterZone(widgetRow)
 
-                                VitrailSettingRow {
+                                // The row's content, flush to the edges: the
+                                // drag handle, the glyph and the label on the
+                                // left, the switches, the gear and the arrows
+                                // on the right.
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    icon: root.entryIcon(widgetRow.entry)
-                                    label: root.entryLabel(widgetRow.entry)
-                                    description: root.entryDescription(widgetRow.entry)
+                                    spacing: VitrailTokens.gap("xs")
 
                                     BarDragHandle {
                                         objectName: "editorBarDrag-" + widgetRow.entry
 
-                                        Layout.alignment: Qt.AlignTop
+                                        Layout.alignment: Qt.AlignVCenter
                                         enabled: root.dragReorder
                                         visible: root.dragReorder
                                         onStarted: root.startDrag(widgetRow.entry)
@@ -869,6 +871,34 @@ Item {
                                             root.pointAt(sceneX, sceneY)
                                         }
                                         onFinished: root.finishDrag()
+                                    }
+
+                                    VitrailIcon {
+                                        icon: root.entryIcon(widgetRow.entry)
+                                        size: "sm"
+                                    }
+
+                                    VitrailText {
+                                        objectName: "editorBarLabel-" + widgetRow.entry
+                                        Layout.maximumWidth: VitrailTokens.size("display") * 3.2
+                                        variant: "body"
+                                        elide: Text.ElideRight
+                                        text: root.entryLabel(widgetRow.entry)
+                                    }
+
+                                    // The controls sit against the far edge.
+                                    Item { Layout.fillWidth: true }
+
+                                    // An element with options opens them in a
+                                    // dialog of its own.
+                                    VitrailButton {
+                                        objectName: "editorBarConfigure-" + widgetRow.entry
+                                        variant: root.dialogElement === widgetRow.entry ? "tonal" : "plain"
+                                        size: "sm"
+                                        icon: "settings"
+                                        visible: !widgetRow.chipEntry && !widgetRow.dividerEntry
+                                                 && Settings.has(widgetRow.entry)
+                                        onClicked: root.openElement(widgetRow.entry)
                                     }
 
                                     VitrailSwitch {
@@ -910,10 +940,6 @@ Item {
                                         visible: widgetRow.chipEntry || widgetRow.dividerEntry
                                         onClicked: root.removeEntry(widgetRow.entry)
                                     }
-
-                                    // The element's settings live in the row
-                                    // that places it: order and options in
-                                    // the same list.
                                 }
 
                                 // The one open block: its "only while active"
@@ -978,6 +1004,17 @@ Item {
                                                     root.pointAt(sceneX, sceneY)
                                                 }
                                                 onFinished: root.finishDrag()
+                                            }
+
+                                            VitrailButton {
+                                                objectName: "editorChipConfigure-"
+                                                            + widgetRow.chipId + "-" + memberRow.modelData
+                                                variant: root.dialogElement === memberRow.modelData
+                                                         ? "tonal" : "plain"
+                                                size: "sm"
+                                                icon: "settings"
+                                                visible: Settings.has(memberRow.modelData)
+                                                onClicked: root.openElement(memberRow.modelData)
                                             }
 
                                             VitrailSwitch {
@@ -1139,5 +1176,16 @@ Item {
                 }
             }
         }
+    }
+
+    // The element's settings, over everything, when a row's gear is open.
+    ElementDialog {
+        anchors.fill: parent
+        elementId: root.dialogElement
+        strings: root.strings
+        colors: root.colors
+        prefs: root.prefs
+        cacheDir: root.cacheDir
+        onClosed: root.dialogElement = ""
     }
 }

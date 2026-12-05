@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/health/health.js" as Health
+import "../kit"
+import "../kit/base"
+import "../health/health.js" as Health
 
 // health element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -23,8 +23,8 @@ BarElementSection {
         to: VitrailTokens.ranges.healthDisk.max
         stepSize: VitrailTokens.ranges.healthDisk.step
         value: Health.threshold(prefs.healthDiskThreshold)
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.healthDiskThreshold = value
     }
 
@@ -47,14 +47,14 @@ BarElementSection {
             Layout.fillWidth: true
             label: healthSection.t("bar.health.check." + checkRow.modelData)
             description: healthSection.t("bar.health.check." + checkRow.modelData + ".help")
-            foreground: palette.foreground
-            muted: palette.muted
+            foreground: colors.foreground
+            muted: colors.muted
 
             VitrailSwitch {
                 objectName: "healthCheck-" + checkRow.modelData
                 checked: Health.enabledChecks(prefs.healthChecks).indexOf(checkRow.modelData) >= 0
-                foreground: palette.foreground
-                accent: palette.primary
+                foreground: colors.foreground
+                accent: colors.primary
                 onToggled: function (value) {
                     prefs.healthChecks = Health.withCheck(prefs.healthChecks,
                                                                checkRow.modelData, value)

@@ -13,9 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-class BarPageTests(unittest.TestCase):
+class BarSettingsTests(unittest.TestCase):
+    """The bar's settings live in the editor's Bar tab now."""
+
     def setUp(self) -> None:
-        self.text = (ROOT / "shell/pages/BarPage.qml").read_text(encoding="utf-8")
+        self.text = (ROOT / "shell" / "pages" / "BarPage.qml").read_text(encoding="utf-8")
+        self.tab = (ROOT / "shell" / "pages" / "BarPage.qml").read_text(encoding="utf-8")
 
     def test_it_no_longer_imports_the_layout_document(self) -> None:
         self.assertNotIn("layouts.js", self.text)
@@ -35,11 +38,7 @@ class BarPageTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, self.text)
 
-    def test_it_points_at_the_in_place_editor(self) -> None:
-        self.assertIn('page.t("bar.editor.moved.title")', self.text)
-        self.assertIn('page.t("bar.editor.moved")', self.text)
-
-    def test_it_keeps_the_non_placement_bar_options(self) -> None:
+    def test_it_keeps_the_bar_options_in_the_editor(self) -> None:
         for key in (
             "bar.frame",
             "bar.notifications.max",
@@ -50,6 +49,9 @@ class BarPageTests(unittest.TestCase):
         ):
             with self.subTest(key=key):
                 self.assertIn(f'page.t("{key}")', self.text)
+        for tab in ('"frame"', '"notifications"', '"osd"', '"widgets"', '"background"', '"capture"'):
+            with self.subTest(tab=tab):
+                self.assertIn(tab, self.tab)
 
 
 class SettingsPagesTests(unittest.TestCase):
@@ -61,10 +63,18 @@ class SettingsPagesTests(unittest.TestCase):
         self.assertNotIn("DockPage", self.main)
         self.assertFalse((ROOT / "shell/pages/DockPage.qml").exists())
 
+    def test_the_bar_category_is_back(self) -> None:
+        # The bar's own settings (frame, notifications, OSD, widgets,
+        # background, capture) are a category of the settings window again.
+        self.assertIn('key: "bar", group:', self.main)
+        self.assertIn("BarPage {", self.main)
+        self.assertTrue((ROOT / "shell/pages/BarPage.qml").exists())
+
 
 class InPlaceEditorTests(unittest.TestCase):
     def setUp(self) -> None:
         self.mode = (ROOT / "bar/desktop/DesktopEditMode.qml").read_text(encoding="utf-8")
+        self.tab = (ROOT / "shell" / "pages" / "BarPage.qml").read_text(encoding="utf-8")
         self.layer = (ROOT / "bar/desktop/DesktopEditLayer.qml").read_text(encoding="utf-8")
         self.shell = (ROOT / "bar/shell.qml").read_text(encoding="utf-8")
 
@@ -83,20 +93,38 @@ class InPlaceEditorTests(unittest.TestCase):
         self.assertIn("signal layoutChanged(string surface, string text)", self.layer)
 
     def test_the_editor_loads_the_two_tabs(self) -> None:
-        self.assertIn("BarEditTab {", self.mode)
+        self.assertIn("BarLayoutTab {", self.mode)
         self.assertIn("PanelEditTab {", self.mode)
 
-    def test_the_bar_tab_holds_the_bar_and_the_editor_stays_one(self) -> None:
-        # The editor arranges the bar (look, order, chips); the elements'
-        # options are one tab of Settings → Bar, so the editor has no Elements
-        # tab and no settings accordion.
-        tab = (ROOT / "bar/desktop/BarEditTab.qml").read_text(encoding="utf-8")
-        self.assertIn('objectName: "editorBarOptionsCard"', tab)
-        self.assertNotIn("ElementSettings {", tab)
-        self.assertNotIn('key: "elements"', self.mode)
-        self.assertFalse((ROOT / "bar/desktop/ElementsTab.qml").exists())
-        # A popup's gear opens the settings page on its block.
-        self.assertIn('shell.openSettingsAt("bar", "elements:" + id)', self.shell)
+    def test_the_bar_tab_arranges_and_the_settings_window_keeps_the_options(self) -> None:
+        # The editor's Bar tab arranges (look, columns, dialog per element);
+        # the bar's own settings are a category of the settings window again.
+        layout = (ROOT / "bar/desktop/BarLayoutTab.qml").read_text(encoding="utf-8")
+        for marker in (
+            'objectName: "editorBarOptionsCard"',
+            "ElementDialog {",
+            "editorBarConfigure-",
+            "editorBarMonitor",
+            "editorBarDensity",
+            "editorBarFullscreen",
+            "editorBarDragReorder",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, layout)
+        self.assertNotIn("ElementSettings {", layout)
+        self.assertIn("VitrailTabs {", self.tab)
+        for key in (
+            '{ key: "frame"',
+            '{ key: "notifications"',
+            '{ key: "osd"',
+            '{ key: "widgets"',
+            '{ key: "background"',
+            '{ key: "capture"',
+        ):
+            with self.subTest(key=key):
+                self.assertIn(key, self.tab)
+        # A popup's gear opens the editor on its element's dialog.
+        self.assertIn('shell.startDesktopEdit(shell.popupScreen || shell.focusedScreen, "bar", id)', self.shell)
 
     def test_the_shell_persists_each_surface(self) -> None:
         self.assertIn('shell.setPref("barLayout", text)', self.shell)

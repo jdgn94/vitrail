@@ -12,7 +12,7 @@ it, then rename. Names below use `<id>` for the element's id (`sample`).
 | Button | `bar/<id>/<Id>Button.qml` | root `BarElementBase`; binds `tooltip`, `tooltipDetail`, `active` to live data |
 | Popup | `bar/<id>/<Id>Panel.qml` | the body only (the card is shared); `VitrailPopupGear` last in its first row, `signal settingsRequested()` |
 | Data | `vitrail/<id>.py` + `BarSnapshot` | `python3 -m vitrail.<id> state` → one JSON object, polled while the element is in a bar |
-| Settings | `shell/pages/elements/<Id>Settings.qml` + `registry.js` | one block per element in Settings → Bar → Elements; its gear lands there |
+| Settings | `bar/elements/<Id>Settings.qml` + `registry.js` | one block per element in the editor's Bar → Elements; its gear lands there |
 
 ### `BarElementBase`
 
@@ -74,10 +74,10 @@ skips this part and keeps the rest.
 5. Preferences of its own: `vitrail/prefs.map` first, then `shell/Prefs.qml`,
    and the README's "Preference files" table. Name them for the area
    (`volumeStep`), not for the element's file.
-6. Settings: a `shell/pages/elements/<Id>Settings.qml` (`BarElementSection {
-   elementId: "<id>" }` with its own rows inside), one line in that folder's
-   `registry.js` and `qmldir`, its id in one group of `PAGE_GROUPS`
-   (`bar/elements.js`); the gear in `tests/test_popup_gear.py` (`POPUPS`).
+6. Settings: a `bar/elements/<Id>Settings.qml` (`BarElementSection {
+   elementId: "<id>" }` with its own rows inside) and one line in that folder's
+   `registry.js` and `qmldir`; the gear in `tests/test_popup_gear.py`
+   (`POPUPS`). The block opens from the element's gear in the editor.
 7. Words in all six `kit/i18n/*.json`: `bar.widget.<id>` (the label, also the
    section's title) and the tooltip's. Placeholders (`%1`) must match.
 8. Programs it runs: `packages/*.txt`, `tests/test_dependencies.py`, the
@@ -90,60 +90,76 @@ skips this part and keeps the rest.
 
 Run `uv run python -m unittest discover -s tests` and `bash tests/qml_smoke.sh`.
 
-## The Elements tab (Settings → Bar)
+## The element's dialog
 
-The bar's options live in one window. Settings → Bar keeps its tabs (Frame and
-panels, Notifications, On-screen display, Widgets, Background, Capture) and
-gains **Elements**: one block per bar element, grouped by what the element is
-about — the order in `PAGE_GROUPS` (`bar/elements.js`), with a heading per
-group. A block is a `BarElementSection` (its glyph, its title and the "only
-while active" switch) with its own rows; its glyph is the registry's
-(`Elements.icon`, from `bar/widgets.js`).
+Every configurable element has its own settings dialog in the editor: the gearon its row (`editorBarConfigure-<id>`) opens `bar/desktop/ElementDialog.qml`
+with that element's block, and the clock's bundled controls, the gear of a
+chip's member and a popup's gear (`startDesktopEdit(screen, "bar", "<id>")`)
+land on the same dialog. The scrim, Escape and the close button shut it; the
+block is a `BarElementSection` (its glyph, its title and the "only while
+active" switch) with its own rows. `bar/elements/registry.js` names the file of
+each element's block, and the folder's `qmldir` lists them so the Loader
+resolves the sibling types (`BarElementSection`, `DisksBootList`).
 
-`shell/pages/elements/registry.js` names the file of each element's block, and
-the folder's `qmldir` lists them so the page's Loader resolves the sibling
-types (`BarElementSection`, `DisksBootList`) in the settings window.
+Reading and writing go through the editor's preference model
+(`bar/desktop/editorprefs.js`): `prefs.<key>` reads the file (booleans and
+numbers converted as QSettings did) and `prefs.<key> = value` persists through
+`vitrail.cli config set`, exactly like every other bar preference.
 
-A popup's gear opens the page on its block: the shell runs
-`vitrail-settings --category bar --tab elements:<id>` and the page reveals that
-block. The clock's block (it is not a `BarElementBase` button and has no group
-in the table) closes the page.
+## The clock's dashboard
 
-Reading and writing go through the settings window's preferences
-(`shell/Prefs.qml`, QSettings over `bar.ini`): `prefs.<key>` reads the file and
-`prefs.<key> = value` persists it, like every other page.
+The clock popup shows tabs: the dashboard's own five (calendar, weather,
+performance, focus and media) and the popup body of any bar element marked
+`panel: true` in `bar/widgets.js` (volume, resources, weather, market, disks…).
+The element keeps its own `<Id>Panel.qml` and its own style; `bar/shell.qml`
+hands each panel to `DashboardPopout` (`dashboardPanelFor`) and keeps that
+element's data reader on while its tab is on screen, even when the element is
+not in the bar. The list and its order are `dashboardWidgets` in `bar.ini`;
+empty means the dashboard's own five.
+
+## The Bar category (Settings)
+
+The bar's own settings keep their home in the settings window: **Bar** keeps
+its tabs Frame and panels, Notifications, On-screen display, Widgets, Background
+and Capture (`shell/pages/BarPage.qml`), as every other category. The editor
+owns where the bar and its elements go; Settings owns how they look and behave.
 
 ## The Bar tab's arrangement
 
-The in-place editor's Bar tab (right click → Edit → Bar) places the elements:
-the three groups sit side by side as the bar hangs them — **Inicio**, **Centro**
-and **Final** are three columns, each scrolling on its own — with the bar's own
-look in a column beside them (edge, per-monitor position, OSD edge, tray style,
-chips, style, screens, opacity, size). Dragging a row across a column moves the
-element to that group (the group selectors and the arrows stay as the keyboard
+The editor's Bar tab places the elements: the three groups sit side by side as
+the bar hangs them — **Inicio**, **Centro** and **Final** are three columns,
+each scrolling on its own — with the bar's own look in a column beside them
+(edge, per-monitor position, OSD edge, tray style, chips, style, screens,
+opacity, size) and the bar-wide switches on top (monitor, density, hide in
+fullscreen, drag to reorder). Each row is centred in its column: its glyph and
+name, the gear that opens its settings, the visibility switch, the group
+selector, the arrows and the grip. Dragging a row across a column moves the
+element to that group (the selectors and arrows stay as the keyboard
 alternative), and a drop in a chip's list puts the element in that chip. The
 chip's member candidates are behind "+ Add member", so a long chip does not
 fill its column.
 
 ## The editor's preview strip
 
-The editor's preview (`bar/desktop/BarPreview.qml`) is the bar: the shell hands
-it its own element components (`componentFor`) and its visibility rule
-(`entryVisible`), so every row wears the element's live face — the clock's time,
-the volume's level, the workspaces — and never a stand-in. It draws the document
-the editor is about to write, with the bar's style (docked: square and flush;
-floating: a rounded island; islands: one per group), opacity and density, its
-chips as the bar's `BarChip` and its dividers as `BarDivider`.
+The editor's preview (`bar/desktop/BarPreview.qml`) is the bar, exactly as the
+screen draws it: the shell hands it its own element components
+(`componentFor`) and its visibility rule (`entryVisible`), so every row wears
+the element's live face — the clock's time, the volume's level, the workspaces —
+and never a stand-in. It draws the document the editor is about to write, on
+the bar's own edge, with the bar's style (docked: square and flush; floating: a
+rounded island; islands: one per group), opacity and density, its chips as the
+bar's `BarChip` and its dividers as `BarDivider`. It also draws the screen
+frame at the bar's edge (`frameVariant`, `VitrailFrame`) when the frame has a
+border — a docked, non-islands bar is that frame's thick side, so the strip is
+the frame itself.
 
 It draws exactly what the bar would draw: a hidden element, an empty chip, a
 hidden chip member and an element with nothing to show are **not in the strip**
-(`Layouts.entries` with the document's `hidden`), so the preview is the bar as
-it will be, not a list with faded rows. The strip is inert (no clicks, no
-tooltips) and stays in place above the columns. In the Elements tab it always
-lies across the editor, even when the bar sits on a side edge, so it stays
-readable; the Bar tab keeps it on the bar's own edge. During a drag the strip
-draws the proposed document and tints the group or chip the drop would land in.
-A strip longer than its box is scaled to fit.
+(`Layouts.entries` with the document's `hidden`). The strip is inert (no
+clicks, no tooltips, no popups; the element components sit under a disabled
+container), and it stays above the columns while they scroll. During a drag the
+strip draws the proposed document and tints the group or chip the drop would
+land in. A strip longer than its box is scaled to fit.
 
 ## The sample
 

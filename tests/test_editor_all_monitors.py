@@ -62,7 +62,7 @@ class EditorWiringTests(unittest.TestCase):
         self.assertIn("onPanelLayoutChanged: root.panelText = root.panelLayout", self.mode)
 
     def test_the_position_selectors_write_the_edited_screen(self) -> None:
-        bar = (ROOT / "bar/desktop/BarEditTab.qml").read_text(encoding="utf-8")
+        bar = (ROOT / "bar/desktop/BarLayoutTab.qml").read_text(encoding="utf-8")
         panel = (ROOT / "bar/desktop/PanelEditTab.qml").read_text(encoding="utf-8")
         self.assertIn('objectName: "editorBarPosition"', bar)
         self.assertIn('objectName: "editorBarOsdEdge"', bar)

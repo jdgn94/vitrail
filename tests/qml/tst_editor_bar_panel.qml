@@ -83,10 +83,6 @@ TestCase {
         return findChild(mode, "editorBarTab")
     }
 
-    function elementsTab(mode) {
-        return findChild(mode, "editorBarTab")
-    }
-
     function panelTab(mode) {
         return findChild(mode, "editorPanelTab")
     }
@@ -153,8 +149,7 @@ TestCase {
         var picker = findChild(mode, "editorBarGroup-launcher")
         verify(picker !== null)
         verify(!picker.visible)
-        compare(elementsTab(mode).entryDescription("launcher"), "bar.editor.fixed")
-        elementsTab(mode).moveEntry("launcher", "end")
+        barTab(mode).moveEntry("launcher", "end")
         compare(spy.count, 0)
     }
 
@@ -288,7 +283,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
         var preview = findChild(mode, "editorBarPreview")
         verify(preview !== null)
 
@@ -314,21 +309,25 @@ TestCase {
         verify(!findChild(mode, "editorBarGhost").visible)
     }
 
-    function test_the_preview_stays_horizontal_and_takes_the_bars_style() {
+    function test_the_preview_follows_the_bar_and_takes_its_style() {
         var mode = makeMode()
         mode.tab = "bar"
         wait(20)
         var preview = findChild(mode, "editorBarPreview")
-        // Above the columns the strip is always across the editor, whatever
-        // edge the bar sits on: a side bar's strip would not be readable.
         mode.bar = { edge: "left", style: "floating" }
         wait(20)
-        verify(!preview.vertical)
+        verify(preview.vertical)
         compare(preview.variant, "floating")
-        mode.bar = { edge: "bottom", style: "docked" }
+        mode.bar = { edge: "top", style: "floating" }
         wait(20)
         verify(!preview.vertical)
-        compare(findChild(preview, "barPreviewSurface").radius, 0)
+        // A floating bar is its own island; a docked one is the frame's thick
+        // side, so the strip draws the frame and no separate surface.
+        verify(findChild(preview, "barPreviewSurface").visible)
+        mode.bar = { edge: "top", style: "docked", frameStyle: "full" }
+        wait(20)
+        verify(findChild(preview, "barPreviewFrame").visible)
+        verify(!findChild(preview, "barPreviewSurface").visible)
         // Only the strip: the old card behind the preview is gone.
         compare(findChild(mode, "editorBarPreviewCard"), null)
     }
@@ -337,7 +336,7 @@ TestCase {
         var mode = makeMode()
         mode.tab = "bar"
         wait(20)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
         compare(tab.entryIcon("weather"), Elements.icon("weather"))
         compare(tab.entryIcon("weather"), "partly_cloudy_day")
         compare(tab.entryIcon("divider-2"), "vertical_split")
@@ -349,7 +348,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
 
         tab.startDrag("network")
         verify(tab.hoverTarget({ kind: "group", group: "start", index: 1 }).valid)
@@ -378,7 +377,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
         tab.startDrag("network")
         verify(tab.hoverTarget({ kind: "chip", chip: "connections", index: 3 }).valid)
         compare(tab.previewDoc.chips.connections.members,
@@ -395,7 +394,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
         findChild(mode, "editorBarAddDivider-center").clicked()
         wait(20)
         compare(spy.count, 1)
@@ -419,7 +418,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
         tab.startDrag("clock")
         verify(tab.hoverTarget({ kind: "group", group: "end", index: 0 }).valid)
         compare(tab.previewDoc.order.end[0], "clock")
@@ -435,7 +434,7 @@ TestCase {
         var mode = makeMode()
         mode.tab = "bar"
         wait(20)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
         verify(findChild(mode, "editorBarInsertion") !== null)
         verify(findChild(mode, "editorBarDragHandle-clock") === null)
         verify(findChild(mode, "editorBarDrag-clock") !== null)
@@ -452,7 +451,7 @@ TestCase {
         mode.tab = "bar"
         var spy = watch(changedSpyComponent, mode)
         wait(50)
-        var tab = elementsTab(mode)
+        var tab = barTab(mode)
 
         // A point over the top half of the "media" row marks the gap before
         // it: the editor resolves the row, checks the target and draws the

@@ -9,7 +9,7 @@ QtObject {
         button: "flat",
         field: "outline",
         surface: "glass",
-        frame: "full",
+        frame: "none",
         bar: "docked",
         dock: "attached",
         wallpaper: "screen",

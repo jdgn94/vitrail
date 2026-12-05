@@ -9,11 +9,16 @@ import "../kit/base"
 Item {
     id: entry
 
+    // The device's kind (a monitor, a headset...), leading.
     property string icon: ""
     property string title: ""
+    // The row's state (the radio), trailing.
+    property string trailingIcon: ""
     property bool active: false
 
     signal triggered()
+    // The pointer entered or left the row (a host may show the full name).
+    signal hovered(bool on)
 
     Layout.fillWidth: true
     implicitHeight: line.implicitHeight + 2 * VitrailTokens.gap("xs")
@@ -29,7 +34,13 @@ Item {
 
     HoverHandler {
         id: hover
+
+        onHoveredChanged: entry.hovered(hover.hovered)
     }
+
+    // A rebuilt list takes the row away under the pointer: tell the host, or
+    // its tooltip would stay.
+    Component.onDestruction: entry.hovered(false)
 
     // Keyboard: the row is reached with Tab and picked with Enter or Space.
     activeFocusOnTab: true
@@ -52,6 +63,11 @@ Item {
         visible: entry.activeFocus
     }
 
+    // The name is longer than its row: a tooltip can show it whole.
+    // (Text.contentWidth is already cut by `elide`; implicitWidth is the
+    // whole name, so it is what tells whether anything was hidden.)
+    readonly property bool elided: titleText.implicitWidth > titleText.width + 1
+
     RowLayout {
         id: line
 
@@ -68,11 +84,20 @@ Item {
         }
 
         VitrailText {
+            id: titleText
+
             Layout.fillWidth: true
             variant: "body"
             font.weight: entry.active ? Font.DemiBold : Font.Normal
             elide: Text.ElideRight
             text: entry.title
+        }
+
+        VitrailIcon {
+            visible: entry.trailingIcon !== ""
+            Layout.preferredWidth: VitrailTokens.size("display")
+            icon: entry.trailingIcon
+            color: entry.active ? VitrailTokens.color("primary") : VitrailTokens.color("muted")
         }
     }
 }

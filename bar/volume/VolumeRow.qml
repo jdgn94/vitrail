@@ -33,6 +33,8 @@ ColumnLayout {
     signal volumeRequested(real value)
     signal muteRequested()
     signal outputRequested(string key)
+    // The output menu opened: its list may be read (not watched) again.
+    signal outputOpened()
 
     readonly property bool holding: slider.pressed || hold.running
     readonly property real shown: root.holding ? root.local : root.volume
@@ -140,7 +142,8 @@ ColumnLayout {
             size: root.size
             from: 0
             to: 100
-            stepSize: 1
+            // The wheel's partial turns add up to whole steps, never 1 % each.
+            stepSize: root.wheelStep
             wheelStep: root.wheelStep
             value: root.shown
             accent: root.muted ? VitrailTokens.color("muted") : VitrailTokens.color("primary")
@@ -158,6 +161,8 @@ ColumnLayout {
     }
 
     VitrailSelect {
+        id: outputSelect
+
         objectName: "output"
 
         Layout.fillWidth: true
@@ -165,6 +170,7 @@ ColumnLayout {
         label: root.outputLabel
         options: root.options
         current: root.current
+        onExpandedChanged: if (outputSelect.expanded) root.outputOpened()
         onSelected: function (key) { root.outputRequested(key) }
     }
 }

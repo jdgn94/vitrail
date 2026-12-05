@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
+import "../kit"
+import "../kit/base"
 
 // colorpicker element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -21,8 +21,8 @@ BarElementSection {
         to: VitrailTokens.ranges.colorpickerRecent.max
         stepSize: VitrailTokens.ranges.colorpickerRecent.step
         value: prefs.colorpickerRecent
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.colorpickerRecent = Math.round(value)
     }
 

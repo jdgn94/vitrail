@@ -178,7 +178,6 @@ dock dockPinned
 dock dockWidgets
 
 wallpaper wallpaper
-wallpaper wallpaperMode
 wallpaper wallpaperDir
 wallpaper wallpaperType
 wallpaper wallpaperSelection

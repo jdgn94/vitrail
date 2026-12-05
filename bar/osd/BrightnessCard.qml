@@ -53,6 +53,7 @@ ColumnLayout {
                 suffix: "%"
                 from: 0
                 to: 100
+                stepSize: root.step
                 wheelStep: root.step
                 value: row.modelData.percent
                 size: "sm"

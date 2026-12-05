@@ -60,6 +60,11 @@ PanelWindow {
     // wears the bar's live faces and leaves out what the bar leaves out.
     property var componentFor: function (id) { return null }
     property var entryVisible: function (entry) { return true }
+    // The bar's preference model and the cache folder the Elements tab reads.
+    property var prefs
+    property string cacheDir: ""
+    // The element whose block the Bar tab's Elements sub-tab has open.
+    property string element: ""
 
     signal layoutChanged(string surface, string text)
     signal prefChanged(string key, var value)
@@ -110,6 +115,9 @@ PanelWindow {
         bar: root.bar
         componentFor: root.componentFor
         entryVisible: root.entryVisible
+        prefs: root.prefs
+        cacheDir: root.cacheDir
+        element: root.element
         onLayoutChanged: function (surface, text) { root.layoutChanged(surface, text) }
         onPrefChanged: function (key, value) { root.prefChanged(key, value) }
         onFinished: root.finished()

@@ -40,7 +40,11 @@ function layout(frame, bar, edge, sizes) {
         dock: dock,
         // The bar's inner face, measured from its screen edge; tooltips use it.
         face: start,
+        // The screen's rounded corners (0 without them); `fillet` is the radius
+        // of the cards docked into the frame (bar islands, popups), which keeps
+        // the window rounding even when the frame draws no screen corner.
         radius: radius,
+        fillet: sizes.radius,
         reserve: reserve,
         bar: {
             offset: floatInset,
@@ -277,9 +281,12 @@ function corners(width, height, hole, tabs) {
 // island): they merge into a depth profile and every step of it is rounded,
 // the corner at the shallower depth bending like a base fillet, the one at
 // the deeper depth like a tab corner. A profile flush with an end of its edge
-// takes that corner and joins the perpendicular edge too.
-function holePath(width, height, hole, radius, tabs) {
+// takes that corner and joins the perpendicular edge too. `fillet` is the
+// radius of the tabs' fillets (default: `radius`), so a screen without rounded
+// corners still rounds the cards docked into it like the windows.
+function holePath(width, height, hole, radius, tabs, fillet) {
     var R = radius
+    var F = fillet === undefined ? R : fillet
     var frames = {}
     var bumps = {}
 
@@ -328,8 +335,10 @@ function holePath(width, height, hole, radius, tabs) {
         function arc(rad, sweep, x, y) { return "A" + n(rad) + " " + n(rad) + " 0 0 " + sweep + " " + pt(x, y) }
 
         // A profile that starts at the far end takes the corner into the edge.
+        // With no frame border and square screen corners that corner is the
+        // screen's own, so it stays square too.
         if (segs[0].d > 0) {
-            var f0 = Math.min(R * segs[0].k, segs[0].d)
+            var f0 = k.b > 0 || R > 0 ? Math.min(F * segs[0].k, segs[0].d) : 0
             out.push(line(l + segs[0].d + f0, h - b), arc(f0, 1, l + segs[0].d, h - b - f0))
         }
 
@@ -337,19 +346,24 @@ function holePath(width, height, hole, radius, tabs) {
         for (var i = 0; i + 1 < segs.length; i++) {
             var from = segs[i], to = segs[i + 1]
             var p = from.s
-            var r = Math.min(R * Math.max(from.k, to.k), Math.abs(to.d - from.d) / 2,
+            var r = Math.min(F * Math.max(from.k, to.k), Math.abs(to.d - from.d) / 2,
                              (from.e - from.s) / 2, (to.e - to.s) / 2)
+            // The corner at the hole line is on the screen edge when there is no
+            // frame border and no rounded screen corner: it stays square.
+            var edge = l === 0 && R === 0
+            var rFrom = from.d === 0 && edge ? 0 : r
+            var rTo = to.d === 0 && edge ? 0 : r
             if (to.d > from.d)
-                out.push(line(l + from.d, p + r), arc(r, 1, l + from.d + r, p),
-                         line(l + to.d - r, p), arc(r, 0, l + to.d, p - r))
+                out.push(line(l + from.d, p + rFrom), arc(rFrom, 1, l + from.d + rFrom, p),
+                         line(l + to.d - rTo, p), arc(rTo, 0, l + to.d, p - rTo))
             else
-                out.push(line(l + from.d, p + r), arc(r, 0, l + from.d - r, p),
-                         line(l + to.d + r, p), arc(r, 1, l + to.d, p - r))
+                out.push(line(l + from.d, p + rFrom), arc(rFrom, 0, l + from.d - rFrom, p),
+                         line(l + to.d + rTo, p), arc(rTo, 1, l + to.d, p - rTo))
         }
 
         var end = segs[segs.length - 1]
         if (end.d > 0) {
-            var f1 = Math.min(R * end.k, end.d)
+            var f1 = k.t > 0 || R > 0 ? Math.min(F * end.k, end.d) : 0
             out.push(line(l + end.d, t + f1), arc(f1, 1, l + end.d + f1, t))
         }
 

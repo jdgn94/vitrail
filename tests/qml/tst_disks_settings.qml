@@ -1,7 +1,7 @@
 import QtQuick
 import QtTest
 import "../../kit"
-import "../../shell/pages/elements"
+import "../../bar/elements"
 
 // Settings → Bar → Elements → Disks → "Mount at start": a switch per internal
 // drive from the bar's drive file, writing the boot list; typed entries and
@@ -37,7 +37,7 @@ TestCase {
 
         DisksBootList {
             width: 600
-            palette: theme
+            colors: theme
             prefs: mockPrefs
         }
     }

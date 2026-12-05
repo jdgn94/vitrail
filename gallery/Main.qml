@@ -37,7 +37,6 @@ Window {
     readonly property var palettes: Args.json("--palette", ({}))
     readonly property var frames: Object.keys(VitrailVariants.frame)
     readonly property var bars: Object.keys(VitrailVariants.bar)
-    readonly property var fits: Object.keys(VitrailVariants.wallpaper)
     readonly property var buttons: Object.keys(VitrailVariants.button)
     readonly property var fields: Object.keys(VitrailVariants.field)
     readonly property var edges: ["left", "top", "right", "bottom"]
@@ -2595,7 +2594,6 @@ Window {
         property string edge: "left"
         property string bar: ""
         property string frame: ""
-        property string fit: ""
         // An open bar popup and a notification stack; docked bars grow
         // them out of the frame.
         property bool cards: false
@@ -2643,10 +2641,7 @@ Window {
             scale: app.scale
             transformOrigin: Item.TopLeft
             visible: app.wallpaperFile !== ""
-            variant: tile.fit
             source: app.wallpaperFile
-            hole: screen.layout.hole
-            radius: screen.layout.radius
         }
 
         VitrailBar {

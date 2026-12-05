@@ -637,6 +637,19 @@ Window {
                                 }
 
                                 LazyPage {
+                                    shown: app.category === "bar"
+                                    jumpTab: app.category === "bar" ? app.jumpTab : ""
+
+                                    BarPage {
+                                        palette: app.theme
+                                        prefs: app.store
+                                        strings: app.strings
+                                        tab: Args.value("--tab", "frame")
+                                        monitors: app.monitors
+                                    }
+                                }
+
+                                LazyPage {
                                     shown: app.category === "windows"
                                     jumpTab: app.category === "windows" ? app.jumpTab : ""
 
@@ -694,20 +707,6 @@ Window {
                                         configDir: app.configDir
                                         cacheDir: app.cacheDir
                                         monitors: app.monitors
-                                    }
-                                }
-
-                                LazyPage {
-                                    shown: app.category === "bar"
-                                    jumpTab: app.category === "bar" ? app.jumpTab : ""
-
-                                    BarPage {
-                                        palette: app.theme
-                                        prefs: app.store
-                                        strings: app.strings
-                                        tab: Args.value("--tab", "frame")
-                                        monitors: app.monitors
-                                        cacheDir: app.cacheDir
                                     }
                                 }
 

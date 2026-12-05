@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/resources/resources.js" as Resources
-import "../../../bar/netusage/netusage.js" as NetUsage
+import "../kit"
+import "../kit/base"
+import "../resources/resources.js" as Resources
+import "../netusage/netusage.js" as NetUsage
 
 // netusage element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -23,9 +23,9 @@ BarElementSection {
             return { key: mode, label: netusageSection.t("bar.netusage.bar." + mode) }
         })
         current: NetUsage.barMode(prefs.netusageBar)
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.netusageBar = key }
     }
 
@@ -38,9 +38,9 @@ BarElementSection {
             return { key: mode, label: netusageSection.t("bar.netusage.units." + mode) }
         })
         current: Resources.unitsMode(prefs.netusageUnits)
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.netusageUnits = key }
     }
 

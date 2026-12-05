@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
+import "../kit"
+import "../kit/base"
 
 // volume element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -22,8 +22,8 @@ BarElementSection {
         to: VitrailTokens.ranges.volumeStep.max
         stepSize: VitrailTokens.ranges.volumeStep.step
         value: prefs.volumeStep
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.volumeStep = value
     }
 
@@ -32,14 +32,14 @@ BarElementSection {
         icon: "text_fields"
         label: volumeSection.t("bar.volume.percent")
         description: volumeSection.t("bar.volume.percent.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailSwitch {
             objectName: "volumePercent"
             checked: prefs.volumePercent === true
-            foreground: palette.foreground
-            accent: palette.primary
+            foreground: colors.foreground
+            accent: colors.primary
             onToggled: function (value) { prefs.volumePercent = value }
         }
     }
@@ -49,14 +49,14 @@ BarElementSection {
         icon: "visibility_off"
         label: volumeSection.t("bar.volume.hideSilent")
         description: volumeSection.t("bar.volume.hideSilent.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailSwitch {
             objectName: "volumeHideSilent"
             checked: prefs.volumeHideSilent === true
-            foreground: palette.foreground
-            accent: palette.primary
+            foreground: colors.foreground
+            accent: colors.primary
             onToggled: function (value) { prefs.volumeHideSilent = value }
         }
     }

@@ -47,9 +47,6 @@ var index = [
     // Desktop
     { category: "bar", tab: "", key: "section.bar", label: "Bar",
       terms: ["panel", "toolbar"] },
-    { category: "bar", tab: "", key: "bar.editor.moved.title", label: "Bar editor",
-      terms: ["bar", "elements", "placement", "widgets", "order", "density",
-              "fullscreen", "panel", "desktop"] },
     { category: "bar", tab: "frame", key: "bar.tab.framePanels", label: "Frame and panels",
       terms: ["frame", "panel", "islands", "floating"] },
     { category: "bar", tab: "notifications", key: "bar.section.notifications", label: "Notifications",

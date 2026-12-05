@@ -87,6 +87,75 @@ function deviceOptions(devices) {
     })
 }
 
+
+// One output choice as the popup names it: a card port (`route:<device>:<profile>`)
+// or a sink (`sink:<id>`). A card exposes one sink per port, so the ports are
+// what let both monitors be offered.
+function outputKey(entry) {
+    if (!entry)
+        return ""
+    return entry.kind === "route" ? "route:" + entry.device + ":" + entry.profile : "sink:" + entry.sink
+}
+
+// The outputs the popup offers, from vitrail.audio's snapshot. A snapshot from
+// before the CLI listed ports has only the sinks; those are the same choices.
+function outputOptions(snapshot) {
+    var list = (snapshot || ({})).outputs || []
+    if (list.length === 0)
+        return deviceOptions((snapshot || ({})).sinks)
+    return list.map(function (entry) {
+        return { key: outputKey(entry), label: entry.label, icon: deviceIcon(entry) }
+    })
+}
+
+// The chosen output (the default one), null when the snapshot cannot say.
+function activeOutput(snapshot) {
+    var list = (snapshot || ({})).outputs || []
+    for (var i = 0; i < list.length; i++) {
+        if (list[i].active)
+            return list[i]
+    }
+    return null
+}
+
+// The entry a key names, null for a key the snapshot does not know.
+function outputByKey(snapshot, key) {
+    var list = (snapshot || ({})).outputs || []
+    for (var i = 0; i < list.length; i++) {
+        if (outputKey(list[i]) === String(key))
+            return list[i]
+    }
+    return null
+}
+
+// The glyph of a device: what the snapshot says it is (`form`), then a word
+// check for a sink the snapshot could not describe.
+function deviceIcon(entry) {
+    var source = entry || ({})
+    var form = String(source.form || "")
+    if (form === "monitor")
+        return "monitor"
+    if (form === "headphones")
+        return "headphones"
+    if (form === "bluetooth")
+        return "bluetooth"
+    if (form === "speakers")
+        return "speaker"
+    // A fallback for a snapshot without forms: the card's hint and the words.
+    var icon = String(source.icon || "")
+    var words = (String(source.label || "") + " " + String(source.detail || "")).toLowerCase()
+    if (icon === "video-display" || icon === "computer" || words.indexOf("hdmi") >= 0
+            || words.indexOf("displayport") >= 0)
+        return "monitor"
+    if (icon === "audio-headset" || icon === "audio-headphones" || words.indexOf("headset") >= 0
+            || words.indexOf("headphone") >= 0)
+        return "headphones"
+    if (icon.indexOf("bluetooth") >= 0 || words.indexOf("bluetooth") >= 0)
+        return "bluetooth"
+    if (words.indexOf("usb") >= 0)
+        return "headphones"
+    return "speaker"
+}
 // The sink a stream plays on (its id as text, "" when unknown).
 function streamSink(stream) {
     return stream.sink === null || stream.sink === undefined ? "" : String(stream.sink)

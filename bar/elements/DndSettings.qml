@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/dnd/dnd.js" as Dnd
+import "../kit"
+import "../kit/base"
+import "../dnd/dnd.js" as Dnd
 
 // dnd element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -24,9 +24,9 @@ BarElementSection {
             { key: "0", label: dndSection.t("bar.dnd.tomorrow") }
         ]
         current: String(Dnd.minutesOf(prefs.dndDefaultMinutes))
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.dndDefaultMinutes = Number(key) }
     }
 
@@ -43,8 +43,8 @@ BarElementSection {
         icon: "notifications_active"
         label: dndSection.t("bar.dnd.settings.apps")
         description: dndSection.t("bar.dnd.settings.apps.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailButton {
             objectName: "dndAppsSettings"

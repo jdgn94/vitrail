@@ -21,22 +21,6 @@ var DEFAULT_ACTIVE_ONLY = ["updates", "disks", "containers", "peripherals", "hea
 // no network) it has no number for the bar. The pomodoro joins them too: with
 // no session running or paused there is no countdown for the bar.
 
-// The Bar category's Elements tab, in reading order: what the element is
-// about, then the element. Each group is one heading
-// (`bar.elements.group.<key>`, in every kit/i18n file) over its blocks; every
-// element with a block is in exactly one group (tests/test_bar_elements.py).
-// This is the page's order, not the bar's: the bar's own order is the document
-// in bar/layouts.js, edited in the in-place editor.
-var PAGE_GROUPS = [
-    { key: "sound", ids: ["volume", "brightness"] },
-    { key: "system", ids: ["resources", "netusage", "health", "updates", "disks", "containers", "peripherals"] },
-    { key: "focus", ids: ["dnd", "caffeine", "privacy"] },
-    { key: "time", ids: ["pomodoro", "notes"] },
-    { key: "information", ids: ["weather", "market", "downloads"] },
-    { key: "clipboard", ids: ["clipboardbar", "colorpicker"] },
-    { key: "example", ids: ["sample"] }
-]
-
 // A bar element's glyph: the registry's (bar/widgets.js), the one place an
 // element's icon is written. The settings page and the editor both ask here.
 function icon(id) {

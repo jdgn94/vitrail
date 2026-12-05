@@ -309,6 +309,49 @@ TestCase {
         verify(!Audio.classMatches("firefox", "Firefox", "kitty"))
     }
 
+    function test_the_sink_of_an_app_is_its_streams_sink() {
+        var streams = [{ id: 10, sink: 34 }, { id: 11, sink: 45 }]
+        compare(Audio.streamSink(streams, [{ id: 11 }, { id: 10 }]), 45)
+        compare(Audio.streamSink(streams, [{ id: 12 }]), -1)
+        compare(Audio.streamSink([{ id: 10, sink: null }], [{ id: 10 }]), -1)
+    }
+
+    function test_the_app_output_menu_offers_every_output_the_card_shows() {
+        var menu = createTemporaryObject(streamMenuComponent, testCase)
+        verify(menu !== null)
+        var rows = menu.rows
+        compare(rows.length, 5, "the default plus the card's four outputs")
+        compare(rows[0].label, "Default")
+        compare(rows[0].active, true, "the app plays on the global output")
+        compare(rows[1].label, "MSI MAG 275QF · HDMI 1")
+        compare(rows[1].active, false, "a port with no sink is not the app's")
+        compare(rows[3].label, "ALC897 Digital")
+        compare(rows[3].active, false)
+    }
+
+    function test_picking_an_app_output_reports_it_and_closes() {
+        var menu = createTemporaryObject(streamMenuComponent, testCase)
+        verify(menu !== null)
+        picked.target = menu
+        closed.target = menu
+        picked.clear()
+        closed.clear()
+        menu.pick(menu.rows[3])
+        compare(picked.count, 1)
+        compare(picked.signalArguments[0][0].sink, 34)
+        compare(closed.count, 1)
+    }
+
+    function test_a_right_click_on_an_app_row_opens_its_output_menu() {
+        var row = createTemporaryObject(appRowComponent, testCase)
+        verify(row !== null)
+        outputMenu.target = row
+        outputMenu.clear()
+        var point = row.mapToItem(testCase, row.width * 0.7, row.height / 2)
+        mouseClick(testCase, point.x, point.y, Qt.RightButton)
+        compare(outputMenu.count, 1)
+    }
+
     function test_an_app_row_shows_its_own_percentage() {
         var row = createTemporaryObject(appRowComponent, testCase)
         verify(row !== null)
@@ -417,6 +460,30 @@ TestCase {
         }
     }
 
+    Component {
+        id: streamMenuComponent
+
+        StreamMenu {
+            width: 300
+            group: ({ name: "Firefox", nodes: [{ id: 10 }] })
+            controller: ({
+                sink: { id: 57 },
+                groupSink: function (group) { return 57 },
+                outputs: [
+                    { kind: "route", device: 51, profile: 1, profileName: "output:hdmi-stereo",
+                      sink: null, label: "MSI MAG 275QF · HDMI 1", form: "monitor" },
+                    { kind: "route", device: 51, profile: 2, profileName: "output:hdmi-stereo-extra1",
+                      sink: 57, label: "MSI MAG 275QF · HDMI 2", form: "monitor" },
+                    { kind: "route", device: 53, profile: 2, profileName: "output:iec958-stereo",
+                      sink: 34, label: "ALC897 Digital", form: "speakers" },
+                    { kind: "route", device: 52, profile: 3, profileName: "output:analog-stereo",
+                      sink: 45, label: "HyperX", form: "headphones" }
+                ]
+            })
+            strings: ({ "osd.outputDefault": "Default" })
+        }
+    }
+
     SignalSpy {
         id: moved
 
@@ -429,8 +496,41 @@ TestCase {
         signalName: "cardRequested"
     }
 
+    SignalSpy {
+        id: outputMenu
+
+        signalName: "outputRequested"
+    }
+
+    SignalSpy {
+        id: picked
+
+        signalName: "picked"
+    }
+
+    SignalSpy {
+        id: closed
+
+        signalName: "closed"
+    }
+
     // The cell as the panel builds it: a vertical slider among a hover handler,
     // the mute button and the percentage.
+    function test_a_high_resolution_wheel_moves_in_whole_five_percent_steps() {
+        var cell = createTemporaryObject(cellComponent, testCase)
+        verify(cell !== null)
+        moved.target = cell
+        moved.clear()
+        // A high-resolution wheel sends a fraction of a notch: the partials
+        // add up, they do not become 1 % steps one by one.
+        for (var i = 0; i < 7; i++)
+            mouseWheel(cell, cell.width / 2, cell.height / 2, 0, 15)
+        compare(moved.count, 0, "no 1 % steps while the turn is still partial")
+        mouseWheel(cell, cell.width / 2, cell.height / 2, 0, 120)
+        compare(moved.count, 1)
+        compare(moved.signalArguments[0][0], 50 + VitrailTokens.osd.step)
+    }
+
     function test_the_wheel_over_a_vertical_cell_moves_its_slider() {
         var cell = createTemporaryObject(cellComponent, testCase)
         verify(cell !== null)

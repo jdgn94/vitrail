@@ -122,6 +122,26 @@ else
     fi
 fi
 
+# The clock popup's extra tabs load a bar panel the host hands over
+# (`panelFor`). The dashboard itself imports no Quickshell; only this process
+# proves the host, the loader and the tab's data ask agree.
+if ! command -v quickshell >/dev/null 2>&1; then
+    not_ok "the clock popup loads a bar panel in the shell" "quickshell is missing"
+else
+    mkdir -p "$tmp/dashboard" "$tmp/dashboard-runtime"
+    ln -s "$REPO/bar" "$tmp/dashboard/bar"
+    cp "$REPO/tests/fixtures/dashboard_smoke.qml" "$tmp/dashboard/shell.qml"
+    if XDG_CONFIG_HOME="$tmp/dashboard-config" XDG_CACHE_HOME="$tmp/dashboard-cache" \
+        XDG_RUNTIME_DIR="$tmp/dashboard-runtime" \
+        QT_QPA_PLATFORM=offscreen timeout 30 quickshell --path "$tmp/dashboard/shell.qml" \
+        >"$tmp/dashboard.log" 2>&1 && grep -q "dashboard smoke: loaded" "$tmp/dashboard.log"; then
+        ok "the clock popup loads a bar panel in the shell"
+    else
+        not_ok "the clock popup loads a bar panel in the shell" \
+            "$(grep -E 'ERROR|not a type|did not load|did not come up|timed out' "$tmp/dashboard.log" | head -5)"
+    fi
+fi
+
 if [[ -s "$tmp/config/vitrail/selftest.png" ]]; then
     ok "settings window renders"
 else
@@ -151,21 +171,6 @@ for category in $categories; do
         not_ok "category $category renders" "selftest.png missing: the page did not load"
     fi
 done
-
-# The Bar category's Elements tab is built on demand (a Loader with one block
-# per element, each from shell/pages/elements/): open it on its own and require
-# it to render, so a block that does not load is not a silent blank page.
-(
-    XDG_CONFIG_HOME="$tmp/config-bar-elements" XDG_CACHE_HOME="$tmp/cache-bar-elements" \
-        QT_QPA_PLATFORM=offscreen timeout 30 "$REPO/bin/vitrail-settings" \
-        --selftest --category bar --tab elements >/dev/null 2>&1
-) &
-wait
-if [[ -s "$tmp/config-bar-elements/vitrail/selftest.png" ]]; then
-    ok "the bar's Elements tab renders"
-else
-    not_ok "the bar's Elements tab renders" "selftest.png missing: the page did not load"
-fi
 
 for screen in login lock; do
     target="$tmp/${screen}.png"

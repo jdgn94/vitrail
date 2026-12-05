@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
+import "../kit"
+import "../kit/base"
 
 // downloads element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -21,8 +21,8 @@ BarElementSection {
         to: VitrailTokens.ranges.downloadsRecent.max
         stepSize: VitrailTokens.ranges.downloadsRecent.step
         value: prefs.downloadsRecent
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.downloadsRecent = Math.round(value)
     }
 

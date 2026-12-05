@@ -13,6 +13,9 @@ Item {
     // Hole insets and corner radius, usually from frame.js layout().
     property var hole: ({ left: 0, top: 0, right: 0, bottom: 0 })
     property real radius: 0
+    // Radius of the tabs' fillets (docked bar islands, popups): the window
+    // rounding, which stays even when `radius` is 0 (no rounded screen corners).
+    property real fillet: root.radius
     // Cards docked into the frame, [{ edge, rect, reveal }]: the hole bends
     // around each one (see frame.js holePath). Callers animate reveal.
     property var tabs: []
@@ -33,13 +36,14 @@ Item {
     property real corner: root.radius
     readonly property string holePath: Frame.holePath(root.width, root.height, {
         left: root.leftInset, top: root.topInset, right: root.rightInset, bottom: root.bottomInset
-    }, root.corner, root.tabs)
+    }, root.corner, root.tabs, root.fillet)
 
     Behavior on leftInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
     Behavior on topInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
     Behavior on rightInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
     Behavior on bottomInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
     Behavior on corner { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
+    Behavior on fillet { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
 
     Shape {
         anchors.fill: parent

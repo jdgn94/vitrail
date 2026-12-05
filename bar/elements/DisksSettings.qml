@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/disks/disks.js" as Disks
+import "../kit"
+import "../kit/base"
+import "../disks/disks.js" as Disks
 
 // disks element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -18,14 +18,14 @@ BarElementSection {
         icon: "download"
         label: disksSection.t("bar.disks.automount")
         description: disksSection.t("bar.disks.automount.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailSwitch {
             objectName: "disksAutomount"
             checked: prefs.disksAutomount === true
-            foreground: palette.foreground
-            accent: palette.primary
+            foreground: colors.foreground
+            accent: colors.primary
             onToggled: function (value) { prefs.disksAutomount = value }
         }
     }
@@ -57,8 +57,8 @@ BarElementSection {
             Layout.fillWidth: true
             icon: "storage"
             label: ignored.modelData
-            foreground: palette.foreground
-            muted: palette.muted
+            foreground: colors.foreground
+            muted: colors.muted
 
             VitrailButton {
                 objectName: "disksIgnoreRemove"
@@ -107,7 +107,7 @@ BarElementSection {
     // Internal drives mounted when the bar starts: a switch per
     // drive from the bar's drive list, typed entries without it.
     DisksBootList {
-        palette: palette
+        colors: colors
         prefs: prefs
         strings: strings
         cacheDir: cacheDir

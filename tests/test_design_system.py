@@ -98,10 +98,24 @@ class VariantContractTests(unittest.TestCase):
             with self.subTest(metrics=name):
                 self.assertRegex(tokens, rf"\b{name}:\s*\{{")
 
+    def test_the_default_frame_leaves_the_wallpaper_full_bleed(self) -> None:
+        # The wallpaper covers the whole screen: a frame matte over it tints
+        # the picture and, on glass, the compositor blurs it at the edges.
+        self.assertEqual(style_defaults()["frame"], "none")
+
     def test_every_default_names_a_declared_variant(self) -> None:
         for family, name in style_defaults().items():
             with self.subTest(family=family):
                 self.assertIn(name, variant_names(family))
+
+
+class WallpaperBleedTests(unittest.TestCase):
+    """The wallpaper covers the screen: no mask or blur copy cuts its edges."""
+
+    def test_the_wallpaper_is_not_masked_or_blurred(self) -> None:
+        text = (KIT / "base" / "VitrailWallpaper.qml").read_text(encoding="utf-8")
+        self.assertNotIn("maskEnabled", text)
+        self.assertNotIn("blurEnabled", text)
 
 
 class StyleFileTests(unittest.TestCase):

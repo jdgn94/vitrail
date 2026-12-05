@@ -5,7 +5,7 @@
 //
 // shapes:
 //   { id, surfaces, group, labelKey, icon, sizes, styles,
-//     fixed?, optional?, interactive? }
+//     fixed?, optional?, interactive?, panel? }
 // `surfaces` names every surface that may show the widget; `labelKey` is the
 // i18n key its editor row shows; `sizes` / `styles` are the values that
 // widget understands (the first size is the default when "md" is absent).
@@ -32,25 +32,25 @@ var WIDGETS = [
     { id: "profile", surfaces: ["bar"], group: "end", labelKey: "bar.widget.profile", icon: "speed", sizes: [], styles: [] },
     { id: "battery", surfaces: ["bar"], group: "end", labelKey: "bar.widget.battery", icon: "battery_full", sizes: [], styles: [] },
     { id: "sample", surfaces: ["bar"], group: "end", labelKey: "bar.widget.sample", icon: "widgets", sizes: [], styles: [] },
-    { id: "volume", surfaces: ["bar"], group: "end", labelKey: "bar.widget.volume", icon: "volume_up", sizes: [], styles: [] },
-    { id: "updates", surfaces: ["bar"], group: "end", labelKey: "bar.widget.updates", icon: "update", sizes: [], styles: [] },
-    { id: "disks", surfaces: ["bar"], group: "end", labelKey: "bar.widget.disks", icon: "storage", sizes: [], styles: [] },
-    { id: "containers", surfaces: ["bar"], group: "end", labelKey: "bar.widget.containers", icon: "deployed_code", sizes: [], styles: [] },
-    { id: "peripherals", surfaces: ["bar"], group: "end", labelKey: "bar.widget.peripherals", icon: "battery_full", sizes: [], styles: [] },
-    { id: "brightness", surfaces: ["bar"], group: "end", labelKey: "bar.widget.brightness", icon: "brightness_high", sizes: [], styles: [] },
-    { id: "resources", surfaces: ["bar"], group: "end", labelKey: "bar.widget.resources", icon: "monitoring", sizes: [], styles: [] },
-    { id: "netusage", surfaces: ["bar"], group: "end", labelKey: "bar.widget.netusage", icon: "swap_vert", sizes: [], styles: [] },
-    { id: "health", surfaces: ["bar"], group: "end", labelKey: "bar.widget.health", icon: "warning", sizes: [], styles: [] },
-    { id: "privacy", surfaces: ["bar"], group: "end", labelKey: "bar.widget.privacy", icon: "shield_lock", sizes: [], styles: [] },
-    { id: "weather", surfaces: ["bar"], group: "end", labelKey: "bar.widget.weather", icon: "partly_cloudy_day", sizes: [], styles: [] },
-    { id: "market", surfaces: ["bar"], group: "end", labelKey: "bar.widget.market", icon: "monitoring", sizes: [], styles: [] },
-    { id: "downloads", surfaces: ["bar"], group: "end", labelKey: "bar.widget.downloads", icon: "download", sizes: [], styles: [] },
-    { id: "pomodoro", surfaces: ["bar"], group: "end", labelKey: "bar.widget.pomodoro", icon: "timer", sizes: [], styles: [] },
-    { id: "notes", surfaces: ["bar"], group: "end", labelKey: "bar.widget.notes", icon: "edit_note", sizes: [], styles: [] },
-    { id: "dnd", surfaces: ["bar"], group: "end", labelKey: "bar.widget.dnd", icon: "bedtime", sizes: [], styles: [] },
-    { id: "caffeine", surfaces: ["bar"], group: "end", labelKey: "bar.widget.caffeine", icon: "coffee", sizes: [], styles: [] },
-    { id: "clipboardbar", surfaces: ["bar"], group: "end", labelKey: "bar.widget.clipboardbar", icon: "content_paste", sizes: [], styles: [] },
-    { id: "colorpicker", surfaces: ["bar"], group: "end", labelKey: "bar.widget.colorpicker", icon: "colorize", sizes: [], styles: [] },
+    { id: "volume", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.volume", icon: "volume_up", sizes: [], styles: [] },
+    { id: "updates", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.updates", icon: "update", sizes: [], styles: [] },
+    { id: "disks", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.disks", icon: "storage", sizes: [], styles: [] },
+    { id: "containers", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.containers", icon: "deployed_code", sizes: [], styles: [] },
+    { id: "peripherals", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.peripherals", icon: "battery_full", sizes: [], styles: [] },
+    { id: "brightness", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.brightness", icon: "brightness_high", sizes: [], styles: [] },
+    { id: "resources", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.resources", icon: "monitoring", sizes: [], styles: [] },
+    { id: "netusage", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.netusage", icon: "swap_vert", sizes: [], styles: [] },
+    { id: "health", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.health", icon: "warning", sizes: [], styles: [] },
+    { id: "privacy", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.privacy", icon: "shield_lock", sizes: [], styles: [] },
+    { id: "weather", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.weather", icon: "partly_cloudy_day", sizes: [], styles: [] },
+    { id: "market", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.market", icon: "monitoring", sizes: [], styles: [] },
+    { id: "downloads", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.downloads", icon: "download", sizes: [], styles: [] },
+    { id: "pomodoro", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.pomodoro", icon: "timer", sizes: [], styles: [] },
+    { id: "notes", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.notes", icon: "edit_note", sizes: [], styles: [] },
+    { id: "dnd", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.dnd", icon: "bedtime", sizes: [], styles: [] },
+    { id: "caffeine", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.caffeine", icon: "coffee", sizes: [], styles: [] },
+    { id: "clipboardbar", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.clipboardbar", icon: "content_paste", sizes: [], styles: [] },
+    { id: "colorpicker", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.colorpicker", icon: "colorize", sizes: [], styles: [] },
     { id: "keyboard", surfaces: ["bar"], group: "end", labelKey: "bar.widget.keyboard", icon: "keyboard", sizes: [], styles: [] },
     { id: "power", surfaces: ["bar"], group: "end", fixed: true, labelKey: "bar.widget.power", icon: "power_settings_new", sizes: [], styles: [] },
     // A structural element a document may place as many times as it likes
@@ -81,6 +81,14 @@ function on(surface) {
     var name = surface || "panel"
     return WIDGETS.filter(function (widget) {
         return widget.surfaces.indexOf(name) >= 0
+    })
+}
+
+// The bar elements that have a popup body other surfaces may show (the
+// clock's dashboard tabs). Registry order.
+function panels() {
+    return on("bar").filter(function (widget) {
+        return widget.panel === true
     })
 }
 

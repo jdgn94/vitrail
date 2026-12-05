@@ -53,6 +53,16 @@ TestCase {
         }
     }
 
+    Component {
+        id: volumeStub
+
+        Rectangle {
+            objectName: "volumeStub"
+            implicitWidth: 300
+            implicitHeight: 120
+        }
+    }
+
     function initTestCase() {
         VitrailTokens.configure({
             surface: palette.surface,
@@ -103,6 +113,31 @@ TestCase {
         verify(findChild(box, "dashboardCalendar").visible)
     }
 
+    function test_a_bar_popup_element_gets_its_own_page() {
+        var box = make({
+            dashboardWidgets: '["calendar","volume"]',
+            panelFor: function (key) { return key === "volume" ? volumeStub : null }
+        })
+        compare(tabKeys(box), ["calendar", "volume"])
+        box.showTab("volume")
+        wait(60)
+        var page = findChild(box, "dashboardPage-volume")
+        verify(page !== null)
+        verify(page.visible, "the extra page is not shown")
+        verify(findChild(box, "volumeStub") !== null, "the popup body did not load")
+        compare(page.implicitHeight, 120)
+        verify(!findChild(box, "dashboardCalendar").visible)
+    }
+
+    function test_an_extra_widget_tab_is_named_from_the_bar_registry() {
+        var box = make({ dashboardWidgets: '["volume"]' })
+        compare(box.tabs.length, 1)
+        compare(box.tabs[0].key, "volume")
+        compare(box.tabs[0].label, "bar.widget.volume")
+        compare(box.tabs[0].icon, "volume_up")
+        compare(box.currentTab, "volume")
+    }
+
     function test_the_dashboard_starts_with_the_clock_and_the_date() {
         var when = new Date(2026, 10, 4, 14, 5)
         var box = make({ now: when })
@@ -113,7 +148,10 @@ TestCase {
     }
 
     function test_the_calendar_pages_by_month_and_returns_to_today() {
-        var box = make({ now: new Date(2026, 10, 4, 14, 5) })
+        // `shown` is the day the calendar is on: pin it too, or the test
+        // moves with the day it runs.
+        var box = make({ now: new Date(2026, 10, 4, 14, 5),
+                         shown: new Date(2026, 10, 4, 14, 5) })
         box.page(1)
         compare(box.shown.getMonth(), 11)
         verify(!box.showingThisMonth())

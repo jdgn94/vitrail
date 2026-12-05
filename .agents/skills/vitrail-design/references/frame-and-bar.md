@@ -2,6 +2,9 @@
 
 - `VitrailFrame` = full-screen fill minus the content hole (`OddEvenFill`),
   plus a glass stroke along the hole. Hole outline: `Frame.holePath()`.
+  The default frame is `none`: the wallpaper is full-bleed, so a matte over it
+  would tint the picture and, on glass, the compositor would blur it at the
+  screen edges. `full` and `corners` remain opt-in in Settings → Bar.
 - Bar variants (`VitrailVariants.bar`):
   - `docked`: the bar is the thick side of the frame (`hole[edge] = bar`).
     No own surface; slot padding clears the inner corners (`border + radius`).
@@ -19,6 +22,12 @@
     group content rects into island rects (pad = bar style gap).
   - `layout.dock[edge]`: where docked cards (popup, notification stack) hang
     from: `hole`, or `bar` past the islands, so they rise out of an island.
+  - `layout.fillet`: the radius of the cards docked into the frame (islands,
+    popups, the stack) — the window radius, independent of the frame variant.
+    A fillet whose corner sits on a screen edge stays square: with `none`
+    (no border, no screen corners) the islands keep square tops and round
+    only the corners away from the screen; a popup touching the screen's end
+    is square there too.
 - `holePath` walks each edge as a depth profile: the tabs on one edge are
   merged (max depth per interval, equal neighbours joined) so a popup rising
   out of an island, or any overlap, is one outline. Every step is rounded with

@@ -22,6 +22,8 @@ Item {
     signal focusRequested()
     signal muteRequested()
     signal moved(real value)
+    // A right click on the volume area asks for this app's output menu.
+    signal outputRequested()
 
     readonly property var nodes: root.group && root.group.nodes ? root.group.nodes : []
     // The mean of the app's streams, 0..100.
@@ -115,7 +117,7 @@ Item {
             size: "sm"
             from: 0
             to: 100
-            stepSize: 1
+            stepSize: root.step
             wheelStep: root.step
             value: root.level
             accent: root.muted ? VitrailTokens.color("muted") : VitrailTokens.color("primary")
@@ -130,6 +132,13 @@ Item {
             variant: "label"
             text: Math.round(root.level) + "%"
         }
+    }
+
+    // The app's volume space: a right click chooses the output it plays on.
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+
+        onTapped: root.outputRequested()
     }
 
     // Where the keyboard is.

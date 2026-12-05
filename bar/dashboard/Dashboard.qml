@@ -40,9 +40,19 @@ Item {
     signal playerChosen(int index)
     signal settingsRequested()
 
+    // The dashboard's own pages, in their built-in order. Every other key is a
+    // bar element with a popup body, which the host hands over in `panelFor`.
+    readonly property var builtinKeys: ["calendar", "weather", "performance", "focus", "media"]
     readonly property var widgetKeys: Dash.shownWidgets(root.dashboardWidgets)
+    // The keys whose page is a bar popup the host supplies (panelFor).
+    readonly property var extraKeys: root.widgetKeys.filter(function (key) {
+        return root.builtinKeys.indexOf(key) < 0
+    })
+    // The bar popup body for a key the host knows, or null.
+    property var panelFor: function (key) { return null }
     readonly property var tabs: root.widgetKeys.map(function (key) {
-        return { key: key, label: root.t("dashboard.tab." + key), icon: Dash.widgetIcon(key) }
+        var spec = Dash.meta(key)
+        return { key: key, label: root.t(spec.labelKey), icon: spec.icon }
     })
     readonly property bool hasMedia: (root.mediaPlayer !== null && root.mediaPlayer !== undefined)
                                      || root.mediaPlayers.length > 0
@@ -150,9 +160,16 @@ Item {
 
                 objectName: "dashboardPages"
                 width: scroller.width
-                // The pages keep their built-in order as children; the tab
-                // decides which one the stack shows (and its scroll height).
-                currentIndex: pageOrder.indexOf(pageOf[root.currentTab] || null)
+                // The pages keep their built-in order as children; the extra
+                // popups follow them in the repeater. The tab decides which one
+                // the stack shows (and its scroll height).
+                currentIndex: {
+                    var at = root.builtinKeys.indexOf(root.currentTab)
+                    if (at >= 0)
+                        return at
+                    var extra = root.extraKeys.indexOf(root.currentTab)
+                    return extra < 0 ? 0 : root.builtinKeys.length + extra
+                }
                 // Only the tab on screen sets the scrollable height. The card
                 // keeps its fixed size, so a taller page scrolls rather than
                 // growing the popup; a shorter one leaves the rest empty
@@ -164,10 +181,18 @@ Item {
                     focus: focusPage,
                     media: mediaPage
                 })
-                readonly property var pageOrder: [calendarPage, weatherPage, performancePage,
-                                                  focusPage, mediaPage]
-                readonly property var pageFor: root.widgetKeys.map(function (key) { return pageOf[key] || null })
-                readonly property var currentPage: pageFor[Math.max(0, root.widgetKeys.indexOf(root.currentTab))] || null
+                function pageFor(key) {
+                    if (pages.pageOf[key])
+                        return pages.pageOf[key]
+                    var extra = root.extraKeys.indexOf(key)
+                    return extra < 0 ? null : extraPages.itemAt(extra)
+                }
+                readonly property var currentPage: {
+                    // Reading the count keeps this binding following the
+                    // repeater as its delegates are created.
+                    var count = extraPages.count
+                    return pages.pageFor(root.currentTab)
+                }
                 height: currentPage ? currentPage.implicitHeight : 0
 
                 // --- calendar: the month, with today in the accent circle
@@ -301,6 +326,32 @@ Item {
                         active: root.currentTab === "media" && root.hasMedia && root.mediaPanel !== null
                         visible: root.hasMedia
                         sourceComponent: root.mediaPanel
+                    }
+                }
+
+                // --- any other widget: its own bar popup body, as the host
+                // draws it (the panel keeps its own styles and controls).
+                Repeater {
+                    id: extraPages
+
+                    model: root.extraKeys
+
+                    delegate: Item {
+                        id: extraPage
+
+                        required property string modelData
+
+                        objectName: "dashboardPage-" + extraPage.modelData
+                        implicitWidth: extraLoader.implicitWidth
+                        implicitHeight: extraLoader.implicitHeight
+
+                        Loader {
+                            id: extraLoader
+
+                            width: extraPage.width
+                            height: extraLoader.implicitHeight
+                            sourceComponent: root.panelFor(extraPage.modelData)
+                        }
                     }
                 }
             }

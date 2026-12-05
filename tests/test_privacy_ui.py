@@ -48,7 +48,7 @@ class PrivacyWiringTests(unittest.TestCase):
         self.assertRegex(read("bar/layouts.js"), r'DEFAULT_HIDDEN = \{ bar: \[[^\]]*"privacy"')
 
     def test_the_settings_block_has_every_kind_and_the_colour(self) -> None:
-        page = read("shell/pages/elements/PrivacySettings.qml")
+        page = read("bar/elements/PrivacySettings.qml")
         self.assertIn("Privacy.KINDS", page)
         self.assertIn('objectName: "privacyDotColor"', page)
         self.assertIn("Privacy.DOT_COLORS", page)
@@ -67,7 +67,7 @@ class PrivacyWiringTests(unittest.TestCase):
     def test_every_translation_key_the_files_use_exists(self) -> None:
         table = json.loads(read("kit/i18n/en.json"))
         text = "".join(read(f"bar/privacy/{name}") for name in ("privacy.js", "PrivacyButton.qml", "PrivacyPanel.qml"))
-        text += read("shell/pages/elements/PrivacySettings.qml")
+        text += read("bar/elements/PrivacySettings.qml")
         for key in set(re.findall(r"\"(bar\.privacy\.[\w.]*\w)\"", text)):
             with self.subTest(key=key):
                 self.assertIn(key, table)

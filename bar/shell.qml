@@ -14,6 +14,7 @@ import "kit/frame.js" as Frame
 import "effects.js" as Effects
 import "hyprland.js" as Hyprl
 import "prefs.js" as Prefs
+import "desktop/editorprefs.js" as EditorPrefs
 import "barview.js" as BarView
 import "layouts.js" as Layouts
 import "elements.js" as Elements
@@ -117,6 +118,22 @@ ShellRoot {
             shell.startupMark("preferences ready")
     }
     readonly property var prefs: Prefs.merge(shell.prefParts, shell.prefFiles)
+    // Every key bar.ini may hold, from vitrail/prefs.map: the editor's
+    // preference model covers one before it has ever been written.
+    property string prefsMapText: ""
+    readonly property var barPrefKeys: Prefs.keysOf(shell.prefsMapText, "bar")
+    // The bar editor's preferences (bar/desktop/editorprefs.js): reads follow
+    // the files, writes go through the CLI like every other one. The revision
+    // lets a control follow its own write before the file reloads.
+    property int editorPrefRevision: 0
+    readonly property var editorPrefs: EditorPrefs.model(
+        shell.prefs, shell.barPrefKeys,
+        function (key, value) {
+            shell.prefs[key] = value
+            shell.setPref(key, String(value))
+            shell.editorPrefRevision++
+        },
+        function () { return shell.editorPrefRevision })
     property bool popupOpen: false
     property string popupKind: ""
     // The tray app whose menu is open beside the tray popup (a card of its own).
@@ -172,6 +189,9 @@ ShellRoot {
     // bar, dock and panel tabs (global documents) can stay on the screen that
     // opened the editor while the desktop tab follows sync.
     property string editTab: "desktop"
+    // The element whose block the Bar tab's Elements sub-tab opens (a popup's
+    // gear lands on it); "" is none.
+    property string editElement: ""
     property string desktopEditLayout: ""
     property string barEditLayout: ""
     property string panelEditLayout: ""
@@ -858,36 +878,20 @@ ShellRoot {
         return monitor ? monitor.anchorFor(kind) : null
     }
 
-    // The popup opens on the screen of the bar element that invoked it, or
-    // the focused monitor when there is none (IPC), anchored on its own
-    // button there.
-    function openPopup(kind, item, screen) {
-        // The editor is modal; its own layer owns the screen.
-        if (shell.editMode)
-            return
-        shell.popupByHover = false
-        shell.launcherOpen = false
-        if (shell.keyboardOskOpen)
-            shell.closeKeyboardOsk()
-        // A fresh popup gets its full leave grace, not the one left over from
-        // the pointer leaving the previous one.
-        popupLeave.stop()
-        var target = screen || shell.focusedScreen
-        var anchor = item || shell.anchorOf(kind, target)
-        if (!shell.popupOpen) {
-            shell.popupOpening = true
-            popupSettle.restart()
-        }
-        if (anchor) {
-            var point = anchor.mapToItem(null, 0, 0)
-            shell.popupAnchor = Qt.rect(point.x, point.y, anchor.width, anchor.height)
-        }
-        shell.popupScreen = target
-        if (kind === "powerprofile")
-            shell.refreshPowerProfile()
-        if (kind === "keyboard")
-            shell.refreshKeyboards()
-        // The list may be an hour old: the popup asks for today's answer.
+    // The clock popup's widgets (bar.ini `dashboardWidgets`) are the dashboard's
+    // own five plus any bar element with a popup body. A reader stays on while
+    // the clock shows that widget's tab (or the element is in a bar), so the
+    // popup is complete even for an element the bar leaves out.
+    function dashboardShows(id) {
+        return shell.popupOpen && shell.popupKind === "dashboard"
+               && shell.dashboardTab === id
+    }
+    // The tab the clock popup is showing ("" while it is closed).
+    property string dashboardTab: ""
+
+    // The one refresh each popup kind asks for when it opens (or when the
+    // clock shows its tab); the engines that poll always are not here.
+    function refreshPopupData(kind) {
         if (kind === "updates")
             updatesData.refresh()
         if (kind === "resources")
@@ -923,11 +927,82 @@ ShellRoot {
             osdController.light.refresh(true)
             nightlightData.refresh()
         }
+        if (kind === "clipboardbar" && !clipList.busy)
+            clipList.run(Commands.clipList(), "")
         if (kind === "network" || kind === "vpn")
             if (!linkRead.running)
                 linkRead.running = true
         if (kind === "bluetooth" && !bluetoothRead.running)
             bluetoothRead.running = true
+    }
+
+    // A clock tab came up: remember it (the readers follow it) and ask for the
+    // data a bar popup would ask for. The dashboard's own five keep the data
+    // their pages already own (weather and performance have their timers).
+    function dashboardRefresh(key) {
+        shell.dashboardTab = key
+        if (["calendar", "weather", "performance", "focus", "media"].indexOf(key) < 0)
+            shell.refreshPopupData(key)
+    }
+
+    // The bar popup body the clock shows for a widget key. The dashboard's own
+    // five pass through its own pages (null here); every other key is the same
+    // panel its own popup draws.
+    function dashboardPanelFor(key) {
+        switch (key) {
+        case "volume": return volumeComponent
+        case "updates": return updatesComponent
+        case "disks": return disksComponent
+        case "containers": return containersComponent
+        case "peripherals": return peripheralsComponent
+        case "brightness": return brightnessComponent
+        case "resources": return resourcesComponent
+        case "netusage": return netusageComponent
+        case "health": return healthComponent
+        case "privacy": return privacyComponent
+        case "market": return marketComponent
+        case "downloads": return downloadsComponent
+        case "dnd": return dndComponent
+        case "caffeine": return caffeineComponent
+        case "pomodoro": return pomodoroComponent
+        case "notes": return notesComponent
+        case "clipboardbar": return clipboardBarComponent
+        case "colorpicker": return colorPickerComponent
+        }
+        return null
+    }
+
+    // The popup opens on the screen of the bar element that invoked it, or
+    // the focused monitor when there is none (IPC), anchored on its own
+    // button there.
+    function openPopup(kind, item, screen) {
+        // The editor is modal; its own layer owns the screen.
+        if (shell.editMode)
+            return
+        shell.popupByHover = false
+        shell.launcherOpen = false
+        if (shell.keyboardOskOpen)
+            shell.closeKeyboardOsk()
+        // A fresh popup gets its full leave grace, not the one left over from
+        // the pointer leaving the previous one.
+        popupLeave.stop()
+        var target = screen || shell.focusedScreen
+        var anchor = item || shell.anchorOf(kind, target)
+        if (!shell.popupOpen) {
+            shell.popupOpening = true
+            popupSettle.restart()
+        }
+        if (anchor) {
+            var point = anchor.mapToItem(null, 0, 0)
+            shell.popupAnchor = Qt.rect(point.x, point.y, anchor.width, anchor.height)
+        }
+        shell.popupScreen = target
+        if (kind === "powerprofile")
+            shell.refreshPowerProfile()
+        if (kind === "keyboard")
+            shell.refreshKeyboards()
+        // The list may be an hour old: the popup asks for today's answer.
+        shell.refreshPopupData(kind)
         shell.popupKind = kind
         shell.popupOpen = true
     }
@@ -1005,19 +1080,20 @@ ShellRoot {
         shell.barMonitorsEditLayout = shell.prefs.barMonitors || "{}"
         shell.editScreen = screen
         shell.editTab = tab || "desktop"
+        shell.editElement = element || ""
         shell.editMode = true
     }
 
     function stopDesktopEdit() {
         shell.editMode = false
         shell.editScreen = null
+        shell.editElement = ""
     }
 
-    // A bar element's gear: Settings → Bar → Elements, on that element's
-    // block. The bar's arrangement stays in the editor; its options are one
-    // page in the settings window.
+    // A bar element's gear: the editor's Bar tab, on the Elements sub-tab, with
+    // that element's block open, on the screen the popup was opened from.
     function openElementSettings(id) {
-        shell.openSettingsAt("bar", "elements:" + id)
+        shell.startDesktopEdit(shell.popupScreen || shell.focusedScreen, "bar", id)
     }
 
     // The one close rule: the popup may close only once the pointer has left
@@ -1824,8 +1900,10 @@ ShellRoot {
         id: audioData
 
         module: "audio"
-        interval: shell.popupOpen && shell.popupKind === "volume" ? 1000 : 4000
-        active: shell.barShows("volume")
+        interval: shell.popupOpen && (shell.popupKind === "volume"
+                                      || (shell.popupKind === "dashboard" && shell.dashboardTab === "volume"))
+                  ? 1000 : 4000
+        active: shell.barShows("volume") || shell.dashboardShows("volume")
     }
 
     Timer {
@@ -1852,7 +1930,7 @@ ShellRoot {
 
         module: "updates"
         interval: Updates.intervalMs(shell.prefs.updatesInterval)
-        active: shell.barShows("updates")
+        active: shell.barShows("updates") || shell.dashboardShows("updates")
     }
 
     // The last usable snapshot: the baseline the "new updates" notice diffs
@@ -1875,7 +1953,10 @@ ShellRoot {
 
         interval: shell.prefNumber("resourcesInterval", VitrailTokens.ranges.resourcesInterval.value)
         active: shell.barShows("resources") || shell.barShows("netusage")
-        withTop: shell.popupOpen && shell.popupKind === "resources"
+                || shell.dashboardShows("resources") || shell.dashboardShows("netusage")
+        withTop: (shell.popupOpen && shell.popupKind === "resources")
+                 || (shell.popupOpen && shell.popupKind === "dashboard"
+                     && shell.dashboardTab === "resources")
     }
 
     // The system health bar element's data (vitrail/health.py), read once a
@@ -1887,7 +1968,7 @@ ShellRoot {
 
         module: "health"
         interval: 60000
-        active: shell.barShows("health")
+        active: shell.barShows("health") || shell.dashboardShows("health")
     }
 
     readonly property string healthKey: String(shell.prefs.healthChecks) + "|" + String(shell.prefs.healthDiskThreshold)
@@ -1905,7 +1986,7 @@ ShellRoot {
         module: "privacy"
         interval: 2000
         arguments: Privacy.watchArguments(shell.prefs.privacyWatch)
-        active: shell.barShows("privacy")
+        active: shell.barShows("privacy") || shell.dashboardShows("privacy")
     }
 
     // Cut off: the module re-reads the graph and destroys that one stream only
@@ -1957,8 +2038,11 @@ ShellRoot {
         id: disksData
 
         module: "disks"
-        interval: shell.popupOpen && shell.popupKind === "disks" ? 1000 : 4000
+        interval: shell.popupOpen && (shell.popupKind === "disks"
+                                      || (shell.popupKind === "dashboard" && shell.dashboardTab === "disks"))
+                  ? 1000 : 4000
         active: shell.barShows("disks") || shell.prefBool("disksAutomount", false)
+                || shell.dashboardShows("disks")
     }
 
     // The names automount has already tried: a drive stays here while it is
@@ -2063,8 +2147,10 @@ ShellRoot {
 
         module: "containers"
         arguments: Containers.engineArguments(shell.prefs.containersEngine || "auto")
-        interval: shell.popupOpen && shell.popupKind === "containers" ? 4000 : 15000
-        active: shell.barShows("containers")
+        interval: shell.popupOpen && (shell.popupKind === "containers"
+                                      || (shell.popupKind === "dashboard" && shell.dashboardTab === "containers"))
+                  ? 4000 : 15000
+        active: shell.barShows("containers") || shell.dashboardShows("containers")
     }
 
     // The last start/stop failure: the popup shows it as a calm line.
@@ -2119,8 +2205,10 @@ ShellRoot {
         id: peripheralsData
 
         module: "battery"
-        interval: shell.popupOpen && shell.popupKind === "peripherals" ? 3000 : 30000
-        active: shell.barShows("peripherals")
+        interval: shell.popupOpen && (shell.popupKind === "peripherals"
+                                      || (shell.popupKind === "dashboard" && shell.dashboardTab === "peripherals"))
+                  ? 3000 : 30000
+        active: shell.barShows("peripherals") || shell.dashboardShows("peripherals")
     }
 
     // --- brightness: the OSD's monitors and the night light -----------------
@@ -2176,7 +2264,8 @@ ShellRoot {
         module: "market"
         arguments: Market.commandArguments(shell.prefs.marketSymbols, shell.prefs.marketCurrency)
         interval: Market.intervalMs(shell.prefs.marketInterval)
-        active: shell.barShows("market") && Market.symbolsOf(shell.prefs.marketSymbols).length > 0
+        active: (shell.barShows("market") || shell.dashboardShows("market"))
+                && Market.symbolsOf(shell.prefs.marketSymbols).length > 0
     }
 
 
@@ -2189,7 +2278,7 @@ ShellRoot {
 
         module: "downloads"
         interval: 1000
-        active: shell.barShows("downloads")
+        active: shell.barShows("downloads") || shell.dashboardShows("downloads")
     }
 
     // The popup's night light state. BarSnapshot asks the module's `state`
@@ -2200,8 +2289,10 @@ ShellRoot {
 
         module: "nightlight"
         arguments: shell.nightLightArguments()
-        interval: shell.popupOpen && shell.popupKind === "brightness" ? 4000 : 60000
-        active: shell.barShows("brightness")
+        interval: shell.popupOpen && (shell.popupKind === "brightness"
+                                      || (shell.popupKind === "dashboard" && shell.dashboardTab === "brightness"))
+                  ? 4000 : 60000
+        active: shell.barShows("brightness") || shell.dashboardShows("brightness")
     }
 
     function nightLightArguments() {
@@ -2781,7 +2872,7 @@ ShellRoot {
     Timer {
         interval: 8000
         repeat: true
-        running: shell.barShows("clipboardbar")
+        running: shell.barShows("clipboardbar") || shell.dashboardShows("clipboardbar")
         triggeredOnStart: true
         onTriggered: if (!clipList.busy) clipList.run(Commands.clipList(), "")
     }
@@ -3121,7 +3212,10 @@ ShellRoot {
     FileView {
         path: Quickshell.shellDir + "/../vitrail/prefs.map"
         printErrors: false
-        onLoaded: shell.prefFiles = Prefs.files(this.text())
+        onLoaded: {
+            shell.prefFiles = Prefs.files(this.text())
+            shell.prefsMapText = this.text()
+        }
     }
 
     Instantiator {
@@ -4943,7 +5037,6 @@ ShellRoot {
                                     ? (shell.prefs.wallpaperTransition || "random") : "none"
                         transitionTime: Number(shell.prefs.wallpaperTransitionTime)
                                         || VitrailTokens.ranges.transition.value
-                        radius: bar.layout.radius
                     }
 
                     VitrailVisualiser {
@@ -5337,8 +5430,12 @@ ShellRoot {
                     // components and its visibility rule, live.
                     componentFor: function (id) { return monitor.widgetComponent(id) }
                     entryVisible: function (entry) { return monitor.entryVisible(entry) }
+                    prefs: shell.editorPrefs
+                    cacheDir: shell.cacheDir
+                    element: shell.editElement
                     bar: ({
                         edge: shell.prefs.barEdge || "left",
+                        frameStyle: shell.prefs.frameStyle || "",
                         trayStyle: shell.prefs.trayStyle || "inline",
                         batteryChip: shell.prefBool("barBatteryChip", true),
                         bluetoothChip: shell.prefBool("barBluetoothChip", true),
@@ -6254,6 +6351,8 @@ ShellRoot {
                         mediaStyle: shell.prefs.mediaStyle || "disc"
                         timerEngine: focusTimers
                         dashboardWidgets: shell.prefs.dashboardWidgets || ""
+                        panelFor: shell.dashboardPanelFor
+                        refreshFor: shell.dashboardRefresh
                         onPlayerChosen: function (index) { shell.mprisIndex = index }
                         onSettingsRequested: shell.openElementSettings("clock")
                     }

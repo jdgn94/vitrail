@@ -5,11 +5,11 @@ import "../../kit/base"
 import "../../bar/barview.js" as BarView
 
 // Bar category: everything about the bar that is not where its elements go.
-// Placement, chips, dividers, density and the panel's widgets are edited in
-// the in-place desktop editor (right-click → Edit), so this page keeps only
-// the bar's own chrome: the frame and panels, notifications, the OSD, the
-// widget timers, the background visualiser and capture. One block per output
-// carries the bar overrides that only that screen uses (edge and style).
+// Placement, chips, dividers, density and the elements' own options are in the
+// in-place desktop editor (right-click → Edit → Bar), so this page keeps the
+// bar's own chrome: the frame and panels, notifications, the OSD, the widget
+// timers, the background visualiser and capture. One block per output carries
+// the bar overrides that only that screen uses (edge and style).
 //
 // An empty preference inherits the family default from VitrailStyle.
 Item {
@@ -19,17 +19,6 @@ Item {
     property var prefs
     property var strings
     property string tab: "frame"
-    // The element whose block the Elements tab brings into view; a caller
-    // (a popup's gear) asks for it as "elements:<id>".
-    property string focusElement: ""
-
-    Component.onCompleted: {
-        var at = page.tab.indexOf(":")
-        if (at <= 0)
-            return
-        page.focusElement = page.tab.slice(at + 1)
-        page.tab = page.tab.slice(0, at)
-    }
     // The languages Translate can write in (code, own name); "" follows the system's.
     readonly property var translateOptions: [{ key: "", label: page.t("bar.capture.translate.system") }].concat([
         ["en", "English"], ["es", "Español"], ["de", "Deutsch"], ["fr", "Français"], ["it", "Italiano"],
@@ -37,9 +26,6 @@ Item {
         ["ar", "العربية"], ["nl", "Nederlands"], ["pl", "Polski"], ["tr", "Türkçe"], ["hi", "हिन्दी"],
         ["sv", "Svenska"], ["uk", "Українська"]
     ].map(function (pair) { return { key: pair[0], label: pair[1] } }))
-    // ~/.cache/vitrail: the Elements tab's Disks block reads the bar's drive
-    // list from it.
-    property string cacheDir: ""
     // Hyprland's outputs as injected at launch; the per-monitor block below
     // only matters when there is more than one.
     property var monitors: ({ available: false, monitors: [] })
@@ -52,6 +38,11 @@ Item {
         var value = page.strings[key]
         return value === undefined ? key : value
     }
+
+    // "top-right" and friends, with the panel's default when unset.
+    readonly property string notificationPosition: page.prefs.notificationPosition || "top-right"
+    readonly property var notificationEdge: page.notificationPosition.split("-")[0]
+    readonly property var notificationSide: page.notificationPosition.split("-")[1]
 
     function options(prefix, keys, icons) {
         return keys.map(function (key) {
@@ -98,11 +89,11 @@ Item {
         anchors.fill: parent
         spacing: VitrailTokens.gap("lg")
 
+
         VitrailTabs {
             Layout.fillWidth: true
             tabs: [
                 { key: "frame", icon: "crop_free", label: page.t("bar.tab.framePanels") },
-                { key: "elements", icon: "tune", label: page.t("bar.tab.elements") },
                 { key: "notifications", icon: "notifications", label: page.t("bar.section.notifications") },
                 { key: "osd", icon: "tune", label: page.t("bar.section.osd") },
                 { key: "widgets", icon: "timer", label: page.t("bar.section.widgets") },
@@ -115,39 +106,11 @@ Item {
             onSelected: page.tab = key
         }
 
-        // The elements' own blocks: a full-height page, not a section of the
-        // scroller, so every block keeps its own scroll and the gear can land
-        // on one.
-        Loader {
-            id: elementsTab
-
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            // Built when asked for: the blocks are heavier than one section.
-            active: page.tab === "elements"
-            visible: page.tab === "elements"
-            sourceComponent: elementsPage
-        }
-
-        Component {
-            id: elementsPage
-
-            BarElementsTab {
-                palette: page.palette
-                prefs: page.prefs
-                strings: page.strings
-                cacheDir: page.cacheDir
-                focusElement: page.focusElement
-                onOpenCategory: function (category, tab) { page.tab = tab }
-            }
-        }
-
         Flickable {
             id: scroller
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: page.tab !== "elements"
             contentHeight: column.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true
@@ -157,40 +120,6 @@ Item {
 
                 width: parent.width
                 spacing: VitrailTokens.gap("xl")
-
-                // Where the bar and the panel are edited now: one source of
-                // truth, the in-place editor.
-                VitrailSurface {
-                    objectName: "barMovedNotice"
-
-                    Layout.fillWidth: true
-                    implicitHeight: notice.implicitHeight + 2 * VitrailTokens.gap("md")
-                    radius: VitrailTokens.radius
-                    tint: page.palette.surfaceHigh
-                    opacityLevel: page.prefs.surfaceOpacity
-
-                    ColumnLayout {
-                        id: notice
-
-                        anchors.fill: parent
-                        anchors.margins: VitrailTokens.gap("md")
-                        spacing: VitrailTokens.gap("xs")
-
-                        VitrailText {
-                            Layout.fillWidth: true
-                            variant: "subtitle"
-                            text: page.t("bar.editor.moved.title")
-                        }
-
-                        VitrailText {
-                            Layout.fillWidth: true
-                            variant: "label"
-                            color: page.palette.muted
-                            wrapMode: Text.WordWrap
-                            text: page.t("bar.editor.moved")
-                        }
-                    }
-                }
 
                 Section {
                     Layout.fillWidth: true
@@ -324,10 +253,10 @@ Item {
 
                         VitrailSegmented {
                             options: page.options("bar.edge.", ["top", "bottom"], page.icons.vertical)
-                            current: page.prefs.notificationPosition.split("-")[0]
+                            current: page.notificationEdge
                             foreground: page.palette.foreground
                             accent: page.palette.primary
-                            onSelected: page.prefs.notificationPosition = key + "-" + page.prefs.notificationPosition.split("-")[1]
+                            onSelected: page.prefs.notificationPosition = key + "-" + page.notificationSide
                         }
 
                         VitrailSegmented {
@@ -336,10 +265,10 @@ Item {
                                 { key: "center", icon: "align_horizontal_center", label: page.t("bar.notifications.center") },
                                 { key: "right", icon: "align_horizontal_right", label: page.t("bar.edge.right") }
                             ]
-                            current: page.prefs.notificationPosition.split("-")[1]
+                            current: page.notificationSide
                             foreground: page.palette.foreground
                             accent: page.palette.primary
-                            onSelected: page.prefs.notificationPosition = page.prefs.notificationPosition.split("-")[0] + "-" + key
+                            onSelected: page.prefs.notificationPosition = page.notificationEdge + "-" + key
                         }
                     }
 

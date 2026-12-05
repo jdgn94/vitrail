@@ -26,6 +26,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 import sys
 from collections.abc import Callable
 
@@ -38,9 +39,11 @@ DEFAULT_SOURCE = "@DEFAULT_AUDIO_SOURCE@"
 # PipeWire's own names, as they appear in `media.class` and the object types.
 NODE = "PipeWire:Interface:Node"
 LINK = "PipeWire:Interface:Link"
+DEVICE = "PipeWire:Interface:Device"
 METADATA = "PipeWire:Interface:Metadata"
 SINK_CLASS = "Audio/Sink"
 SOURCE_CLASS = "Audio/Source"
+DEVICE_CLASS = "Audio/Device"
 STREAM_CLASS = "Stream/Output/Audio"
 # The default metadata keys: the live choice first, the saved one as a fallback.
 DEFAULT_KEYS = {
@@ -141,9 +144,246 @@ def _device(obj: dict, media_class: str) -> dict | None:
         "serial": _serial(obj, props),
         "name": name,
         "description": str(props.get("node.description") or props.get("node.nick") or name),
+        "nickname": str(props.get("node.nick") or ""),
+        "profile": str(props.get("device.profile.name") or ""),
+        "card": str(props.get("api.alsa.card.name") or props.get("alsa.card_name") or ""),
         "volume": volume,
         "muted": muted,
     }
+
+
+def _route_info(route: dict) -> dict:
+    """A `pw-dump` route's `info`: [count, key, value, ...] as a dict."""
+    info = route.get("info")
+    found = {}
+    if isinstance(info, list) and info and isinstance(info[0], int):
+        for index in range(1, len(info) - 1, 2):
+            key = info[index]
+            if isinstance(key, str):
+                found[key] = info[index + 1]
+    return found
+
+
+def _profile_suffix(name: str) -> str:
+    """`output:hdmi-stereo-extra1` -> `hdmi-stereo-extra1`: the sink name's end.
+
+    A duplex profile names its input after the output
+    (`output:analog-stereo+input:analog-stereo`); the sink only carries the
+    output part.
+    """
+    name = name.split(":", 1)[1] if ":" in name else name
+    return name.split("+", 1)[0]
+
+
+def _profile_classes(profile: dict) -> list:
+    classes = profile.get("classes")
+    return classes if isinstance(classes, list) else []
+
+
+def _class_devices(profile: dict, kind: str) -> list:
+    """The card devices one class of a profile covers (`Audio/Sink`,
+    `Audio/Source`), from `[kind, n, "card.profile.devices", [ids]]`."""
+    for entry in _profile_classes(profile)[1:]:
+        if isinstance(entry, list) and entry and entry[0] == kind and len(entry) >= 4 and isinstance(entry[3], list):
+            return entry[3]
+    return []
+
+
+def _best_profile(route: dict, by_index: dict, current_index: object) -> object:
+    """The profile a route should switch to.
+
+    A card with an input keeps it: the duplex profile of that port wins (the
+    same input port when the card already had one), so choosing an output
+    never takes the microphone away. A card with no input on the route takes
+    its output-only profile.
+    """
+    indexes = [index for index in route.get("profiles") or [] if index in by_index]
+    if not indexes:
+        return None
+    current = by_index.get(current_index) or {}
+    current_input = _class_devices(current, "Audio/Source")
+    duplex = [index for index in indexes if _class_devices(by_index[index], "Audio/Source")]
+    if duplex:
+        if current_input:
+            for index in duplex:
+                if _class_devices(by_index[index], "Audio/Source") == current_input:
+                    return index
+        return duplex[0]
+    if current_index in indexes:
+        return current_index
+    return indexes[0]
+
+
+def _port_type(route: dict) -> str:
+    return str(_route_info(route).get("port.type") or "").lower()
+
+
+def _is_video(route: dict) -> bool:
+    """An HDMI/DisplayPort port: one monitor each, so each is its own output."""
+    kind = _port_type(route)
+    words = (str(route.get("name") or "") + " " + str(route.get("description") or "")).lower()
+    return kind in ("hdmi", "dp", "displayport") or "hdmi-output" in words or "displayport" in words
+
+
+def _form(props: dict, routes: list, active_output: dict | None) -> str:
+    """What the device is, for its glyph: a monitor, headphones, Bluetooth or
+    speakers. Read from the port the device is on, its own hints, and its
+    headset input (a card with a headset microphone is a headset)."""
+    icon = str(props.get("device.icon_name") or "").lower()
+    form = str(props.get("device.form-factor") or "").lower()
+    if "headset" in icon or "headphone" in icon or form in ("headset", "headphones", "headphone"):
+        return "headphones"
+    if active_output is not None and _is_video(active_output):
+        return "monitor"
+    if active_output is not None:
+        words = (
+            str(active_output.get("name") or "")
+            + " "
+            + str(active_output.get("description") or "")
+            + " "
+            + _port_type(active_output)
+        ).lower()
+        if "headphone" in words or "headset" in words:
+            return "headphones"
+        if _port_type(active_output) == "spdif":
+            return "speakers"
+    for route in routes:
+        if _port_type(route) == "headset":
+            return "headphones"
+    if str(props.get("device.bus") or "").lower() == "bluetooth" or "bluetooth" in icon:
+        return "bluetooth"
+    return "speakers"
+
+
+def _outputs(objects: list[dict], sinks: list[dict], default_sink: dict | None) -> list[dict]:
+    """Every output the user can choose, one row per physical output.
+
+    A monitor is an HDMI/DisplayPort port: every available one is its own row,
+    which is what lets two monitors be offered. Any other card is one device,
+    so only the port it is playing on is listed (an analog output and its
+    S/PDIF sibling are the same speakers). A sink no card port represents (a
+    virtual or combined one) is a row of its own.
+    """
+    by_card = {}
+    for sink in sinks:
+        by_card[(sink.get("card"), sink.get("profile"))] = sink
+    default_id = default_sink.get("id") if default_sink else None
+    entries: list[dict] = []
+    covered = set()
+
+    def add_route(obj, route, profile, index, sink, form):
+        if sink is not None:
+            covered.add(sink.get("id"))
+        info = _route_info(route)
+        detail = str(route.get("description") or "")
+        label = str(
+            (sink.get("nickname") or sink.get("description") if sink is not None else "")
+            or info.get("device.product.name")
+            or _props(obj).get("device.product.name")
+            or _props(obj).get("device.description")
+            or detail
+            or ""
+        )
+        # A port with no sink yet (a PC's line out while it plays on S/PDIF)
+        # is named by that port: the card's name alone would hide which one.
+        if sink is None and not _is_video(route) and detail and detail not in label:
+            label = f"{label} · {detail}"
+        entries.append(
+            {
+                "kind": "route",
+                "device": obj.get("id"),
+                "profile": index,
+                "profileName": str(profile.get("name") or ""),
+                "sink": sink.get("id") if sink is not None else None,
+                "label": label,
+                "detail": detail,
+                "icon": str(info.get("device.icon_name") or _props(obj).get("device.icon_name") or ""),
+                "form": form,
+                "active": sink is not None and sink.get("id") == default_id,
+            }
+        )
+
+    for obj in objects:
+        if obj.get("type") != DEVICE:
+            continue
+        props = _props(obj)
+        if props.get("media.class") != DEVICE_CLASS:
+            continue
+        params = _params(obj)
+        routes = params.get("EnumRoute")
+        if not isinstance(routes, list):
+            continue
+        profiles = params.get("EnumProfile")
+        by_index = {}
+        if isinstance(profiles, list):
+            by_index = {entry.get("index"): entry for entry in profiles if isinstance(entry, dict)}
+        live = params.get("Route")
+        # A card lists every active route, one per direction: the output is
+        # only the one whose name is an output port.
+        live_names = (
+            {entry.get("name") for entry in live if isinstance(entry, dict)} if isinstance(live, list) else set()
+        )
+        current = params.get("Profile")
+        current_index = (
+            current[0].get("index") if isinstance(current, list) and current and isinstance(current[0], dict) else None
+        )
+        card = str(props.get("api.alsa.card.name") or props.get("alsa.card_name") or "")
+        outputs = [
+            route
+            for route in routes
+            if isinstance(route, dict)
+            and route.get("direction") == "Output"
+            and route.get("available") != "no"
+            and route.get("profiles")
+        ]
+        video = [route for route in outputs if _is_video(route)]
+        # The live route is a copy with the current volume: match it by name.
+        active = next((route for route in outputs if route.get("name") in live_names), None)
+        form = _form(props, routes, active)
+        if video:
+            chosen = video
+        else:
+            # The port playing plus any other port the card confirms: a PC's
+            # line out is a choice even while the card plays on S/PDIF. An
+            # unconfirmed sibling is the same physical device (a headset's two
+            # jacks), so it is not listed twice.
+            chosen = [
+                route
+                for route in outputs
+                if (active is not None and route.get("name") == active.get("name")) or route.get("available") == "yes"
+            ]
+        for route in chosen:
+            index = _best_profile(route, by_index, current_index)
+            if index is None:
+                continue
+            profile = by_index.get(index) or {}
+            sink = by_card.get((card, _profile_suffix(str(profile.get("name") or ""))))
+            add_route(obj, route, profile, index, sink, form)
+
+    # Two monitors of the same model share a name: the port tells them apart.
+    counts = {}
+    for entry in entries:
+        counts[entry["label"]] = counts.get(entry["label"], 0) + 1
+    for entry in entries:
+        if counts.get(entry["label"], 0) > 1 and entry["detail"]:
+            entry["label"] = f"{entry['label']} · {entry['detail']}"
+
+    # A sink the cards do not expose as a port (a virtual or combined one).
+    for sink in sinks:
+        if sink.get("id") in covered:
+            continue
+        entries.append(
+            {
+                "kind": "sink",
+                "sink": sink.get("id"),
+                "label": str(sink.get("nickname") or sink.get("description") or sink.get("name") or ""),
+                "detail": str(sink.get("profile") or ""),
+                "icon": "",
+                "form": "",
+                "active": sink.get("id") == default_id,
+            }
+        )
+    return entries
 
 
 def _stream(obj: dict) -> dict | None:
@@ -252,12 +492,21 @@ def parse_dump(text: str) -> dict:
         "sinks": sinks,
         "sources": sources,
         "streams": streams,
+        "outputs": _outputs(objects, sinks, default_sink),
         "error": None,
     }
 
 
 def _empty(error: str) -> dict:
-    return {"defaultSink": None, "defaultSource": None, "sinks": [], "sources": [], "streams": [], "error": error}
+    return {
+        "defaultSink": None,
+        "defaultSource": None,
+        "sinks": [],
+        "sources": [],
+        "streams": [],
+        "outputs": [],
+        "error": error,
+    }
 
 
 def state(run: Runner = run_text) -> dict:
@@ -320,6 +569,31 @@ def move_stream(stream: int, sink: str, *, run: Runner = run_text) -> dict:
     return {"ok": True, "action": "move-stream", "stream": stream, "sink": str(sink)}
 
 
+def set_output(device: int, profile: int, name: str, *, run: Runner = run_text) -> dict:
+    """Switch a card's output port (`wpctl set-profile`) and make the sink it
+    exposes the default one. `name` is the profile's name
+    (`output:hdmi-stereo-extra1`); its suffix names the new sink."""
+    if run(["wpctl", "set-profile", str(device), str(profile)]) is None:
+        return _unsupported("set-output", "wpctl", "wireplumber")
+    suffix = _profile_suffix(name)
+    for _attempt in range(10):
+        listing = run(["pactl", "list", "short", "sinks"]) or ""
+        for line in listing.splitlines():
+            fields = line.split("\t")
+            if len(fields) >= 2 and fields[1].endswith(suffix):
+                if run(["pactl", "set-default-sink", fields[1]]) is None:
+                    return _unsupported("set-output", "pactl", "libpulse")
+                return {"ok": True, "action": "set-output", "device": int(device), "profile": name, "sink": fields[1]}
+        time.sleep(0.1)
+    return {
+        "ok": False,
+        "action": "set-output",
+        "device": int(device),
+        "profile": name,
+        "error": "the new sink did not appear",
+    }
+
+
 def set_default(node: int, *, run: Runner = run_text) -> dict:
     """Make a sink or a source (its node `id`) the default device."""
     if run(["wpctl", "set-default", str(node)]) is None:
@@ -330,6 +604,7 @@ def set_default(node: int, *, run: Runner = run_text) -> dict:
 USAGE = (
     "usage: audio state | volume <sink|source|id> <0-100|+n|-n> | mute <sink|source|id>"
     " | default <id> | move <stream-serial> <sink-name>"
+    " | output <device-id> <profile-index> <profile-name>"
 )
 TARGETS = {"sink": DEFAULT_SINK, "source": DEFAULT_SOURCE}
 
@@ -358,6 +633,8 @@ def act(args: list[str], run: Runner = run_text) -> dict | None:
         return set_default(int(args[1]), run=run)
     if len(args) == 3 and args[0] == "move" and args[1].isdecimal() and args[2]:
         return move_stream(int(args[1]), args[2], run=run)
+    if len(args) == 4 and args[0] == "output" and args[1].isdecimal() and args[2].isdecimal() and args[3]:
+        return set_output(int(args[1]), int(args[2]), args[3], run=run)
     return None
 
 

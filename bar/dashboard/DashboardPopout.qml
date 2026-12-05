@@ -24,6 +24,10 @@ Item {
     property var timerEngine: null
     // The clock popup's widgets, in order (bar.ini `dashboardWidgets`).
     property string dashboardWidgets: ""
+    // The bar popup body for a widget key (the shell's own panel components).
+    property var panelFor: function (key) { return null }
+    // Asks the shell to refresh the data a tab needs when it comes up.
+    property var refreshFor: function (key) {}
 
     signal playerChosen(int index)
     signal settingsRequested()
@@ -58,10 +62,27 @@ Item {
         mediaStyle: root.mediaStyle
         timerEngine: root.timerEngine
         dashboardWidgets: root.dashboardWidgets
+        panelFor: root.panelFor
         mediaPanel: mediaComponent
         onPlayerChosen: function (index) { root.playerChosen(index) }
         onSettingsRequested: root.settingsRequested()
     }
+
+    // A tab that comes up (or the popup that opens on one) asks for its data.
+    // The engines that are always live (media, the clock) ignore the ask. The
+    // first ask waits for the dashboard's own completed handler, which lands on
+    // the first shown tab.
+    Connections {
+        target: panel
+
+        function onCurrentTabChanged() { root.refreshFor(panel.currentTab) }
+    }
+
+    onOpenChanged: if (root.open) root.refreshFor(panel.currentTab)
+    Component.onCompleted: Qt.callLater(function () {
+        if (root.open)
+            root.refreshFor(panel.currentTab)
+    })
 
     Timer {
         interval: 2000

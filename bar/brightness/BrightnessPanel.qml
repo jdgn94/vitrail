@@ -141,7 +141,7 @@ Item {
                     size: "sm"
                     from: 0
                     to: 100
-                    stepSize: 1
+                    stepSize: root.step
                     wheelStep: root.step
                     value: monitor.row.readable ? monitor.row.percent : 0
                     onMoved: function (value) { root.brightnessRequested(monitor.row.name, value) }

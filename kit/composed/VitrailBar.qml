@@ -107,6 +107,7 @@ Item {
         variant: root.frameVariant
         hole: root.layout.hole
         radius: root.layout.radius
+        fillet: root.layout.fillet
         tabs: (root.popupTab ? [root.popupTab] : []).concat(root.islandTabs).concat(root.tabs)
         opacityLevel: root.opacityLevel
     }

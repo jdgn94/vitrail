@@ -109,8 +109,8 @@ def element_ids() -> list[str]:
 
 def settings_registry() -> dict[str, str]:
     """Every element with a settings block, by id, and the file that draws it
-    (shell/pages/elements/registry.js)."""
-    source = (ROOT / "shell" / "pages" / "elements" / "registry.js").read_text(encoding="utf-8")
+    (bar/elements/registry.js)."""
+    source = (ROOT / "bar" / "elements" / "registry.js").read_text(encoding="utf-8")
     block = source.split("var FILES = {", 1)[1].split("\n}", 1)[0]
     return dict(re.findall(r'"([\w-]+)": "([\w]+\.qml)"', block))
 
@@ -127,8 +127,8 @@ class ElementSettingsTests(unittest.TestCase):
         registry = settings_registry()
         for element in element_ids():
             with self.subTest(element=element):
-                self.assertIn(element, registry, "no settings file in shell/pages/elements/registry.js")
-                path = ROOT / "shell" / "pages" / "elements" / registry[element]
+                self.assertIn(element, registry, "no settings file in bar/elements/registry.js")
+                path = ROOT / "bar" / "elements" / registry[element]
                 self.assertTrue(path.exists(), f"{path.relative_to(ROOT)} is missing")
                 text = path.read_text(encoding="utf-8")
                 self.assertIn(f'elementId: "{element}"', text)
@@ -136,18 +136,18 @@ class ElementSettingsTests(unittest.TestCase):
 
     def test_the_directory_lists_every_block_for_the_shell(self) -> None:
         # Quickshell does not import a component's folder implicitly when a
-        # Loader loads it by URL, so shell/pages/elements/qmldir is what makes the
+        # Loader loads it by URL, so bar/elements/qmldir is what makes the
         # block compile in the real shell (tests/fixtures/editor_smoke.qml).
-        qmldir = (ROOT / "shell" / "pages" / "elements" / "qmldir").read_text(encoding="utf-8")
+        qmldir = (ROOT / "bar" / "elements" / "qmldir").read_text(encoding="utf-8")
         listed = dict(re.findall(r"(?m)^(\w+) 1\.0 (\w+\.qml)$", qmldir))
         for element, name in settings_registry().items():
             with self.subTest(element=element):
                 self.assertEqual(listed.get(name.split(".qml")[0]), name)
         self.assertIn("BarElementSection", listed)
         self.assertIn("DisksBootList", listed)
-        for path in sorted((ROOT / "shell" / "pages" / "elements").glob("*.qml")):
+        for path in sorted((ROOT / "bar" / "elements").glob("*.qml")):
             with self.subTest(file=path.name):
-                self.assertIn(path.stem, listed, "add the file to shell/pages/elements/qmldir")
+                self.assertIn(path.stem, listed, "add the file to bar/elements/qmldir")
 
     def test_the_registry_never_names_an_element_the_bar_does_not_know(self) -> None:
         known = set(element_ids()) | {"clock"}  # the clock is its own dashboard
@@ -162,35 +162,39 @@ class ElementSettingsTests(unittest.TestCase):
             with self.subTest(element=element):
                 self.assertIn(element, icons, "no icon in bar/widgets.js")
                 self.assertRegex(table, rf"(?m)^\s+{icons[element]}:", "icon missing from kit/icons.js")
-        section = (ROOT / "shell" / "pages" / "elements" / "BarElementSection.qml").read_text(encoding="utf-8")
+        section = (ROOT / "bar" / "elements" / "BarElementSection.qml").read_text(encoding="utf-8")
         self.assertIn('icon: section.titled ? Elements.icon(section.elementId) : ""', section)
         # The registry is the one place: no block names its own glyph.
         for element, name in settings_registry().items():
-            block = (ROOT / "shell" / "pages" / "elements" / name).read_text(encoding="utf-8")
+            block = (ROOT / "bar" / "elements" / name).read_text(encoding="utf-8")
             with self.subTest(element=element):
                 self.assertNotRegex(block, r"(?m)^    icon:")
-        editor = (ROOT / "bar" / "desktop" / "BarEditTab.qml").read_text(encoding="utf-8")
+        editor = (ROOT / "bar" / "desktop" / "BarLayoutTab.qml").read_text(encoding="utf-8")
         self.assertIn("Elements.icon(entry)", editor)
         self.assertNotIn("widget: {", editor, "a second icon table in the editor")
 
-    def test_the_blocks_live_in_the_settings_window(self) -> None:
-        # One window: the elements' blocks are a tab of Settings → Bar; the
-        # editor keeps the arrangement (order, chips, dividers).
-        page = (ROOT / "shell" / "pages" / "BarPage.qml").read_text(encoding="utf-8")
-        self.assertIn('key: "elements"', page)
-        self.assertIn("BarElementsTab {", page)
-        self.assertIn('label: page.t("bar.tab.elements")', page)
-        tab = (ROOT / "shell" / "pages" / "BarElementsTab.qml").read_text(encoding="utf-8")
-        self.assertIn("ElementBlock {", tab)
-        self.assertIn("Elements.PAGE_GROUPS", tab)
-        editor = (ROOT / "bar" / "desktop" / "BarEditTab.qml").read_text(encoding="utf-8")
-        for marker in ("BarPreview {", 'Layouts.groups("bar")', "editorBarEdge"):
+    def test_each_element_opens_its_block_in_a_dialog(self) -> None:
+        # The editor arranges the bar; a row's gear opens that element's block
+        # in a dialog, and the bar's own settings stay in Settings → Bar.
+        layout = (ROOT / "bar" / "desktop" / "BarLayoutTab.qml").read_text(encoding="utf-8")
+        for marker in (
+            "BarPreview {",
+            'Layouts.groups("bar")',
+            "editorBarEdge",
+            "editorBarConfigure-",
+            "ElementDialog {",
+            "openElement(",
+        ):
             with self.subTest(marker=marker):
-                self.assertIn(marker, editor)
-        self.assertNotIn("ElementSettings {", editor)
-        self.assertFalse((ROOT / "bar" / "desktop" / "ElementsTab.qml").exists())
-        self.assertFalse((ROOT / "bar" / "settings").exists())
+                self.assertIn(marker, layout)
+        dialog = (ROOT / "bar" / "desktop" / "ElementDialog.qml").read_text(encoding="utf-8")
+        for marker in ("ElementBlock {", 'root.t("bar.widget." + root.elementId)'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, dialog)
+        self.assertFalse((ROOT / "bar" / "desktop" / "BarElementsTab.qml").exists())
+        self.assertFalse((ROOT / "bar" / "desktop" / "BarTab.qml").exists())
         main = (ROOT / "shell" / "main.qml").read_text(encoding="utf-8")
+        self.assertIn('key: "bar", group:', main)
         self.assertNotIn('key: "bar-elements"', main)
         self.assertFalse((ROOT / "shell" / "pages" / "BarElementsPage.qml").exists())
 
@@ -225,8 +229,7 @@ class ElementContractTests(unittest.TestCase):
     def test_every_element_is_wired_in_the_shell_and_the_settings(self) -> None:
         shell = (ROOT / "bar" / "shell.qml").read_text(encoding="utf-8")
         page = "".join(
-            path.read_text(encoding="utf-8")
-            for path in sorted((ROOT / "shell" / "pages" / "elements").glob("*Settings.qml"))
+            path.read_text(encoding="utf-8") for path in sorted((ROOT / "bar" / "elements").glob("*Settings.qml"))
         )
         gear = (ROOT / "tests" / "test_popup_gear.py").read_text(encoding="utf-8")
         for element in element_ids():

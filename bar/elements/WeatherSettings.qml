@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/weather/weather.js" as Weather
+import "../kit"
+import "../kit/base"
+import "../weather/weather.js" as Weather
 
 // weather element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -40,8 +40,8 @@ BarElementSection {
             Layout.fillWidth: true
             icon: "place"
             label: weatherCity.modelData
-            foreground: palette.foreground
-            muted: palette.muted
+            foreground: colors.foreground
+            muted: colors.muted
 
             VitrailButton {
                 objectName: "weatherCityRemove"
@@ -103,9 +103,9 @@ BarElementSection {
             { key: "imperial", label: weatherSection.t("bar.weather.units.imperial") }
         ]
         current: prefs.weatherUnits || "metric"
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.weatherUnits = key }
     }
 
@@ -126,9 +126,9 @@ BarElementSection {
             })
         }
         current: String(Weather.intervalMinutes(prefs.weatherInterval))
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.weatherInterval = Number(key) }
     }
 }

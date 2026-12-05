@@ -7,8 +7,11 @@ apart from the user's pictures; `wallpaperDir` overrides it). Prefs:
 `wallpaperType` (one kind at a time), `wallpaperSelection` ("|"-joined, same
 kind), `wallpaper` (on screen), `wallpaperInterval` (min), `wallpaperOrder`
 (sequential / random), `systemColor` (colour of the whole system: "" =
-from the wallpaper, a hex = fixed; the old `wallpaperSeed` migrates into it),
-`wallpaperMode` (frame / screen fit, shared by all kinds).
+from the wallpaper, a hex = fixed; the old `wallpaperSeed` migrates into it).
+The picture always covers the whole screen and never moves (one fit, owned by
+the shell; there is no per-fit preference). It is drawn sharp to the very
+edges: no mask, no rounded corner and no blur copy. The `glass` blur belongs to
+the bar and to the optional frame border, never to the wallpaper.
 
 The settings window (qml6) cannot touch files: it writes requests
 `wallpaperImport` / `wallpaperRemove` = "<nonce>|path|path…" (the nonce makes
@@ -26,7 +29,7 @@ overwrite, skip identical content, and remember each source's hash in
 the first remaining.
 
 - Picking another kind replaces the selection; same kind toggles (one stays).
-- Settings page: settings first (fit, effect, transition and its length, system
+- Settings page: settings first (effect, transition and its length, system
   colour, rotation order, interval select, rotation-order strip), then one
   block per output, then the library. The system colour sits under the
   animation length: Automatic (a chip carrying the first letter of its own
@@ -100,8 +103,9 @@ path into a stable spec — kind, duration ±15 %, origin, seed — so both outp
 showing the same picture animate together and a picture keeps its animation
 when it returns. `random` picks between ink and outline from that hash.
 
-The shader lives inside the wallpaper's layered `media` item, whose effects
-(`MultiEffect` blur and the rounded hole mask) draw it. Two gotchas:
+The shader lives inside the wallpaper's layered `media` item, which one
+`MultiEffect` draws full-rect (no blur copy and no mask: the picture reaches
+the screen edges). Two gotchas:
 
 - A `visible` binding on a child of that hidden layer never updates (the layer
   renders hidden children, but Qt does not re-evaluate their `visible`). Fade

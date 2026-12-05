@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
+import "../kit"
+import "../kit/base"
 
 // pomodoro element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -22,8 +22,8 @@ BarElementSection {
         to: VitrailTokens.ranges.pomodoroWork.max
         stepSize: VitrailTokens.ranges.pomodoroWork.step
         value: prefs.pomodoroWork
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.pomodoroWork = value
     }
 
@@ -37,8 +37,8 @@ BarElementSection {
         to: VitrailTokens.ranges.pomodoroRest.max
         stepSize: VitrailTokens.ranges.pomodoroRest.step
         value: prefs.pomodoroRest
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.pomodoroRest = value
     }
 
@@ -51,8 +51,8 @@ BarElementSection {
         to: VitrailTokens.ranges.pomodoroCycles.max
         stepSize: VitrailTokens.ranges.pomodoroCycles.step
         value: prefs.pomodoroCycles
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.pomodoroCycles = value
     }
 
@@ -66,8 +66,8 @@ BarElementSection {
         to: VitrailTokens.ranges.timerMinutes.max
         stepSize: VitrailTokens.ranges.timerMinutes.step
         value: prefs.timerMinutes
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.timerMinutes = value
     }
 }

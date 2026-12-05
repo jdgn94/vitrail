@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/updates/updates.js" as Updates
+import "../kit"
+import "../kit/base"
+import "../updates/updates.js" as Updates
 
 // updates element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -30,9 +30,9 @@ BarElementSection {
             })
         }
         current: String(Updates.intervalMinutes(prefs.updatesInterval))
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.updatesInterval = Number(key) }
     }
 
@@ -40,14 +40,14 @@ BarElementSection {
         Layout.fillWidth: true
         label: updatesSection.t("bar.updates.source.official")
         description: updatesSection.t("bar.updates.source.official.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailSwitch {
             objectName: "updatesOfficial"
             checked: Updates.enabledSources(prefs.updatesSources).indexOf("official") >= 0
-            foreground: palette.foreground
-            accent: palette.primary
+            foreground: colors.foreground
+            accent: colors.primary
             onToggled: function (value) {
                 prefs.updatesSources = Updates.withSource(prefs.updatesSources, "official", value)
             }
@@ -58,14 +58,14 @@ BarElementSection {
         Layout.fillWidth: true
         label: updatesSection.t("bar.updates.source.aur")
         description: updatesSection.t("bar.updates.source.aur.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailSwitch {
             objectName: "updatesAur"
             checked: Updates.enabledSources(prefs.updatesSources).indexOf("aur") >= 0
-            foreground: palette.foreground
-            accent: palette.primary
+            foreground: colors.foreground
+            accent: colors.primary
             onToggled: function (value) {
                 prefs.updatesSources = Updates.withSource(prefs.updatesSources, "aur", value)
             }
@@ -76,14 +76,14 @@ BarElementSection {
         Layout.fillWidth: true
         label: updatesSection.t("bar.updates.source.flatpak")
         description: updatesSection.t("bar.updates.source.flatpak.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailSwitch {
             objectName: "updatesFlatpak"
             checked: Updates.enabledSources(prefs.updatesSources).indexOf("flatpak") >= 0
-            foreground: palette.foreground
-            accent: palette.primary
+            foreground: colors.foreground
+            accent: colors.primary
             onToggled: function (value) {
                 prefs.updatesSources = Updates.withSource(prefs.updatesSources, "flatpak", value)
             }
@@ -101,9 +101,9 @@ BarElementSection {
             { key: "yay", label: "yay" }
         ]
         current: prefs.updatesAurHelper || "auto"
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.updatesAurHelper = key }
     }
 }

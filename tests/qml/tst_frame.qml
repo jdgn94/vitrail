@@ -33,6 +33,31 @@ TestCase {
         var l = Frame.layout(none, docked, "bottom", sizes)
         compare(l.hole, { left: 0, top: 0, right: 0, bottom: 36 })
         compare(l.radius, 0)
+        // No screen corners, but the cards docked into the frame (the bar's
+        // islands, its popups) still round like the windows.
+        compare(l.fillet, 14)
+    }
+
+    // Frame none: a card docked into it keeps square corners where it meets
+    // the screen edge and rounds only the corners away from it (window radius).
+    function test_docked_cards_round_only_their_free_corners_without_a_frame() {
+        var screen = { left: 0, top: 0, right: 0, bottom: 0 }
+        // An island in the middle of the top edge: its top corners are on the
+        // screen edge (square), its bottom corners are free (rounded).
+        compare(Frame.holePath(200, 100, screen, 0,
+                               [{ edge: "top", rect: Qt.rect(60, 0, 80, 30), reveal: 1 }], 10),
+                "M0 0 A0 0 0 0 1 0 0 L60 0 A0 0 0 0 1 60 0 L60 20 A10 10 0 0 0 70 30"
+                + " L130 30 A10 10 0 0 0 140 20 L140 0 A0 0 0 0 1 140 0 L200 0 A0 0 0 0 1 200 0"
+                + " L200 100 A0 0 0 0 1 200 100 L0 100 A0 0 0 0 1 0 100 Z")
+        // One flush with the screen's end: that whole side stays square.
+        compare(Frame.holePath(200, 100, screen, 0,
+                               [{ edge: "top", rect: Qt.rect(0, 0, 120, 30), reveal: 1 }], 10),
+                "M0 30 A0 0 0 0 1 0 30 L110 30 A10 10 0 0 0 120 20 L120 0 A0 0 0 0 1 120 0"
+                + " L200 0 A0 0 0 0 1 200 0 L200 100 A0 0 0 0 1 200 100 L0 100 A0 0 0 0 1 0 100 Z")
+        // A rounded screen corner (frame "corners") still takes its tab's fillets.
+        verify(Frame.holePath(200, 100, screen, 10,
+                              [{ edge: "top", rect: Qt.rect(60, 0, 80, 30), reveal: 1 }], 10)
+               .indexOf("A10 10") >= 0)
     }
 
     function test_floating_bar_sits_inside_the_frame() {

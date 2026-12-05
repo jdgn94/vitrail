@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/elements.js" as Elements
+import "../kit"
+import "../kit/base"
+import "../elements.js" as Elements
 
-// One bar element's block in the Bar category's Elements tab: its glyph and title,
+// One bar element's block in the Bar tab's Elements sub-tab: its glyph and title,
 // the "only while active" switch every element has, and (as children) its own
 // options (settings/<Id>Settings.qml). `elementId` is the element's id in
 // bar/widgets.js and the one its popup's gear opens; the glyph is the
@@ -13,7 +13,7 @@ Section {
     id: section
 
     property string elementId: ""
-    property var palette
+    property var colors
     property var prefs
     property var strings
     // ~/.cache/vitrail: the Disks block reads the bar's drive list from it.
@@ -35,14 +35,14 @@ Section {
 
     icon: section.titled ? Elements.icon(section.elementId) : ""
     title: section.titled ? section.t("bar.widget." + section.elementId) : ""
-    foreground: section.palette.foreground
-    accent: section.palette.primary
+    foreground: section.colors.foreground
+    accent: section.colors.primary
 
     VitrailSettingRow {
         Layout.fillWidth: true
         label: section.t("bar.elements.showMode")
-        foreground: section.palette.foreground
-        muted: section.palette.muted
+        foreground: section.colors.foreground
+        muted: section.colors.muted
 
         VitrailSegmented {
             objectName: "showMode"
@@ -51,8 +51,8 @@ Section {
                 { key: "active", label: section.t("bar.elements.showMode.active") }
             ]
             current: Elements.showMode(section.activeOnly, section.elementId)
-            foreground: section.palette.foreground
-            accent: section.palette.primary
+            foreground: section.colors.foreground
+            accent: section.colors.primary
             onSelected: function (key) {
                 section.prefs.barActiveOnly = Elements.withShowMode(section.activeOnly, section.elementId, key)
             }

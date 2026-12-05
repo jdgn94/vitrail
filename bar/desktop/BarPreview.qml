@@ -26,9 +26,11 @@ Item {
     property var strings: ({})
     // The drop the drag is heading for ({ kind, group, chip }), if any.
     property var target: null
-    // The bar's edge and style (bar.ini `barEdge`, `barStyle`) and opacity.
+    // The bar's edge and style (bar.ini `barEdge`, `barStyle`), the screen
+    // frame's style when it has borders, and the opacity.
     property string edge: "left"
     property string variant: ""
+    property string frameVariant: ""
     property real opacityLevel: VitrailTokens.opacity
     // The shell's own element components and visibility rule
     // (bar/shell.qml): the preview wears the bar's live faces, not a stand-in.
@@ -40,12 +42,28 @@ Item {
     readonly property real densityScale: root.doc && VitrailTokens.density[root.doc.density] !== undefined
                                          ? VitrailTokens.density[root.doc.density] : 1
     readonly property int gap: Math.round(VitrailTokens.gap(root.style.gap) * root.densityScale)
-    readonly property var layout: Frame.layout(VitrailStyle.resolve("frame", ""), root.style, root.edge, {
+    readonly property var frameStyle: VitrailStyle.resolve("frame", root.frameVariant)
+    readonly property var layout: Frame.layout(root.frameStyle, root.style, root.edge, {
         frame: VitrailTokens.frame,
         bar: VitrailTokens.bar,
         gap: root.gap,
         radius: VitrailTokens.radius
     })
+    // The bar's side of the frame: where the screen edge is for this strip.
+    readonly property string side: root.vertical ? (root.edge === "left" ? "left" : "right")
+                                                 : (root.edge === "top" ? "top" : "bottom")
+    // A docked, non-islands bar IS the frame's thick side; the strip is then
+    // the frame itself (one shape, one tint). Anything else leaves the frame
+    // as the border band at the edge, with the bar drawn inside it.
+    readonly property bool frameIsBar: root.style.docked && !root.style.islands
+    readonly property bool frameDrawn: root.frameStyle.border === true || root.frameIsBar
+    // What the frame leaves open on the bar's side: the bar itself when it is
+    // the frame, the border when the frame stays a border.
+    readonly property var frameHole: {
+        var hole = { left: 0, top: 0, right: 0, bottom: 0 }
+        hole[root.side] = root.frameIsBar ? VitrailTokens.bar : root.layout.hole[root.side]
+        return hole
+    }
     // The strip's distance from the box (0 docked) and its inner padding.
     readonly property real inset: root.layout.bar.margin
     readonly property real pad: root.layout.bar.padding + root.gap
@@ -190,12 +208,25 @@ Item {
         scale: root.fit
         transformOrigin: Item.TopLeft
 
+        // The screen frame at the bar's edge, when it has borders or when the
+        // docked bar is its thick side: the strip wears the bar's real frame.
+        VitrailFrame {
+            objectName: "barPreviewFrame"
+            anchors.fill: parent
+            visible: root.frameDrawn
+            variant: root.frameVariant
+            hole: root.frameHole
+            radius: root.layout.radius
+            fillet: root.layout.fillet
+            opacityLevel: root.opacityLevel
+        }
+
         // A floating bar is its own rounded island; a docked one is part of
         // the frame (square, flush); an islands bar draws one per group.
         VitrailSurface {
             objectName: "barPreviewSurface"
             anchors.fill: parent
-            visible: !root.style.islands
+            visible: !root.style.islands && !root.frameIsBar
             style: VitrailTokens.surfaceMode
             radius: root.style.docked ? 0 : VitrailTokens.radius
             tint: VitrailTokens.color("surface")

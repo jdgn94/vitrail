@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import "registry.js" as Registry
 
-// One element's settings in the Bar category's Elements tab: the block file
-// that draws it (`<Id>Settings.qml`, from registry.js), handed the palette,
+// One element's settings in the Bar tab's Elements sub-tab: the block file
+// that draws it (`<Id>Settings.qml`, from registry.js), handed the colours,
 // the preferences and the words, and the one signal a block may raise (a
 // shared setting that lives on another tab of the page).
 //
@@ -13,7 +13,7 @@ ColumnLayout {
     id: root
 
     property string elementId: ""
-    property var palette
+    property var colors
     property var prefs
     property var strings: ({})
     // ~/.cache/vitrail: the Disks block reads the bar's drive list there.
@@ -35,8 +35,8 @@ ColumnLayout {
 
         Binding {
             target: loader.item
-            property: "palette"
-            value: root.palette
+            property: "colors"
+            value: root.colors
             when: loader.item !== null
         }
 

@@ -144,3 +144,115 @@ a single window, keeping the options the Bar category already had.
   gear scroll), `tst_editor_bar_columns.qml` (columns, drag across, preview
   above), editor smoke (the preview's live components), and a smoke check that
   the Elements tab renders.
+
+## Phase 5 — the bar's whole settings in the editor (2026-11-28)
+
+Asked for: every bar setting that lived in the settings window moved to the
+bar's own settings (the editor's Bar tab), separated by tabs within the Bar
+category; the settings window loses them; the preview exactly like the screen,
+frame borders included, inert.
+
+- The Bar tab (`bar/desktop/BarTab.qml`) now has its own strip: **Layout**,
+  **Elements**, **Frame and panels**, **Notifications**, **OSD**, **Widgets**,
+  **Background**, **Capture**. `BarLayoutTab.qml` keeps the arrangement,
+  `BarElementsTab.qml` + `bar/elements/` keep the blocks, `BarSettings.qml`
+  carries the settings pages moved from `shell/pages/BarPage.qml` (deleted).
+- The settings window has no Bar category: the rail entry, the page, the search
+  entries and the now-unused words are gone.
+- Preference reads and writes go through `bar/desktop/editorprefs.js` again
+  (booleans/numbers coerced, writes through `vitrail.cli config set`).
+- The preview follows the bar's edge and draws the screen frame at that edge
+  (`frameVariant` + `VitrailFrame`, the frame is the bar when it is docked and
+  not islands). It shows the shell's live element components, only the entries
+  the bar would draw, and is inert.
+- Gears open the editor on the Bar tab's Elements sub-tab, on the element's
+  block (`startDesktopEdit(screen, "bar", id)`).
+
+## Phase 6 — the final shape of the bar configuration (2026-11-28)
+
+Asked for: the bar-wide switches inside Bar options; the settings tabs back in
+the settings window; the element rows centred with a gear that opens that
+element's settings dialog; no sub-tabs; the preview exactly like the screen.
+
+- The **Bar tab** of the editor has no sub-tabs: the preview, one column of
+  bar options (now including Monitor, Density, Hide on fullscreen and Drag to
+  reorder), and the three element columns. Rows are centred; each row's gear
+  (`editorBarConfigure-<id>`) opens `bar/desktop/ElementDialog.qml` with that
+  element's block, and a popup's gear opens the editor on the same dialog.
+- **Settings → Bar** is back with its six tabs (Frame and panels,
+  Notifications, OSD, Widgets, Background, Capture) in
+  `shell/pages/BarPage.qml`; the elements' blocks are not a page there.
+- `bar/desktop/BarTab.qml`, `BarElementsTab.qml` and `BarSettings.qml` are
+  gone; `BarLayoutTab.qml` is the editor's Bar tab.
+- The preview follows the bar's edge and draws the frame at that edge when it
+  has borders (a docked, non-islands bar is the frame's thick side).
+
+## Phase 7 — the output menu (2026-12-04)
+
+- `vitrail.audio state` gains `outputs`: one row per physical output. A card's
+  HDMI/DisplayPort ports are each a row (two monitors, two choices); any other
+  card is one row on the port it plays on (an analog output and its S/PDIF
+  sibling are the same speakers). `form` says what the device is (monitor,
+  headphones, Bluetooth, speakers) from the port, the card's hints and its
+  headset input.
+- `output <device> <profile-index> <profile-name>` switches a port and makes
+  the sink it exposes the default. The chosen profile keeps the card's input
+  when it has one (duplex), so choosing an output no longer loses the mic.
+- The OSD's device card and the volume popup's output chooser use the list,
+  with the device glyph and the radio. The three OSD cards read their list when
+  they open (outputs, microphones and the displays' brightness), not in the
+  background; an answer identical to the last one changes nothing, so selecting
+  a device never rebuilds the rows. A name longer than its row shows in a
+  tooltip beside the list (right, or left when there is no room), level with
+  its row, so it covers no other option.
+- The popup's device menus (the output and input choosers, and a stream's
+  "play on") keep their option array until its content changes, and read it
+  again when the menu opens; the 250 ms snapshot poll no longer rebuilds an
+  open list.
+
+## Phase 8 — per-app output menu and the missing analog port (2026-12-05)
+
+- A non-video card lists its playing port plus every port it marks available, so
+  a PC playing on S/PDIF still offers its analog line out. An unconfirmed
+  sibling port (a headset's second jack) is not a second choice.
+- A right click on an app's volume row in the OSD opens `bar/osd/StreamMenu.qml`
+  beside the card: **Default** (the global sink) and every output the card
+  shows (ports included, so both monitors are choices). A live sink moves every
+  stream of the app with `pactl move-sink-input`; an inactive port is switched
+  first (`audio output`) and the app follows the new default. The app's current
+  output comes from the snapshot's streams. The menu is drawn by its own
+  `VitrailLiquid`/`VitrailLiquidSkin`, like the card it comes from, is in the
+  OSD window's mask, and joins the card's hover while it is used.
+- The OSD, volume-popup and brightness sliders pass their wheel step as the
+  slider's `stepSize`, so a high-resolution wheel accumulates partial turns
+  into whole steps (5 % by default) instead of moving 1 % at a time.
+
+## Phase 9 — rows, modal colours and the clock's popup widgets (2026-12-05)
+
+Asked for: the editor rows with the glyph and name on the left and the controls
+flush right; the element dialogs following the theme colours; and the clock
+popup configured with any widget, each tab showing that widget's popup body with
+its own style.
+
+- [x] Row layout (`BarLayoutTab.qml`): the leading and trailing spacers are
+  gone; a single flexible space after the label pushes the switch, the group
+  selector, the gear and the arrows against the right edge.
+- [x] Element dialog colours: `palette` collides with `Item.palette` (Qt 6.12);
+  a binding to a plain JS object arrives `undefined` and every slider/switch
+  fell back to black. The contract is `colors` from `BarLayoutTab` →
+  `ElementDialog` → `ElementBlock` → `BarElementSection`/`DisksBootList` and
+  every `<Id>Settings.qml`. The card reaches the theme's opacity instead of
+  `opacity * 0.83`.
+- [x] Clock popup: `dashboardWidgets` can hold the dashboard's own five or any
+  bar element with a popup body (`panel: true` in `bar/widgets.js`). The tab
+  loads the element's own `<Id>Panel.qml` through `DashboardPopout.panelFor`
+  (the shell's `dashboardPanelFor`); the shell keeps that reader on while the
+  tab is on screen (`dashboardShows` / `dashboardTab`) and refreshes it on the
+  tab change (`dashboardRefresh` → `refreshPopupData`). Empty still means the
+  five.
+- [x] Tests: row placement and dialog colour in the QML suite; the dashboard
+  extra page and its registry naming; `tst_clock_widgets`; the new
+  `tests/fixtures/dashboard_smoke.qml` (a real offscreen Quickshell process
+  loads an extra panel and sees the refresh ask); `test_dashboard_widgets.py`
+  for the registry, the shell mapping and the data readers.
+- Verification: 1574 Python, 1820 QML, 126 smoke checks, all green.

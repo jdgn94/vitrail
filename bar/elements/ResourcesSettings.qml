@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/resources/resources.js" as Resources
+import "../kit"
+import "../kit/base"
+import "../resources/resources.js" as Resources
 
 // resources element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -23,8 +23,8 @@ BarElementSection {
         to: VitrailTokens.ranges.resourcesInterval.max
         stepSize: VitrailTokens.ranges.resourcesInterval.step
         value: Resources.interval(prefs.resourcesInterval)
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.resourcesInterval = value
     }
 
@@ -45,9 +45,9 @@ BarElementSection {
             return { key: mode, label: resourcesSection.t("bar.resources.bar." + mode) }
         })
         current: Resources.barMode(prefs.resourcesBar)
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.resourcesBar = key }
     }
 
@@ -60,9 +60,9 @@ BarElementSection {
             return { key: mode, label: resourcesSection.t("bar.resources.units." + mode) }
         })
         current: Resources.unitsMode(prefs.resourcesUnits)
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.resourcesUnits = key }
     }
 

@@ -32,8 +32,15 @@ Item {
     readonly property var source: root.snapshot.defaultSource || null
     readonly property var sinks: root.snapshot.sinks || []
     readonly property var sources: root.snapshot.sources || []
-    readonly property var sinkOptions: Volume.deviceOptions(root.sinks)
-    readonly property var sourceOptions: Volume.deviceOptions(root.sources)
+    // The device lists are kept still: the snapshot polls, but a fresh array
+    // on every poll would rebuild an open menu (and jump). They change only
+    // when their content does, and are read when a menu opens.
+    property var sinkOptions: []
+    property var sourceOptions: []
+    // The output choices: the card ports (both monitors) and the sinks no port
+    // represents; before the CLI lists ports, the sinks themselves.
+    property var outputOptions: []
+    readonly property var activeOutput: Volume.activeOutput(root.snapshot)
     // The listed streams' ids: it changes only when the list does, so the
     // rows (and a slider being dragged) survive a poll.
     property var streamIds: []
@@ -59,9 +66,34 @@ Item {
             root.streamIds = ids
     }
 
-    onSnapshotChanged: root.syncStreams()
+    // The same content is not a change: a new array would rebuild the list.
+    function sameOptions(a, b) {
+        return JSON.stringify(a) === JSON.stringify(b)
+    }
+
+    function refreshDeviceLists() {
+        if (!root.ready)
+            return
+        var outputs = Volume.outputOptions(root.snapshot)
+        if (!root.sameOptions(outputs, root.outputOptions))
+            root.outputOptions = outputs
+        var sinks = Volume.deviceOptions(root.sinks)
+        if (!root.sameOptions(sinks, root.sinkOptions))
+            root.sinkOptions = sinks
+        var sources = Volume.deviceOptions(root.sources)
+        if (!root.sameOptions(sources, root.sourceOptions))
+            root.sourceOptions = sources
+    }
+
+    onSnapshotChanged: {
+        root.syncStreams()
+        root.refreshDeviceLists()
+    }
     onHideSilentChanged: root.syncStreams()
-    Component.onCompleted: root.syncStreams()
+    Component.onCompleted: {
+        root.syncStreams()
+        root.refreshDeviceLists()
+    }
 
     implicitWidth: 360
     implicitHeight: body.implicitHeight
@@ -172,6 +204,7 @@ Item {
                         options: root.sinkOptions
                         current: Volume.streamSink(line.stream)
                         outputLabel: root.t("bar.volume.sendTo")
+                        onOutputOpened: root.refreshDeviceLists()
                         onVolumeRequested: function (value) { root.audioAction(Volume.volumeArgs(line.stream.id, value)) }
                         onMuteRequested: root.audioAction(Volume.muteArgs(line.stream.id))
                         onOutputRequested: function (key) {
@@ -185,17 +218,33 @@ Item {
         }
 
         VitrailSelect {
+            id: outputSelect
+
             objectName: "outputDevice"
 
             Layout.fillWidth: true
-            visible: root.ready && root.sinkOptions.length > 0
+            visible: root.ready && root.outputOptions.length > 0
             label: root.t("bar.volume.output")
-            options: root.sinkOptions
-            current: root.sink ? String(root.sink.id) : ""
-            onSelected: function (key) { root.audioAction(Volume.defaultArgs(key)) }
+            options: root.outputOptions
+            current: root.activeOutput ? Volume.outputKey(root.activeOutput)
+                                       : (root.sink ? String(root.sink.id) : "")
+            onExpandedChanged: if (outputSelect.expanded) root.refreshDeviceLists()
+            onSelected: function (key) {
+                var entry = Volume.outputByKey(root.snapshot, key)
+                if (entry && entry.kind === "route") {
+                    // A port of the card: switch it, and its sink becomes the
+                    // default (vitrail.audio output).
+                    root.audioAction(["output", String(entry.device), String(entry.profile),
+                                      String(entry.profileName)])
+                    return
+                }
+                root.audioAction(Volume.defaultArgs(entry ? String(entry.sink) : key))
+            }
         }
 
         VitrailSelect {
+            id: inputSelect
+
             objectName: "inputDevice"
 
             Layout.fillWidth: true
@@ -203,6 +252,7 @@ Item {
             label: root.t("bar.volume.input")
             options: root.sourceOptions
             current: root.source ? String(root.source.id) : ""
+            onExpandedChanged: if (inputSelect.expanded) root.refreshDeviceLists()
             onSelected: function (key) { root.audioAction(Volume.defaultArgs(key)) }
         }
 

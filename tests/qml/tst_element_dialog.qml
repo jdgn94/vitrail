@@ -1,22 +1,22 @@
 import QtQuick
 import QtTest
-import "../../shell/pages"
+import "../../bar/desktop"
 import "../../kit"
-import "../../shell/pages/elements/registry.js" as Registry
 
-// Settings → Bar → Elements: one block per bar element, the clock's included,
-// each with its own options; a popup's gear lands on its block.
+
+// The element's settings dialog: a row's gear opens the block of that one
+// element, so every configurable element has its own panel.
 TestCase {
     id: testCase
 
-    name: "BarElementsTab"
+    name: "ElementDialog"
     when: windowShown
     visible: true
     width: 1000
     height: 900
 
     VitrailPalette {
-        id: palette
+        id: theme
     }
 
     // What the blocks read: the settings window's preferences (bar.ini).
@@ -70,12 +70,12 @@ TestCase {
     }
 
     Component {
-        id: tabComponent
+        id: dialogComponent
 
-        BarElementsTab {
+        ElementDialog {
             width: 960
             height: 860
-            palette: testCase.palette
+            colors: theme
             prefs: mockPrefs
             strings: ({})
         }
@@ -83,57 +83,59 @@ TestCase {
 
     function initTestCase() {
         VitrailTokens.configure({
-            surface: palette.surface,
-            surfaceHigh: palette.surfaceHigh,
-            foreground: palette.foreground,
-            muted: palette.muted,
-            primary: palette.primary,
-            accentForeground: palette.accentForeground,
-            info: palette.info,
-            infoForeground: palette.infoForeground,
-            error: palette.error,
-            errorForeground: palette.errorForeground
+            surface: theme.surface,
+            surfaceHigh: theme.surfaceHigh,
+            foreground: theme.foreground,
+            muted: theme.muted,
+            primary: theme.primary,
+            accentForeground: theme.accentForeground,
+            info: theme.info,
+            infoForeground: theme.infoForeground,
+            error: theme.error,
+            errorForeground: theme.errorForeground
         }, true, "glass", ({}))
     }
 
-    function make(properties) {
-        var tab = createTemporaryObject(tabComponent, testCase, properties || {})
-        verify(tab !== null)
+    function make(elementId) {
+        var dialog = createTemporaryObject(dialogComponent, testCase, { elementId: elementId })
+        verify(dialog !== null)
         wait(120)
-        return tab
+        return dialog
     }
 
-    function test_every_element_with_a_block_is_on_the_page() {
-        var tab = make()
-        var ids = Registry.ids()
-        verify(ids.length >= 21)
+    function test_an_element_opens_its_own_block() {
+        var dialog = make("volume")
+        verify(dialog.visible)
+        verify(findChild(dialog, "volumeStep") !== null)
+        verify(findChild(dialog, "volumePercent") !== null)
+        verify(findChild(dialog, "showMode") !== null)
+    }
+
+    function test_the_block_draws_with_the_theme_colours() {
+        var dialog = make("volume")
+        var slider = findChild(dialog, "volumeStep")
+        verify(slider !== null)
+        // The dialog hands the theme to the block; a shadowed `palette`
+        // member left these black instead of the theme's colours.
+        compare(String(slider.accent), String(theme.primary))
+        compare(String(slider.foreground), String(theme.foreground))
+    }
+
+    function test_every_configurable_element_has_a_panel() {
+        var ids = ["volume", "brightness", "weather", "market", "disks", "clock", "pomodoro"]
         for (var i = 0; i < ids.length; i++) {
-            verify(findChild(tab, "barElementBlock-" + ids[i]) !== null,
-                   "no block for " + ids[i])
+            var dialog = make(ids[i])
+            verify(dialog.visible, "no dialog for " + ids[i])
+            dialog.elementId = ""
+            wait(10)
         }
     }
 
-    function test_the_blocks_carry_their_own_options() {
-        var tab = make()
-        verify(findChild(tab, "volumeStep") !== null)
-        verify(findChild(tab, "volumePercent") !== null)
-        verify(findChild(tab, "dashboardWidgetToggle-calendar") !== null)
-        verify(findChild(tab, "weatherUnits") !== null)
-        verify(findChild(tab, "disksIgnoreAdd") !== null)
-    }
-
-    function test_the_groups_keep_their_headings() {
-        var tab = make()
-        var sound = findChild(tab, "barElementBlock-volume")
-        verify(sound !== null)
-        // The block renders its glyph and title, as the old page did.
-        verify(sound.titled)
-    }
-
-    function test_a_gear_scrolls_to_its_block() {
-        var tab = make({ focusElement: "clock" })
-        var scroller = findChild(tab, "barElementsScroller")
-        verify(scroller !== null)
-        verify(scroller.contentY > 0, "the page did not scroll to the clock: " + scroller.contentY)
+    function test_closing_the_dialog_leaves_no_block() {
+        var dialog = make("volume")
+        var closed = 0
+        dialog.closed.connect(function () { closed += 1 })
+        findChild(dialog, "elementDialogClose").clicked()
+        compare(closed, 1)
     }
 }

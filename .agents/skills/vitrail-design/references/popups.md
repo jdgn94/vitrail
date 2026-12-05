@@ -17,6 +17,8 @@ outer corners, same tint as the frame, no seam or edge line at the base).
   depth, so it grows out of the island), `swell` multiplies the fillet radius.
   `VitrailBar.popupLook` (a `VitrailLiquid.look`, null while closed) drives the
   popup tab; callers own the look of their own tabs.
+- The tab's fillets use `layout.fillet` (the window radius) even when the frame
+  has no rounded corners; a corner that lands on a screen edge stays square.
 - The popup layer draws only the content; its `VitrailSurface` is hidden.
 - Placement (`bar/shell.qml`, `popupCard`): cross-axis flush at
   `hole[edge]`; along the bar `Frame.popupAlong()`: centred on the anchor;
@@ -120,11 +122,14 @@ timeline, ratios), `motion.smooth`.
 - center: `ClockButton` (SystemClock; "HH\nMM" on a vertical bar) → popup
   kind `dashboard` → `DashboardPopout`, whose header is the big clock and the
   localized date, then the calendar tab (MonthGrid with month paging and a
-  "today" button), weather, performance and media. The card sizes to the tab
-  on screen: `Dashboard.qml`'s `StackLayout` sets
-  `Layout.preferredHeight` from `pageFor[currentIndex]` (its default is the
-  tallest child, which padded the shorter tabs); switching tabs or
-  losing/regaining media re-sizes the card.
+  "today" button), weather, performance and media, plus any bar element with a
+  popup body (`panel: true` in `bar/widgets.js`): that tab loads the element's
+  own `<Id>Panel.qml` with the shell's data, and the shell keeps the reader on
+  while the tab is on screen (even if the element is not in the bar). The
+  dashboard's own five are the default when `dashboardWidgets` is empty. The
+  card sizes to the tab on screen: `Dashboard.qml`'s `StackLayout` sets
+  `height` from the current page (an unknown panel scrolls inside the fixed
+  card); switching tabs or losing/regaining media re-sizes the content.
 - end: tray, the connection chip (`network`, `bluetooth`, `vpn`, `profile`,
   one pill while they are neighbours), battery, keyboard layout and power.
   Each button has its own popup: `NetworkPanel`, `VpnPanel` and

@@ -8,9 +8,9 @@ sección está completa se borra.
 
 Código en `bar-foundation`. Verificar con el bar corriendo:
 
-- [ ] Ajustes → Barra → Elementos: la fila "Sample" lleva una flecha que abre su bloque, con el selector "Siempre / Solo cuando está activo".
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento: la fila "Sample" lleva una flecha que abre su bloque, con el selector "Siempre / Solo cuando está activo".
 - [ ] Añadir `sample` a la barra desde el editor (clic derecho → Editar, mostrarlo): aparece el botón; al pasar el ratón el tooltip dice "Instantánea de ejemplo n.º N" y debajo el detalle.
-- [ ] Un clic abre el popup con el número de la instantánea y la hora; el engranaje abre Ajustes → Barra → Elementos, desplazado al bloque "Sample".
+- [ ] Un clic abre el popup con el número de la instantánea y la hora; el engranaje abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento, desplazado al bloque "Sample".
 - [ ] Con "Solo cuando está activo" el botón sigue visible mientras haya datos; ejecutar `chmod a-w ~/.cache/vitrail` y esperar un minuto tras caducar la caché (5 min): el botón desaparece; restaurar permisos y reaparece.
 - [ ] Con el elemento fuera de la barra (oculto, el estado por defecto) no hay ningún proceso `python3 -m vitrail.sample` en `ps`.
 - [ ] Rueda y clic central sobre el botón no rompen nada (la base los emite; el sample no los usa).
@@ -20,7 +20,7 @@ Código en `bar-foundation`. Verificar con el bar corriendo:
 Código en `bar-volume-ui`. Con la barra corriendo, una aplicación reproduciendo sonido (un vídeo o `mpv`) y una segunda salida (auriculares, HDMI o USB):
 
 - [ ] Mostrar `volume` desde el editor de la barra (está oculto por defecto): aparece el icono; el tooltip dice el nombre de la salida y debajo "N%" (o "Silenciado (N%)").
-- [ ] Rueda arriba/abajo sobre el icono sube/baja el volumen en el paso de Ajustes → Barra → Elementos → Volume (5 % por defecto); el tooltip y el icono siguen el cambio en pocos segundos; no pasa de 100 % ni baja de 0 %.
+- [ ] Rueda arriba/abajo sobre el icono sube/baja el volumen en el paso de Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Volume (5 % por defecto); el tooltip y el icono siguen el cambio en pocos segundos; no pasa de 100 % ni baja de 0 %.
 - [ ] Clic central silencia y vuelve a activar la salida; el icono cambia a "silenciado".
 - [ ] Clic abre el popup: el deslizador maestro, con el nombre de la salida y su silencio, mueve el volumen real (`wpctl get-volume @DEFAULT_AUDIO_SINK@`); arrastrar no hace saltar el deslizador hacia atrás.
 - [ ] Hay una fila por la aplicación que suena, con su icono, su deslizador y su silencio; mover el deslizador cambia solo el volumen de esa aplicación.
@@ -28,7 +28,7 @@ Código en `bar-volume-ui`. Con la barra corriendo, una aplicación reproduciend
 - [ ] Los selectores de dispositivo de salida y de entrada cambian el dispositivo por defecto (`wpctl status`); el interruptor "Silenciar el micrófono" silencia y activa el micrófono por defecto.
 - [ ] Pausar el vídeo y activar Ajustes → Volume → "Ocultar flujos en silencio": su fila desaparece del popup; al reanudar, vuelve. Con la opción apagada la fila pausada sigue.
 - [ ] "Mostrar el nivel" escribe el porcentaje junto al icono (y lo quita mientras está silenciado).
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos, desplazado al bloque "Volume".
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento, desplazado al bloque "Volume".
 - [ ] Parar PipeWire (`systemctl --user stop pipewire pipewire-pulse wireplumber`, y `socket` si reactiva): el icono queda en gris/silenciado sin error, el popup dice que no puede leer el servidor de audio y no muestra deslizadores; rueda y clic central no hacen nada; al reiniciarlo todo vuelve solo.
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.audio` en `ps`.
 
@@ -46,28 +46,28 @@ PATH=/tmp/vitrail-fake-updates:$PATH bin/vitrail-bar &
 ```
 
 - [ ] Mostrar `updates` desde el editor de la barra (está oculto por defecto): aparece el icono con "4"; el tooltip dice "4 actualizaciones" y debajo las fuentes que tienen alguna.
-- [ ] Con el modo "Solo cuando está activo" (el valor por defecto de este elemento en Ajustes → Barra → Elementos) el botón desaparece a cero: dejar los tres scripts imprimiendo nada (solo `#!/bin/sh`), esperar un ciclo y el icono se va; volver a poner las líneas y reaparece.
+- [ ] Con el modo "Solo cuando está activo" (el valor por defecto de este elemento en Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento) el botón desaparece a cero: dejar los tres scripts imprimiendo nada (solo `#!/bin/sh`), esperar un ciclo y el icono se va; volver a poner las líneas y reaparece.
 - [ ] Clic abre el popup: un bloque por fuente con su recuento y sus filas `nombre  versión → versión`; con más de cinco filas en una fuente, las cinco primeras y "y N más".
 - [ ] Cada bloque con filas ofrece "Actualizar": abre kitty con `sudo pacman -Syu`, `paru -Sua` o `flatpak update -y` según la fuente (nada se ejecuta desde la barra). El botón de refrescar vuelve a lanzar el snapshot.
 - [ ] Renombrar `/tmp/vitrail-fake-updates/flatpak` y esperar: el bloque de Flatpak queda a cero con una línea tranquila que dice "flatpak is not installed", y las otras fuentes siguen listadas.
 - [ ] Cambiar el nombre de un paquete por otro (mismo número total) no debe notificar; añadir una línea nueva sí, una sola vez, con el recuento, y su botón "Ver actualizaciones" abre este popup. El primer snapshot tras arrancar la barra no notifica aunque haya actualizaciones, y con el elemento fuera de la barra tampoco hay aviso.
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.updates` en `ps`.
-- [ ] Ajustes → Barra → Elementos → Updates: el intervalo (60 min por defecto) cambia cada cuánto se comprueba; desactivar AUR quita su bloque y no ejecuta paru; el ayudante AUR automático usa paru si está, si no yay, y la elección explícita aparece en el comando de "Actualizar".
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque "Updates".
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Updates: el intervalo (60 min por defecto) cambia cada cuánto se comprueba; desactivar AUR quita su bloque y no ejecuta paru; el ayudante AUR automático usa paru si está, si no yay, y la elección explícita aparece en el comando de "Actualizar".
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque "Updates".
 
 ## Disks bar element (2026-11-21)
 
 Código en `bar-disks-ui`. Con la barra corriendo y un lápiz USB desmontado (o una tarjeta SD):
 
 - [ ] Mostrar `disks` desde el editor de la barra (está oculto por defecto): con una unidad conectada aparece el icono; el tooltip dice su etiqueta (o "N unidades") y debajo el espacio usado/total.
-- [ ] Con el modo "Solo cuando está activo" (el valor por defecto de este elemento en Ajustes → Barra → Elementos) el botón desaparece al desenchufar la unidad y vuelve al enchufarla.
-- [ ] Clic abre el popup: una tarjeta por unidad con su etiqueta, su tamaño, la barra usada/total y el punto de montaje ("Sin montar" si lo está). El engranaje abre Ajustes → Barra → Elementos ya desplazado al bloque "Disks".
+- [ ] Con el modo "Solo cuando está activo" (el valor por defecto de este elemento en Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento) el botón desaparece al desenchufar la unidad y vuelve al enchufarla.
+- [ ] Clic abre el popup: una tarjeta por unidad con su etiqueta, su tamaño, la barra usada/total y el punto de montaje ("Sin montar" si lo está). El engranaje abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque "Disks".
 - [ ] **Montar** ejecuta `udisksctl mount -b /dev/sdX` (sin root); la tarjeta pasa a "Montada en /run/media/…" y la barra de espacio se llena en el siguiente ciclo.
 - [ ] **Abrir** solo está activo con la unidad montada y abre su punto de montaje en el gestor de archivos del escritorio.
 - [ ] **Desmontar** la deja "Sin montar"; **Expulsar** solo está activo mientras está desmontada (`udisksctl power-off`) y la unidad puede retirarse.
 - [ ] Cada acción que el estado prohíbe (Montar con la unidad montada, Desmontar y Abrir sin montar, Expulsar con ella montada) está desactivada y debajo se lee el motivo; mientras una acción corre, todos los botones esperan.
 - [ ] Provocar un fallo (por ejemplo, `chmod -x $(command -v udisksctl)` o montar una unidad ya montada por otro usuario): el popup muestra una línea tranquila con el texto devuelto, sin cerrarse ni romper la barra; restaurar el permiso.
-- [ ] Ajustes → Barra → Elementos → Disks → "Unidades que ignorar": añadir la etiqueta o el UUID de una unidad conectada quita su tarjeta y, si era la única, el botón de la barra; quitarla de la lista la devuelve.
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Disks → "Unidades que ignorar": añadir la etiqueta o el UUID de una unidad conectada quita su tarjeta y, si era la única, el botón de la barra; quitarla de la lista la devuelve.
 - [ ] "Montar las unidades nuevas automáticamente" está apagado por defecto. Encendido, enchufar una unidad desmontada la monta sola en un ciclo; no se vuelve a montar mientras siga conectada, y al desenchufarla y volver a enchufarla se monta otra vez.
 - [ ] Con el elemento fuera de la barra y el automontaje apagado no hay ningún proceso `python3 -m vitrail.disks` en `ps`; con el automontaje encendido sí hay uno, aunque el elemento no esté en la barra.
 
@@ -78,7 +78,7 @@ Código en `bar-disks-design`. Con la barra corriendo, un lápiz USB y un disco 
 - [ ] El popup dibuja una tarjeta por unidad: icono USB y "Extraíble" o disco fijo e "Interno", nombre, modelo y sistema de archivos; la barra de ocupación con su porcentaje y el tamaño total al lado; "X de Y en uso" y el punto de montaje. Una unidad sin montar deja la pista vacía, sin porcentaje, y dice "Sin montar".
 - [ ] El color de la barra pasa del acento a naranja al 70 % y a rojo al 90 % (llenar el lápiz con `fallocate -l` para comprobarlo); el tooltip usa las mismas unidades (`GB`).
 - [ ] Una unidad interna no ofrece **Expulsar**; una extraíble montada lo tiene desactivado con "Desmonta la unidad antes de expulsarla".
-- [ ] Montar un disco interno al iniciar: con la barra ya corriendo una vez (crea `~/.cache/vitrail/disks.json`), Ajustes → Barra → Elementos → Disks → "Montar al iniciar" lista los discos internos con nombre, tamaño y un interruptor; activarlo escribe su UUID en `disksBootMount` (`~/.config/vitrail/bar.ini`). Desmontarlo, reiniciar la barra (`qs kill; qs -p bar/shell.qml &`): se monta solo una vez.
+- [ ] Montar un disco interno al iniciar: con la barra ya corriendo una vez (crea `~/.cache/vitrail/disks.json`), Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Disks → "Montar al iniciar" lista los discos internos con nombre, tamaño y un interruptor; activarlo escribe su UUID en `disksBootMount` (`~/.config/vitrail/bar.ini`). Desmontarlo, reiniciar la barra (`qs kill; qs -p bar/shell.qml &`): se monta solo una vez.
 - [ ] Sin `~/.cache/vitrail/disks.json` (borrarlo y reabrir Ajustes) la sección vuelve a la lista escrita a mano con su campo "Etiqueta, UUID o /dev/…".
 - [ ] Desenchufar el lápiz y volver a enchufarlo: la tarjeta desaparece y vuelve; con el automontaje encendido se monta otra vez.
 - [ ] **Abrir** en una unidad montada abre su punto de montaje en el gestor de archivos por defecto y cierra el popup.
@@ -93,8 +93,8 @@ Código en `bar-containers-ui`. Con la barra corriendo y docker o podman instala
 - [ ] Clic abre el popup: una fila por contenedor con su nombre, su imagen recortada, su estado y salud y sus puertos cuando los publica. Los fijados van primero y su chincheta está encendida.
 - [ ] Un contenedor parado ofrece **Iniciar** y **Registros**; uno en marcha ofrece **Detener** y **Registros** (nunca los dos de estado a la vez). Pulsar **Iniciar** lo arranca y el recuento de la barra sube en el siguiente ciclo; pulsar **Detener** lo para y el recuento baja.
 - [ ] **Registros** abre `docker logs --tail 200 <id>` (o `podman logs --tail 200 <id>`) en la terminal de la barra (kitty), sin ejecutar nada más.
-- [ ] La chincheta de una fila la fija o la suelta; el popup la reordena al instante y el engranaje abre Ajustes → Barra → Elementos ya desplazado al bloque "Containers".
-- [ ] Ajustes → Barra → Elementos → Containers: el motor (`Automático`, `docker`, `podman`) cambia el que consulta el snapshot; con `docker` elegido en una máquina sin docker el popup muestra una línea tranquila con el motivo, no una lista vacía.
+- [ ] La chincheta de una fila la fija o la suelta; el popup la reordena al instante y el engranaje abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque "Containers".
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Containers: el motor (`Automático`, `docker`, `podman`) cambia el que consulta el snapshot; con `docker` elegido en una máquina sin docker el popup muestra una línea tranquila con el motivo, no una lista vacía.
 - [ ] "Contenedores fijados": añadir un nombre lo pone primero; quitarlo lo devuelve al orden del motor. Un contenedor renombrado pierde su fijado (el nombre antiguo queda listado como parado); volver a fijar el nombre nuevo lo arregla.
 - [ ] Con el modo "Solo cuando está activo" (el valor por defecto de este elemento) el botón desaparece en una máquina sin docker ni podman: no hay motor que contar. El popup, si se abriera por IPC, dice que se buscaron docker y podman.
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.containers` en `ps`.
@@ -107,8 +107,8 @@ auriculares o mando inalámbrico emparejado que UPower vea (`upower -e` lo lista
 
 - [ ] Mostrar `peripherals` desde el editor de la barra (está oculto por defecto): aparece el icono con el porcentaje más bajo de los dispositivos vistos; el tooltip dice su nombre y su nivel, y debajo los demás dispositivos ("Nombre 30% · Nombre 80%") o, si solo hay uno, su estado.
 - [ ] Con dos dispositivos, uno descargándose al 55 % y otro cargándose al 30 %, la barra muestra 55 % (el que se descarga manda); el icono del que se carga solo aparece cuando no queda ninguno descargándose.
-- [ ] Clic abre el popup: una fila por dispositivo con su icono de tipo, su barra de nivel, su porcentaje y su estado ("En carga", "Descargando", "Llena"), con "Quedan 4 h 30 min" cuando UPower lo sabe. El engranaje abre Ajustes → Barra → Elementos ya desplazado al bloque "Peripherals battery".
-- [ ] Ajustes → Barra → Elementos → Peripherals battery → *Dispositivos que ocultar*: marcar "Ratón" quita su fila del popup y, si era el más bajo, la barra pasa al siguiente porcentaje; desmarcarlo lo devuelve. "Auriculares" oculta el tipo `headphones` y "Mando" el `gamepad`.
+- [ ] Clic abre el popup: una fila por dispositivo con su icono de tipo, su barra de nivel, su porcentaje y su estado ("En carga", "Descargando", "Llena"), con "Quedan 4 h 30 min" cuando UPower lo sabe. El engranaje abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque "Peripherals battery".
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Peripherals battery → *Dispositivos que ocultar*: marcar "Ratón" quita su fila del popup y, si era el más bajo, la barra pasa al siguiente porcentaje; desmarcarlo lo devuelve. "Auriculares" oculta el tipo `headphones` y "Mando" el `gamepad`.
 - [ ] *Aviso de batería baja* (20 % por defecto, de 5 a 50): con un dispositivo descargándose por debajo del nivel, el icono y el número cambian al tono de aviso; por encima vuelven al normal. Un dispositivo cargándose no avisa aunque esté bajo (lleva el rayo y el tono primario).
 - [ ] Sin ningún dispositivo que informe de un porcentaje y con el modo "Solo cuando está activo" (el valor por defecto de este elemento), el botón desaparece de la barra; con "Siempre" se queda con el icono vacío y el tooltip "Ningún periférico informa de su batería". El popup, sin dispositivos, muestra una sola línea tranquila, no una tarjeta vacía.
 - [ ] Parar UPower (`systemctl stop upower`, y `systemctl start upower` al terminar): la barra se vacía, el popup dice que no puede leer las baterías y no se rompe nada.
@@ -118,23 +118,23 @@ auriculares o mando inalámbrico emparejado que UPower vea (`upower -e` lo lista
 Código en `bar-brightness-ui`. Con la barra corriendo, un portátil (panel interno) o un monitor externo por DDC/CI, y `hyprsunset` instalado:
 
 - [ ] Mostrar `brightness` desde el editor de la barra (está oculto por defecto): aparece el sol; el tooltip dice el nombre del monitor principal y debajo "N%".
-- [ ] Rueda arriba/abajo sobre el icono sube/baja el brillo del monitor principal en el paso de Ajustes → Barra → Elementos → Brightness (5 % por defecto); no pasa de 100 % ni baja de 0 %, y una vuelta rápida no lanza una orden por muesca (el escritor del OSD las agrupa).
+- [ ] Rueda arriba/abajo sobre el icono sube/baja el brillo del monitor principal en el paso de Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Brightness (5 % por defecto); no pasa de 100 % ni baja de 0 %, y una vuelta rápida no lanza una orden por muesca (el escritor del OSD las agrupa).
 - [ ] Clic abre el popup: una fila por monitor con su deslizador y su porcentaje. En el panel interno mueve el brillo real (`brightnessctl get`); en el externo, el valor DDC (`ddcutil getvcp 10 --bus N`).
 - [ ] **Monitor externo sin DDC** (o con el bus i2c sin permisos): su fila sale sin deslizador, con el motivo ("Esta pantalla no responde por DDC/CI" o el de acceso), nunca un deslizador muerto; los demás monitores siguen funcionando.
 - [ ] **Luz nocturna**: el interruptor enciende el filtro a la temperatura del deslizador; `hyprctl hyprsunset temperature` responde el valor. Bajarlo calienta la pantalla; subirlo a 6500 K la deja neutra.
 - [ ] **Horario fijo que cruza medianoche** (por ejemplo 20:00 → 07:00): con el interruptor encendido, a las 20:00 la pantalla se calienta y a las 07:00 vuelve a neutra; el popup muestra "Se enciende a las 20:00" o "Se apaga a las 07:00" según la hora. Dejar la barra corriendo y el popup cerrado: el cambio ocurre igual (una orden `vitrail.nightlight apply` por minuto como mucho).
 - [ ] **Horario de sol**: elegir "Del atardecer al amanecer" muestra el atardecer y el amanecer que trae el tiempo; el siguiente cambio coincide con esa hora. Sin datos de sol, se usan las horas fijas y el popup lo dice.
 - [ ] Apagar el interruptor devuelve la pantalla a neutra en el acto (`hyprctl hyprsunset identity get` → `true`).
-- [ ] Ajustes → Barra → Elementos → Brightness: el paso de la rueda, el interruptor, la temperatura y el horario (modo + horas) cambian lo mismo que el popup; una hora inválida marca el campo en error y no se guarda.
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Brightness: el paso de la rueda, el interruptor, la temperatura y el horario (modo + horas) cambian lo mismo que el popup; una hora inválida marca el campo en error y no se guarda.
 - [ ] Sin `hyprsunset`, el popup muestra una línea tranquila con el error y los monitores siguen ajustándose; no rompe la barra.
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque "Brightness".
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque "Brightness".
 - [ ] Con el elemento fuera de la barra y el interruptor apagado no hay ningún proceso `python3 -m vitrail.nightlight` en `ps` (el brillo de los monitores lo lee el OSD, que solo consulta `vitrail.cli brightness list` cuando hace falta); con el interruptor encendido solo corre el `apply` del horario una vez por minuto.
 
 ## Resources bar element (2026-11-22)
 
 Código en `bar-resources-ui`. Para tener un proceso ocupado, y deshacerlo: `yes > /dev/null &` (y `kill %1` al terminar); para uno que ignora SIGTERM: `bash -c 'trap "" TERM; sleep 600' &`.
 
-- [ ] Mostrar `resources` desde el editor de la barra (está oculto por defecto): dos barras finas (CPU y RAM) que se mueven; en una barra vertical caben sin desbordar. En Ajustes → Barra → Elementos → Resources, *En la barra* cambia a solo CPU, solo RAM y números; cada opción se aplica al momento.
+- [ ] Mostrar `resources` desde el editor de la barra (está oculto por defecto): dos barras finas (CPU y RAM) que se mueven; en una barra vertical caben sin desbordar. En Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Resources, *En la barra* cambia a solo CPU, solo RAM y números; cada opción se aplica al momento.
 - [ ] El tooltip dice «CPU x % · RAM y % · t °C» y debajo el disco libre y la velocidad de red (↓ ↑).
 - [ ] Abrir el popup: cinco gráficas que avanzan con cada lectura, con el valor actual y su unidad, y los cinco procesos más activos. Con `yes > /dev/null &` en marcha aparece arriba con ~100 % de CPU en pocos segundos.
 - [ ] **Terminar** en `yes`: desaparece de la lista en la lectura siguiente. Con el proceso que ignora SIGTERM: **Terminar** lo deja y el botón pasa a **Forzar cierre**; al pulsarlo pide «¿Seguro?» con una ✕ para cancelar (cancelar no mata nada); confirmar lo mata y se va. Ningún proceso muere sin un clic.
@@ -142,21 +142,21 @@ Código en `bar-resources-ui`. Para tener un proceso ocupado, y deshacerlo: `yes
 - [ ] En una máquina sin zona térmica (`ls /sys/class/thermal` vacío, o una VM): la barra y el tooltip no mencionan la temperatura y en el popup la gráfica de temperatura es una línea «No se encontró ningún sensor de temperatura…»; las demás gráficas siguen.
 - [ ] El intervalo de Ajustes (1–10 s) cambia el ritmo de la gráfica; *Unidades* en binario o decimal cambia KiB↔kB en memoria, disco y red.
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.resources` en `ps` (ni siquiera cada segundo); con él puesto y el popup cerrado hay uno cada intervalo, nunca dos a la vez.
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque «Resources».
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «Resources».
 
 ## Network usage bar element (2026-11-22)
 
 Código en `bar-netusage-ui`. Para una descarga de verdad: `curl -o /dev/null https://speed.cloudflare.com/__down?bytes=200000000` (o cualquier archivo grande), y para una subida, `dd if=/dev/zero bs=1M count=200 | curl -T - -o /dev/null https://speed.cloudflare.com/__up`.
 
 - [ ] Mostrar `netusage` desde el editor de la barra (está oculto por defecto): dos líneas cortas, ↓ y ↑, que se mueven con el tráfico; en una barra vertical caben sin desbordar.
-- [ ] En Ajustes → Barra → Elementos → Network usage, *En la barra* cambia entre las dos líneas, solo la bajada y solo la subida, y cada opción se aplica al momento. *Unidades* en binario cambia kB↔KiB en las velocidades y en los totales de hoy.
+- [ ] En Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Network usage, *En la barra* cambia entre las dos líneas, solo la bajada y solo la subida, y cada opción se aplica al momento. *Unidades* en binario cambia kB↔KiB en las velocidades y en los totales de hoy.
 - [ ] Durante la descarga real la línea ↓ sube en la barra y su curva en el popup; al terminar, la gráfica baja sola. El eje es el mismo para las dos direcciones (una subida grande también lo estira) y nunca hay una línea plana pegada al borde.
 - [ ] El tooltip dice «↓ x/s ↑ y/s» y debajo «Hoy: x recibidos · y enviados». Con el popup abierto, esas cifras son las mismas que las dos filas del popup.
 - [ ] **Cambio de día**: dejar el portátil dormido pasada la medianoche (o en una VM, `sudo date -s` al día siguiente y volver a la hora real): la primera lectura del día nuevo pone «Hoy» en 0 B, no en el total de ayer ni en un número negativo, y sigue contando desde ahí. Un salto de varios días hace lo mismo.
 - [ ] **Reinicio**: reiniciar el equipo el mismo día; los contadores del kernel vuelven a cero y «Hoy» tampoco resta (empieza de nuevo en esa dirección). El archivo `~/.cache/vitrail/netusage.json` guarda `{"date": "AAAA-MM-DD", "rx": …, "tx": …}`.
 - [ ] Sin ninguna interfaz de red (o con el sampler recién arrancado, sin contadores): la barra muestra «--» (nunca 0) y el popup una línea tranquila; la barra no se rompe. Una red inactiva sí muestra 0 B/s.
 - [ ] Con `netusage` y `resources` en la barra a la vez, `ps` muestra **un** `python3 -m vitrail.resources state --tick` por intervalo, nunca dos en paralelo ni un proceso propio del elemento de red; con ninguno de los dos, ninguno.
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque «Network usage».
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «Network usage».
 
 ## System health bar element (2026-11-22)
 
@@ -179,12 +179,12 @@ sudo umount /mnt/health && rm /tmp/health.img && sudo rmdir /mnt/health
 - [ ] Mostrar `health` desde el editor de la barra (está oculto por defecto): en una máquina sana el botón no se ve (modo "Solo cuando está activo"); con "Siempre" aparece el icono tranquilo y el tooltip dice «Todo está bien».
 - [ ] Lanzar el servicio fallido: en menos de un minuto (o al abrir el popup) aparece el icono de aviso; el tooltip dice «El servicio vitrail-health-test.service ha fallado». Con un solo problema no hay número.
 - [ ] El popup tiene una fila para ese servicio con su punto de severidad, el título, el detalle, **Registros** y **Arreglar**. **Registros** abre una terminal kitty con `journalctl --user -u vitrail-health-test.service`; **Arreglar** abre kitty con `systemctl --user restart …` (vuelve a fallar: sigue en la lista). Nada se ejecuta sin que se abra la terminal.
-- [ ] Montar la imagen casi llena: aparece una fila «Poco espacio en disco en /mnt/health» con el porcentaje libre y los tamaños, sin botones; el botón pasa a mostrar «2». Subir el umbral a 50 % en Ajustes → Barra → Elementos → System health hace aparecer también `/`; bajarlo a 1 % quita la imagen casi llena si tiene más de 1 % libre.
+- [ ] Montar la imagen casi llena: aparece una fila «Poco espacio en disco en /mnt/health» con el porcentaje libre y los tamaños, sin botones; el botón pasa a mostrar «2». Subir el umbral a 50 % en Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → System health hace aparecer también `/`; bajarlo a 1 % quita la imagen casi llena si tiene más de 1 % libre.
 - [ ] Desactivar «Espacio en disco» en los ajustes quita sus filas en cuanto se refresca; desactivar los cuatro deja la barra sin icono aunque haya servicios fallidos, y el popup dice «Todo está bien».
 - [ ] Deshacer los dos casos: el icono desaparece en el siguiente ciclo (o al pulsar el botón de refrescar del popup) y el popup muestra la línea tranquila, no una tarjeta vacía.
 - [ ] Opcional: escribir un error en `~/.config/hypr/` y `hyprctl reload`: aparece «Errores en la configuración de Hyprland» con el texto de `hyprctl configerrors` y un botón **Arreglar** (`hyprctl reload`) y otro **Registros** (`hyprctl configerrors`); revertir el cambio y recargar lo quita.
 - [ ] Un servicio del sistema fallido (`sudo systemd-run --unit=vitrail-health-test /bin/false`, deshacer con `sudo systemctl reset-failed vitrail-health-test.service`) sale con el tono de error (el icono cambia de color frente al aviso).
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque «System health».
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «System health».
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.health` en `ps`.
 - [ ] Un elemento de la barra que no cargue (no se puede provocar sin tocar el código: un error de compilación aborta toda la barra; solo se detecta el fallo al crear el componente) aparecería como «Un elemento de la barra no se pudo cargar», con los ids en el detalle; la señal está cubierta por `tests/qml/tst_bar_entry.qml`.
 
@@ -208,11 +208,11 @@ ffplay -f v4l2 /dev/video0        # o: pw-v4l2 ffplay /dev/video0
 - [ ] Lanzar la captura y terminarla con Ctrl+C: el punto **desaparece** solo, sin tocar nada (y con el modo "Siempre" vuelve el escudo).
 - [ ] Un reproductor (`pw-play`, un vídeo) y un medidor de volumen **no** encienden el punto; un navegador con la cámara solo presente (sin abrirla) tampoco.
 - [ ] Cámara: el punto aparece mientras `ffplay` la tiene abierta y el bloque dice «Cámara». Compartir pantalla: el bloque dice «Pantalla compartida» (no «Cámara»).
-- [ ] Ajustes → Barra → Elementos → Privacy: apagar «Vigilar el micrófono» y lanzar `pw-record` no enciende el punto ni muestra el bloque; apagar los tres deja la barra sin punto aunque haya capturas.
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Privacy: apagar «Vigilar el micrófono» y lanzar `pw-record` no enciende el punto ni muestra el bloque; apagar los tres deja la barra sin punto aunque haya capturas.
 - [ ] El selector «Color del punto» cambia el punto a rojo, acento o azul de la paleta al momento, y respeta el tema claro y el oscuro.
 - [ ] Con un solo proceso `pw-record` y dos aplicaciones más, el tooltip nombra las dos primeras y «y N más».
 - [ ] Sin PipeWire (`systemctl --user stop pipewire pipewire-pulse wireplumber`; volver a arrancarlos después) el popup dice la línea tranquila «No se puede leer PipeWire…» y el botón no muestra ningún punto.
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque «Privacy».
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «Privacy».
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.privacy` ni `pw-dump` en `ps`.
 
 ## Weather bar element (2026-11-22)
@@ -220,8 +220,8 @@ ffplay -f v4l2 /dev/video0        # o: pw-v4l2 ffplay /dev/video0
 Código en `bar-weather-ui`. Con la barra corriendo:
 
 - [ ] Mostrar `weather` desde el editor de la barra (está oculto por defecto): aparece el glifo de la condición y la temperatura redondeada con su unidad ("18 °C"); el tooltip dice «Madrid · Parcialmente nublado» y debajo «Máx 21° · Mín 10°».
-- [ ] Clic abre el popup: la lectura actual (condición, temperatura, máxima/mínima y viento cuando lo hay), la tira de las próximas doce horas y las cinco filas de los próximos días; el engranaje abre Ajustes → Barra → Elementos ya desplazado al bloque «Weather».
-- [ ] Ajustes → Barra → Elementos → Weather: añadir «Valencia» a las ciudades la ofrece en el selector del popup; elegirla escribe `weatherLocation=Valencia` en `weather.ini`, el snapshot se refresca y el tooltip y la temperatura pasan a Valencia. Quitarla de la lista la quita del selector sin cambiar la ciudad actual.
+- [ ] Clic abre el popup: la lectura actual (condición, temperatura, máxima/mínima y viento cuando lo hay), la tira de las próximas doce horas y las cinco filas de los próximos días; el engranaje abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «Weather».
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Weather: añadir «Valencia» a las ciudades la ofrece en el selector del popup; elegirla escribe `weatherLocation=Valencia` en `weather.ini`, el snapshot se refresca y el tooltip y la temperatura pasan a Valencia. Quitarla de la lista la quita del selector sin cambiar la ciudad actual.
 - [ ] Cambiar «Unidades» de métrico a imperial cambia la misma lectura a °F y el viento a mph en el siguiente snapshot (sin esperar al intervalo); volver a métrico la devuelve a °C y km/h.
 - [ ] Sin red con caché tibia (desconectar la red después de un snapshot bueno y esperar a que caduque el caché de 15 min): el botón sigue mostrando la última temperatura y el popup añade una línea tranquila «No se pudo actualizar el último pronóstico: …» sin perder horas ni días.
 - [ ] Ciudad desconocida (añadir «Atlantis» a las ciudades, elegirla): el popup muestra una línea tranquila con el motivo, no una traza ni una tarjeta vacía; con caché de otra ciudad mantiene la última lectura, y sin caché el botón desaparece en «Solo cuando está activo».
@@ -234,13 +234,13 @@ Código en `bar-market-ui`. Con la barra corriendo y conexión a internet:
 - [ ] Mostrar `market` desde el editor de la barra (oculto por defecto): aparece el precio de Bitcoin en euros y un icono de tendencia; el tooltip dice el símbolo y su cambio del día («BTC +1.37%») y debajo el resto de símbolos elegidos.
 - [ ] Clic abre el popup: una fila por símbolo con su nombre, su precio, la flecha y el porcentaje del día coloreados por el signo y su minigráfica; el botón de refrescar lleva al lado la edad («actualizado ahora mismo» o «actualizado hace 3 min»).
 - [ ] La línea pequeña «Precios de CoinGecko por internet» está al pie del popup. Ningún texto dice comprar ni vender.
-- [ ] Cambiar la moneda a USD en el popup (o en Ajustes → Barra → Elementos → Markets): los precios cambian a dólares y la edad vuelve a «ahora mismo»; volver a EUR los devuelve.
-- [ ] En Ajustes → Barra → Elementos → Markets, añadir `ethereum` a la lista: aparece una segunda fila en el popup, con otra minigráfica, y el tooltip del botón la nombra debajo del primer símbolo.
+- [ ] Cambiar la moneda a USD en el popup (o en Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Markets): los precios cambian a dólares y la edad vuelve a «ahora mismo»; volver a EUR los devuelve.
+- [ ] En Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Markets, añadir `ethereum` a la lista: aparece una segunda fila en el popup, con otra minigráfica, y el tooltip del botón la nombra debajo del primer símbolo.
 - [ ] Escribir un id que no existe (por ejemplo `no-existe`) y añadirlo: su fila dice «Sin precio» (no desaparece en silencio); si es el único símbolo, el popup muestra una línea tranquila y el botón queda sin precio.
 - [ ] Con caché caliente, desconectar la red y esperar a que caduque (5 min): el botón conserva el último precio, el popup dice «en caché · actualizado hace X min» y muestra una línea tranquila con el error; el elemento sigue visible.
 - [ ] Sin red y sin caché (`rm ~/.cache/vitrail/market.json`), con «Solo cuando está activo» el botón desaparece; con «Siempre» queda el icono y el tooltip dice que no hay datos de mercado.
 - [ ] El intervalo mínimo es 5 minutos (el del caché del módulo); el valor por defecto es 15. Abrir el popup o pulsar refrescar dentro de esos 5 minutos no lanza una petición nueva a CoinGecko.
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque «Markets».
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «Markets».
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.market` en `ps`.
 
 ## Downloads bar element (2026-11-22)
@@ -259,7 +259,7 @@ cd ~/Downloads && curl -L -o video.mp4.part https://sample-videos.com/video321/m
 - [ ] Clic abre el popup: una fila por descarga con el nombre, la barra, «midiendo» donde no hay total, el tamaño, la velocidad y el tiempo transcurrido; **Open folder** abre la carpeta, **Open file** está desactivado mientras el `.part` no se ha renombrado y **Cancel** está disponible.
 - [ ] Al terminar `wget`, el `.part` desaparece, la fila activa se va y la descarga pasa a **Recent** con su nombre final y su tamaño; **Open file** abre el archivo ya terminado.
 - [ ] **Cancel** sobre una descarga en marcha borra solo el `.part` (el archivo final no existe y no aparece en Recent); el popup se refresca y, si el programa sigue escribiendo, el archivo vuelve a aparecer.
-- [ ] Ajustes → Barra → Elementos → Downloads: bajar «Descargas recientes guardadas» a 0 vacía la lista de recientes del popup sin tocar los archivos; subirlo a 20 muestra las que el caché conserva. El engranaje del popup abre este mismo bloque.
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Downloads: bajar «Descargas recientes guardadas» a 0 vacía la lista de recientes del popup sin tocar los archivos; subirlo a 20 muestra las que el caché conserva. El engranaje del popup abre este mismo bloque.
 - [ ] Con el modo «Solo cuando está activo» (el valor por defecto) el botón desaparece al terminar todo y no hay descargas en curso; con «Siempre» queda el glifo con la barra vacía y el tooltip «No hay descargas».
 - [ ] Monte que se llena: crear un tmpfs pequeño y descargar dentro hasta agotarlo (`sudo mount -t tmpfs -o size=1M tmpfs /tmp/lleno && cd /tmp/lleno && wget -O grande.bin https://speed.hetzner.de/100MB.bin`). La descarga se queda sin espacio, el archivo deja de crecer y la fila sigue con el tamaño real (sin porcentaje si no había total); al desaparecer el `.part` no se inventa una entrada en Recent. `sudo umount /tmp/lleno` al terminar.
 - [ ] Con el elemento fuera de la barra no hay ningún proceso `python3 -m vitrail.downloads state` en `ps`; `python3 -m vitrail.downloads state` a mano imprime un solo objeto JSON (`active`, `recent`, `updated`) y sale con 0.
@@ -272,7 +272,7 @@ Código en `bar-pomodoro-ui`. Con la barra corriendo:
 - [ ] Arrancar un temporizador rápido de 5 min: el mismo botón pasa a `05:00 · Temporizador rápido`; el popup muestra su fila con pausa/reanudar y reset. Los botones de 5, 10 y 25 min arrancan un temporizador nuevo cada vez.
 - [ ] **Cerrar el popup con un temporizador de 5 min en marcha**: al volver a abrirlo el tiempo ha seguido bajando, y al llegar a cero el botón deja la barra y sale la notificación «Timer finished». La sesión del dashboard (pestaña Focus del reloj) muestra exactamente el mismo tiempo: es el mismo motor, no dos.
 - [ ] **Suspender el portátil a mitad de un temporizador y reanudarlo**: al volver, el motor se pone al día con las fases que pasaron (con el popup cerrado), el botón muestra el estado correcto y no hay dos cuentas atrás. Si el portátil estaba suspendido más tiempo que el pomodoro completo, la sesión queda terminada en lugar de girar en bucle.
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque «Pomodoro», donde los cuatro valores existentes (trabajo, descanso, rondas y minutos del temporizador) siguen siendo los mismos que en Ajustes → Bar → Widgets; cambiarlos no crea claves nuevas.
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «Pomodoro», donde los cuatro valores existentes (trabajo, descanso, rondas y minutos del temporizador) siguen siendo los mismos que en Ajustes → Bar → Widgets; cambiarlos no crea claves nuevas.
 - [ ] Con una sesión en marcha, quitar el elemento de la barra: la sesión sigue contando (el motor vive en el shell) y vuelve al mostrarlo.
 
 ## Notes bar element (2026-11-22)
@@ -282,9 +282,9 @@ Código en `bar-pomodoro-ui`. Con la barra corriendo:
 - [ ] Mostrar `notes` desde el editor de la barra (oculto por defecto): con notas aparece el glifo y el número (la cuenta); sin notas, el tooltip dice «Aún no hay notas» y con «Solo cuando está activo» el botón no ocupa sitio.
 - [ ] El tooltip dice «N notas» y debajo la primera línea de la nota más nueva.
 - [ ] **Añadir una nota desde el popup**: escribir en el campo y pulsar Enter; la nota aparece arriba en la lista con su primera línea y «ahora mismo», y en la misma tarjeta de notas del panel de notificaciones (un solo store en `misc.ini`, `quickNotes`). Reabrir el popup la conserva.
-- [ ] Con más notas que `notesPopupMax` (5 por defecto), el popup lista solo las más nuevas; subir el valor en Ajustes → Barra → Elementos → Notes hasta 20 las lista todas, y el store nunca guarda más de 20.
+- [ ] Con más notas que `notesPopupMax` (5 por defecto), el popup lista solo las más nuevas; subir el valor en Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Notes hasta 20 las lista todas, y el store nunca guarda más de 20.
 - [ ] Pulsar una fila abre el panel de notificaciones con la tarjeta de notas completa (donde se pueden borrar); el popup se cierra al hacerlo.
-- [ ] El engranaje del popup abre Ajustes → Barra → Elementos ya desplazado al bloque «Notes».
+- [ ] El engranaje del popup abre Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento ya desplazado al bloque «Notes».
 - [ ] Añadir una nota desde el panel de notificaciones y desde el popup: las dos aparecen en los dos sitios en el mismo orden, con su edad; no hay dos listas ni dos ficheros.
 
 ## P2.2 — Fuentes, iconos y cursor (2026-11-04)
@@ -706,9 +706,9 @@ Código en `bar-clipboard-ui`. Con la barra corriendo:
 - [ ] Clic abre el popup: las cinco copias más recientes (o el número de «Copias mostradas»), cada una con la vista previa rica del historial (texto con el estilo de origen, imagen o ruta); un clic en una entrada la vuelve a copiar con el mismo camino que `Super+V` y cierra el popup.
 - [ ] El botón **Abrir historial** cierra el popup y abre el panel completo, el mismo que `Super+V` (sin un segundo panel).
 - [ ] Copiar `password=secreto` y `https://usuario:clave@ejemplo.com`: el tooltip y las filas muestran la clave con su valor tapado (nunca la contraseña ni la clave); la vista previa rica de la entrada sigue mostrando el contenido al abrir el historial.
-- [ ] Ajustes → Barra → Elementos → Clipboard: bajar «Copias mostradas» a 1 deja una sola fila en el popup; subirlo a 10 muestra diez. El engranaje del popup abre este bloque.
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Clipboard: bajar «Copias mostradas» a 1 deja una sola fila en el popup; subirlo a 10 muestra diez. El engranaje del popup abre este bloque.
 - [ ] Mostrar `colorpicker` y pulsar el cuentagotas: `hyprpicker` toma el color bajo el puntero, se copia en el formato de la pestaña de colores y aparece el primero en el popup del selector. Hacerlo en cada monitor: el color tomado es el de la pantalla bajo el puntero y el popup se abre en la barra de ese monitor.
 - [ ] Clic derecho abre el popup: una cuadrícula de muestras con su hex; un clic en una copia ese hex y la deja en el portapapeles. El botón **Abrir paleta** cierra el popup y abre la pestaña de colores, el mismo panel que `Super+P`.
-- [ ] Ajustes → Barra → Elementos → Colour picker: «Colores mostrados» cambia entre 4 y 24 (12 por defecto) y el popup muestra ese número; el engranaje abre este bloque.
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Colour picker: «Colores mostrados» cambia entre 4 y 24 (12 por defecto) y el popup muestra ese número; el engranaje abre este bloque.
 - [ ] Un color no es una copia: tras elegir varios colores, el popup de `clipboardbar` y el historial (`Super+V`) no muestran esos colores como copias. Copiar una entrada del historial no cambia la lista de colores recientes del selector.
 - [ ] Con el elemento fuera de la barra no queda ningún proceso `cliphist list` periódico del elemento (el historial solo se lee al abrirlo) ni `hyprpicker` en `ps`.

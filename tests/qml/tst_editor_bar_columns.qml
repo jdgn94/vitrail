@@ -79,6 +79,23 @@ TestCase {
         verify(sx.x < cx.x && cx.x < ex.x)
     }
 
+    function test_a_row_puts_the_label_left_and_the_controls_right() {
+        var mode = makeMode()
+        var row = findChild(mode, "editorBarEntry-clock")
+        var label = findChild(mode, "editorBarLabel-clock")
+        var last = findChild(mode, "editorBarDown-clock")
+        verify(row !== null && label !== null && last !== null)
+        wait(40)
+        var labelX = label.mapToItem(row, 0, 0).x
+        var lastRight = last.mapToItem(row, 0, 0).x + last.width
+        // The glyph and the label hug the left edge...
+        verify(labelX < row.width * 0.35,
+               "the label is not on the left (" + labelX + " of " + row.width + ")")
+        // ...and the last control hugs the right one.
+        verify(lastRight >= row.width - 2,
+               "the controls are not on the right (" + lastRight + " of " + row.width + ")")
+    }
+
     function test_the_preview_sits_above_the_columns_and_stays() {
         var mode = makeMode()
         var preview = findChild(mode, "editorBarPreview")

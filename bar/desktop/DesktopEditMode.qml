@@ -55,6 +55,13 @@ Item {
     // The shell's element components and visibility rule, for the previews.
     property var componentFor: function (id) { return null }
     property var entryVisible: function (entry) { return true }
+    // The bar's preference model (bar/desktop/editorprefs.js): the settings
+    // tabs read and write it. The bar owns it, so a write persists.
+    property var prefs
+    // ~/.cache/vitrail: the Disks block reads the bar's drive list there.
+    property string cacheDir: ""
+    // The element whose block the Bar tab's Elements sub-tab has open.
+    property string element: ""
     // The live document while the editor is open: a write reaches it before
     // the preference file does, so two quick edits never lose a change.
     property string barText: ""
@@ -861,13 +868,16 @@ Item {
         }
 
         // The bar tab: its own look and the placement of its elements.
-        BarEditTab {
+        BarLayoutTab {
             objectName: "editorBarTab"
 
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.tab === "bar"
             strings: root.strings
+            prefs: root.prefs
+            cacheDir: root.cacheDir
+            element: root.element
             bar: root.bar
             monitors: root.monitors
             layoutText: root.barText

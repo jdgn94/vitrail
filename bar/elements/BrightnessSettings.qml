@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/brightness/brightness.js" as Brightness
+import "../kit"
+import "../kit/base"
+import "../brightness/brightness.js" as Brightness
 
 // brightness element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -23,8 +23,8 @@ BarElementSection {
         to: VitrailTokens.ranges.brightnessStep.max
         stepSize: VitrailTokens.ranges.brightnessStep.step
         value: prefs.brightnessStep
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.brightnessStep = value
     }
 
@@ -33,14 +33,14 @@ BarElementSection {
         icon: "bedtime"
         label: brightnessSection.t("bar.brightness.nightLight")
         description: brightnessSection.t("bar.brightness.nightLight.help")
-        foreground: palette.foreground
-        muted: palette.muted
+        foreground: colors.foreground
+        muted: colors.muted
 
         VitrailSwitch {
             objectName: "nightLightEnabled"
             checked: prefs.nightLightEnabled === true
-            foreground: palette.foreground
-            accent: palette.primary
+            foreground: colors.foreground
+            accent: colors.primary
             onToggled: function (value) { prefs.nightLightEnabled = value }
         }
     }
@@ -55,8 +55,8 @@ BarElementSection {
         to: Brightness.TEMPERATURE_MAX
         stepSize: Brightness.TEMPERATURE_STEP
         value: prefs.nightLightTemperature
-        foreground: palette.foreground
-        accent: palette.primary
+        foreground: colors.foreground
+        accent: colors.primary
         onMoved: prefs.nightLightTemperature = Math.round(value)
     }
 
@@ -78,9 +78,9 @@ BarElementSection {
             { key: "sun", label: brightnessSection.t("bar.brightness.schedule.sun") }
         ]
         current: Brightness.scheduleOf(prefs.nightLightSchedule).mode
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) {
             prefs.nightLightSchedule = Brightness.withMode(prefs.nightLightSchedule, key)
         }

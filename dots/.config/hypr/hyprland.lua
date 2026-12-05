@@ -154,11 +154,12 @@ hl.bind("PRINT", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call captu
 hl.bind(mod .. " + PRINT", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call capture open full"), { description = "screenshot/screen" })
 
 -- Vitrail's own windows (settings, gallery) run on the QML runtime, whose
--- class is generic. They open floating, centred: the class is matched alone
--- because the title is set after the window maps, too late for the rule.
+-- class is generic (qml6 names it org.qt-project.qml6). They open floating,
+-- centred: the class is matched alone because the title is set after the
+-- window maps, too late for the rule.
 hl.window_rule({
     name = "vitrail-float",
-    match = { class = "^org\\.qt-project\\.qml$" },
+    match = { class = "^org\\.qt-project\\.qml6?$" },
     float = true,
     center = true,
 })

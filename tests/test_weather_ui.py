@@ -33,7 +33,7 @@ class WeatherWiringTests(unittest.TestCase):
 
     def test_the_units_the_shell_offers_match_the_module(self) -> None:
         self.assertEqual(set(weather.UNITS), {"metric", "imperial"})
-        page = read("shell/pages/elements/WeatherSettings.qml")
+        page = read("bar/elements/WeatherSettings.qml")
         for unit in weather.UNITS:
             with self.subTest(unit=unit):
                 self.assertIn(f'objectName: "weatherUnits"', page)
@@ -44,7 +44,7 @@ class WeatherWiringTests(unittest.TestCase):
         self.assertRegex(read("bar/layouts.js"), r'DEFAULT_HIDDEN = \{ bar: \[[^\]]*"weather"')
 
     def test_the_settings_block_has_the_cities_the_units_and_the_interval(self) -> None:
-        page = read("shell/pages/elements/WeatherSettings.qml")
+        page = read("bar/elements/WeatherSettings.qml")
         self.assertIn('elementId: "weather"', page)
         for name in ("weatherCityAdd", "weatherCityRemove", "weatherUnits", "weatherInterval"):
             with self.subTest(name=name):

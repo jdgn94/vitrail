@@ -1,5 +1,5 @@
-# The bar element settings blocks, listed in the Settings window's Bar
-# category. A qmldir so a Loader resolves the sibling
+# The bar element settings blocks, listed in the in-place editor's Bar
+# tab. A qmldir so a Loader resolves the sibling
 # types (BarElementSection, DisksBootList) when a block is loaded by URL.
 
 BarElementSection 1.0 BarElementSection.qml

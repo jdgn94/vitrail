@@ -228,6 +228,26 @@ def _unique(path: Path) -> Path:
     return candidate
 
 
+# Retired: the wallpaper always covers the whole screen, so the old fit
+# preference holds a choice that no longer exists.
+RETIRED = {"wallpaperMode"}
+
+
+def _drop_retired(config: Path) -> bool:
+    """Removes the keys the shell stopped reading, from their new file and
+    from misc.ini (where a legacy settings.ini put a key the map no longer
+    names)."""
+    changed = False
+    for name in ("wallpaper", MISC):
+        path = config / f"{name}.ini"
+        lines = _read_text(path).splitlines()
+        kept = [line for line in lines if line.partition("=")[0].strip() not in RETIRED]
+        if kept != lines:
+            _replace(path, "\n".join(kept) + "\n")
+            changed = True
+    return changed
+
+
 LEGACY_DOCK_MAGNIFY = {"scale", "lift"}
 
 
@@ -326,7 +346,8 @@ def migrate(config: Path) -> bool:
     values, each file is written atomically, and the legacy file is renamed to
     its backup last. Returns whether there was anything to migrate.
     """
-    changed = _normalise_positions(config)
+    changed = _drop_retired(config)
+    changed = _normalise_positions(config) or changed
     changed = _normalise_dock_magnify(config) or changed
     changed = _normalise_cursor(config) or changed
     changed = _normalise_icon(config) or changed
@@ -353,4 +374,5 @@ def migrate(config: Path) -> bool:
     # split so the new fonts.ini is seen in the same pass.
     _normalise_cursor(config)
     _normalise_icon(config)
+    _drop_retired(config)
     return True

@@ -64,6 +64,38 @@ Scope {
     property string shownExt: ""
     property string hoverKind: ""
     property string pressedKind: ""
+    // The device row whose name is cut, for the tooltip over it.
+    property string hintText: ""
+    property var hintItem: null
+    // The app and row of the open output menu (null when it is closed). The
+    // shown group stays while the card animates out, as the card's content does.
+    property var streamGroup: null
+    property var streamShownGroup: null
+    property var streamRow: null
+
+    // Called by the device card: the row under the pointer, or "" when it
+    // left (or the name fits).
+    function deviceHint(text, item) {
+        root.hintText = text
+        root.hintItem = text === "" ? null : item
+    }
+
+    function openStreamMenu(group, rowItem) {
+        root.deviceHint("", null)
+        root.streamGroup = group
+        root.streamShownGroup = group
+        root.streamRow = rowItem
+    }
+
+    // The content stays until the liquid has closed (as the card's does).
+    function closeStreamMenu() {
+        root.streamGroup = null
+        root.deviceHint("", null)
+    }
+
+    // Closing the card (or switching sliders) leaves no row or menu behind.
+    onShownExtChanged: root.closeStreamMenu()
+    onExtKindChanged: if (root.extKind === "") root.closeStreamMenu()
 
     readonly property var all: ["volume", "mic", "brightness"]
     readonly property bool side: Osd.vertical(root.edge)
@@ -94,7 +126,7 @@ Scope {
     readonly property var panel: ({ x: holder.x, y: holder.y, width: holder.width, height: holder.height })
     // The hot zone counts only after the pointer dwelt on it.
     readonly property bool touching: dwell.ready || panelHover.hovered || cardHover.hovered
-                                     || root.pressedKind !== ""
+                                     || streamMenu.hovered || root.pressedKind !== ""
     readonly property bool open: root.mode !== "hidden"
 
     // The frame tab of the panel, for a docked bar's VitrailBar.tabs.
@@ -146,6 +178,9 @@ Scope {
         root.shownExt = kind
         root.extKind = kind
         extTimer.stop()
+        // The card's list comes from a snapshot read now, when it opens (the
+        // outputs, the microphones or the displays), not from a watcher.
+        root.controller.refreshCard(kind)
     }
 
     // A media key: only that slider, then it goes. A full panel stays as is.
@@ -200,7 +235,8 @@ Scope {
         id: extTimer
 
         interval: VitrailTokens.osd.extension
-        onTriggered: if (root.hoverKind === "" && !cardHover.hovered) root.extKind = ""
+        onTriggered: if (root.hoverKind === "" && !cardHover.hovered && !streamMenu.hovered)
+                         root.extKind = ""
     }
 
     DwellGate {
@@ -224,6 +260,14 @@ Scope {
         open: root.extKind !== "" && root.mode === "full"
     }
 
+    // The app's output menu leaves the card as the card leaves the panel.
+    VitrailLiquid {
+        id: streamLiquid
+
+        animated: root.animated
+        open: root.streamGroup !== null
+    }
+
     PanelWindow {
         id: window
 
@@ -244,6 +288,7 @@ Scope {
 
             Region { item: liquid.shown ? holder : null }
             Region { item: extLiquid.shown ? card : null }
+            Region { item: root.streamGroup !== null ? streamMenu : null }
         }
 
         // The invisible hot zone on the screen edge.
@@ -442,6 +487,73 @@ Scope {
             }
         }
 
+        // An app's outputs, opened with a right click on its volume: the same
+        // island and liquid reveal as the card it comes from.
+        VitrailLiquidSkin {
+            anchors.fill: parent
+            visible: streamLiquid.shown && streamMenu.anchorItem !== null
+            edge: root.edge
+            rect: Qt.rect(streamMenu.x, streamMenu.y, streamMenu.width, streamMenu.height)
+            origin: streamMenu.anchor
+            source: Qt.rect(card.x, card.y, card.width, card.height)
+            look: streamLiquid.look
+            gap: VitrailTokens.gap("md")
+            opacityLevel: root.opacityLevel
+        }
+
+        StreamMenu {
+            id: streamMenu
+
+            visible: streamLiquid.shown
+                     && (root.streamGroup !== null || root.streamShownGroup !== null)
+                     && streamMenu.anchorItem !== null
+            opacity: streamLiquid.look.content
+            controller: root.controller
+            group: root.streamGroup !== null ? root.streamGroup : root.streamShownGroup
+            anchorItem: root.streamRow
+            strings: root.strings
+            hintHost: root
+            onPicked: function (choice) { root.controller.pickAppOutput(root.streamGroup, choice) }
+            onClosed: root.closeStreamMenu()
+        }
+
+        // A device name that does not fit its row, beside the list (toward the
+        // screen's inside; left when the bar is on the right) and level with
+        // the row, so it covers no other option.
+        VitrailTooltip {
+            id: deviceTip
+
+            readonly property var rect: root.hintItem
+                                            ? root.hintItem.mapToItem(null, 0, 0,
+                                                                      root.hintItem.width,
+                                                                      root.hintItem.height)
+                                            : null
+            readonly property real gap: VitrailTokens.gap("sm")
+
+            visible: root.hintText !== ""
+            x: {
+                if (deviceTip.rect === null)
+                    return 0
+                var right = deviceTip.rect.x + deviceTip.rect.width + deviceTip.gap
+                if (root.edge !== "right" && right + deviceTip.width <= window.width - deviceTip.gap)
+                    return right
+                var left = deviceTip.rect.x - deviceTip.width - deviceTip.gap
+                if (left >= deviceTip.gap)
+                    return left
+                return Math.max(deviceTip.gap,
+                                Math.min(window.width - deviceTip.width - deviceTip.gap, right))
+            }
+            y: deviceTip.rect === null
+               ? 0
+               : Math.max(deviceTip.gap,
+                          Math.min(window.height - deviceTip.height - deviceTip.gap,
+                                   deviceTip.rect.y + deviceTip.rect.height / 2 - deviceTip.height / 2))
+            text: root.hintText
+            active: root.hintText !== ""
+            edge: root.edge
+            opacityLevel: root.opacityLevel
+        }
+
         // What the pointer reads where there is no card: why a slider is off.
         VitrailTooltip {
             id: tip
@@ -471,6 +583,8 @@ Scope {
             controller: root.controller
             output: root.shownExt === "volume"
             strings: root.strings
+            hintHost: root
+            onStreamMenuRequested: function (group, rowItem) { root.openStreamMenu(group, rowItem) }
         }
     }
 

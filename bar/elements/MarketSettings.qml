@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../../kit"
-import "../../../kit/base"
-import "../../../bar/market/market.js" as Market
+import "../kit"
+import "../kit/base"
+import "../market/market.js" as Market
 
 // market element: its own settings, opened on the page in the bar
 // editor's Bar tab (bar/desktop/BarEditTab.qml).
@@ -20,9 +20,9 @@ BarElementSection {
         label: marketSection.t("bar.market.currency")
         options: Market.currencyOptions()
         current: Market.currencyOf(prefs.marketCurrency)
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.marketCurrency = key }
     }
 
@@ -43,9 +43,9 @@ BarElementSection {
             })
         }
         current: String(Market.intervalMinutes(prefs.marketInterval))
-        foreground: palette.foreground
-        accent: palette.primary
-        panel: palette.surfaceHigh
+        foreground: colors.foreground
+        accent: colors.primary
+        panel: colors.surfaceHigh
         onSelected: function (key) { prefs.marketInterval = Number(key) }
     }
 
@@ -76,8 +76,8 @@ BarElementSection {
             Layout.fillWidth: true
             icon: "monitoring"
             label: symbolRow.modelData
-            foreground: palette.foreground
-            muted: palette.muted
+            foreground: colors.foreground
+            muted: colors.muted
 
             VitrailButton {
                 objectName: "marketSymbolRemove"
