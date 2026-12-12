@@ -32,6 +32,14 @@ def bencode(value) -> bytes:
     raise TypeError(value)
 
 
+def pieces_for(completed) -> bytes:
+    bits = bytearray((len(completed) + 7) // 8)
+    for index, done in enumerate(completed):
+        if done:
+            bits[index // 8] |= 0x80 >> (index % 8)
+    return bytes(bits)
+
+
 class Folder(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -68,13 +76,10 @@ class Folder(unittest.TestCase):
             b"files": [{b"length": length, b"path": [part.encode("utf-8") for part in path]} for length, path in files],
         }
         (self.backup / f"{stem}.torrent").write_bytes(bencode({b"info": info}))
-        bits = bytearray((len(completed) + 7) // 8)
-        for index, done in enumerate(completed):
-            if done:
-                bits[index // 8] |= 0x80 >> (index % 8)
+        bits = pieces_for(completed)
         resume = {
             b"save_path": str(save or self.save).encode("utf-8"),
-            b"pieces": bytes(bits),
+            b"pieces": bits,
             b"paused": paused,
             b"qBt-seedStatus": seed_status,
             b"total_uploaded": uploaded,
@@ -84,6 +89,39 @@ class Folder(unittest.TestCase):
         path = self.backup / f"{stem}.fastresume"
         path.write_bytes(bencode(resume))
         return path
+
+    def add_deluge(
+        self,
+        stem: str = "abc",
+        name: str = "Big Pack",
+        files=((4, ("a.bin",)), (4, ("sub", "b.bin"))),
+        piece_length: int = 4,
+        completed=(True, False),
+        save: Path | None = None,
+        paused: int = 0,
+        uploaded: int = 0,
+        downloaded: int = 0,
+    ) -> Path:
+        state = self.roots.config / "deluge" / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        info = {
+            b"name": name.encode("utf-8"),
+            b"piece length": piece_length,
+            b"files": [{b"length": length, b"path": [part.encode("utf-8") for part in path]} for length, path in files],
+        }
+        (state / f"{stem}.torrent").write_bytes(bencode({b"info": info}))
+        resume = {
+            b"save_path": str(save or self.save).encode("utf-8"),
+            b"pieces": pieces_for(completed),
+            b"paused": paused,
+            b"total_uploaded": uploaded,
+            b"total_downloaded": downloaded,
+        }
+        path = state / "torrents.fastresume"
+        resumes = torrents.bdecode(path.read_bytes()) if path.exists() else {}
+        resumes[stem.encode("utf-8")] = resume
+        path.write_bytes(bencode(resumes))
+        return state / f"{stem}.torrent"
 
 
 class EntryTests(Folder):
@@ -154,6 +192,32 @@ class EntryTests(Folder):
         self.assertIn(Path("/data"), paths)
         self.assertIn(Path("/other"), paths)
         self.assertEqual(paths.count(Path("/data")), 1)
+
+
+class DelugeTests(Folder):
+    def test_deluge_lists_downloads_and_seeds(self) -> None:
+        self.add_deluge(stem="abc", name="Big Pack", completed=(True, False))
+        entry = torrents.entries(self.roots)[0]
+        self.assertEqual((entry["app"], entry["icon"], entry["direction"]), ("Deluge", "deluge", "down"))
+
+        self.add_deluge(stem="def", name="Big Pack 2", completed=(True, True), uploaded=2_000, downloaded=1_000)
+        entries = {item["name"]: item for item in torrents.entries(self.roots)}
+        self.assertEqual(entries["Big Pack 2"]["direction"], "up")
+        self.assertEqual(entries["Big Pack 2"]["ratio"], 2.0)
+        self.assertEqual(entries["Big Pack"]["direction"], "down")
+
+    def test_deluge_save_paths_are_watched(self) -> None:
+        self.add_deluge(stem="abc", completed=(True, False))
+        self.assertIn(self.save, torrents.save_paths(self.roots))
+
+    def test_a_malformed_deluge_resume_is_skipped(self) -> None:
+        self.add_deluge(stem="abc", completed=(True, False))
+        (self.roots.config / "deluge" / "state" / "torrents.fastresume").write_bytes(b"not bencode")
+        self.assertEqual(torrents.entries(self.roots), [])
+
+    def test_a_paused_deluge_torrent_is_not_listed(self) -> None:
+        self.add_deluge(stem="abc", completed=(True, True), paused=1)
+        self.assertEqual(torrents.entries(self.roots), [])
 
 
 class DownloadsTests(Folder):

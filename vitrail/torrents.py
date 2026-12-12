@@ -154,6 +154,7 @@ def _resume_entry(
     app: str,
     icon: str,
     save_default: Path | None = None,
+    seeding: bool | None = None,
 ) -> dict | None:
     """One torrent from its resume dict and .torrent info, down or up."""
     save = _path(resume.get(b"save_path") or resume.get(b"qBt-savePath")) or save_default
@@ -163,9 +164,11 @@ def _resume_entry(
     if total <= 0:
         return None
     done = _done(resume.get(b"pieces") or b"", info, total)
-    seeding = _int(resume.get(b"seeding_time") or resume.get(b"seeding_time_seconds"))
+    seeding_time = _int(resume.get(b"seeding_time") or resume.get(b"seeding_time_seconds"))
     if done >= total:
-        if not (_int(resume.get(b"qBt-seedStatus")) or seeding):
+        if seeding is None:
+            seeding = bool(_int(resume.get(b"qBt-seedStatus")) or seeding_time)
+        if not seeding:
             return None
         direction = "up"
     else:
@@ -186,7 +189,7 @@ def _resume_entry(
         "uploaded": uploaded if direction == "up" else 0,
         "ratio": uploaded / max(1, downloaded or total) if direction == "up" else 0.0,
         "speed": 0.0,
-        "elapsed": seeding if direction == "up" else 0,
+        "elapsed": seeding_time if direction == "up" else 0,
         "app": app,
         "icon": icon,
         "state": "live",
@@ -262,10 +265,55 @@ def qbittorrent_save_paths(roots: Roots) -> list[Path]:
 def entries(roots: Roots | None = None) -> list[dict]:
     """Every running torrent the known clients report."""
     roots = roots if roots is not None else Roots.discover()
-    return qbittorrent_entries(roots)
+    return qbittorrent_entries(roots) + deluge_entries(roots)
+
+
+def deluge_entries(roots: Roots) -> list[dict]:
+    """One entry per running Deluge torrent (its state is libtorrent resume)."""
+    state = roots.config / "deluge" / "state"
+    try:
+        resumes = bdecode((state / "torrents.fastresume").read_bytes())
+    except (OSError, ValueError, TypeError):
+        return []
+    if not isinstance(resumes, dict):
+        return []
+    found: list[dict] = []
+    for raw_id, resume in resumes.items():
+        if not isinstance(resume, dict):
+            continue
+        torrent_id = _text(raw_id)
+        torrent_file = state / f"{torrent_id}.torrent"
+        try:
+            torrent = bdecode(torrent_file.read_bytes())
+            info = torrent.get(b"info") if isinstance(torrent, dict) else None
+            if not isinstance(info, dict):
+                continue
+            item = _resume_entry(resume, info, torrent_file, "Deluge", "deluge", seeding=True)
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            continue
+        if item is not None:
+            found.append(item)
+    return found
+
+
+def deluge_save_paths(roots: Roots) -> list[Path]:
+    state = roots.config / "deluge" / "state"
+    try:
+        resumes = bdecode((state / "torrents.fastresume").read_bytes())
+    except (OSError, ValueError, TypeError):
+        return []
+    if not isinstance(resumes, dict):
+        return []
+    found: list[Path] = []
+    for resume in resumes.values():
+        if isinstance(resume, dict):
+            path = _path(resume.get(b"save_path") or resume.get(b"qBt-savePath"))
+            if path is not None:
+                found.append(path)
+    return found
 
 
 def save_paths(roots: Roots | None = None) -> list[Path]:
     """The folders the known clients save torrents in."""
     roots = roots if roots is not None else Roots.discover()
-    return _dedupe(qbittorrent_save_paths(roots))
+    return _dedupe(qbittorrent_save_paths(roots) + deluge_save_paths(roots))
