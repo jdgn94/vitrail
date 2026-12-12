@@ -79,7 +79,9 @@ gap each side (`tokens.slider`: `sm 8 / md 16 / lg 28`, `handle`, `gap`).
 
 `variant` = emphasis, `tone` = colour family (`primary`, `secondary` =
 inverse neutral, `info` = tertiary, `error`), `size` sm / md / lg / xl (xl: display-size icon, the session menu's round actions). Icon-only
-buttons are circles; `enabled: false` fades to 45 %.
+buttons are circles; `enabled: false` fades to 45 %. `align: "left"` keeps a
+full-width button's icon and label on the leading edge (the desktop menu's
+rows); the default centres them.
 
 | variant  | look                               | use it for                              |
 |----------|------------------------------------|-----------------------------------------|
@@ -135,11 +137,22 @@ percentage the source did not give. The notification card (`ProgressRow`) and
 the downloads button and popup share the look; the downloads button puts the
 track under the download glyph as its `content` face.
 
+Each downloads row leads with the app doing the download, in the same 10 %
+foreground circle the notification avatar uses (`bar/downloads/DownloadIcon`,
+with a Material `download` glyph when the theme has no icon for it); the toast
+carries the same app icon.
+
+A torrent that keeps sharing after it finishes takes the same row under a
+**Seeding** header: the track is hidden, the name gets a Material `upload`
+glyph, and the line reads `↑ speed · uploaded · ratio`. An upload has no Cancel
+(deleting one file is not cancelling a torrent) and no percentage; the
+`downloadsShowSeeding` switch hides the whole group.
+
 ## VitrailColorPicker (`kit/composed`, built from `kit/base`)
 
 The one colour picker: a wheel, a tone slider and a hex field that are one colour
 and follow each other. Used by the capture editor's custom colour and by the
-settings window's system colour (`WallpaperPage`).
+settings window's system colour (`AppearancePage`).
 
 - `VitrailColorWheel` (base): every hue around the circle, saturation from the
   centre (grey) to the rim, painted by `kit/shaders/color-wheel.frag` at the
@@ -162,9 +175,14 @@ settings window's system colour (`WallpaperPage`).
   with the shader) is `kit/color.js`, tested in `tst_color.qml`; sizes are the
   `colorPicker` tokens. The wheel's `.qsb` is baked with `scripts/build-shaders.sh`.
 - In a settings page put it in a `Popup { parent: Overlay.overlay; modal; dim:
-  false }` like `VitrailPicker` (see the system colour dialog in `WallpaperPage`);
+  false }` like `VitrailPicker` (see the system colour dialog in `AppearancePage`);
   in a layer-shell card use the card's own `EditorDialog` (a `Popup` is not used
   there).
+- `VitrailColorSwatch` (`kit/base`): Material You 3-slice colour pie (`Shapes.pieTopPath`,
+  `pieBottomLeftPath`, `pieBottomRightPath` in `Shape.CurveRenderer`) sized from
+  `VitrailTokens.swatch.diameter` (`primaryColor` top half, `secondaryColor`
+  bottom-left, `tertiaryColor` bottom-right) with an animated selection ring
+  (`VitrailTokens.swatch.ring` / `ringGap`, `VitrailTokens.duration("fast")`).
 
 ## Which selector when
 
@@ -187,11 +205,14 @@ settings window's system colour (`WallpaperPage`).
 
 ## Selection indicators
 
-`VitrailTabs` tabs are `{ key, label, icon }`: the optional `icon` (Material
-Symbol) sits before the label in its colour and opacity and fills when the tab
-is current; the underline spans icon and label. Every settings tab carries one
-(a page's tab reuses its section's glyph). One keyboard stop, Left / Right move
-the tab, a ring shows the focus.
+`VitrailTabs` tabs are `{ key, label, icon, count }`: `variant` is `underline`
+(default, for popups and compact lists — one sliding accent underline under the
+row) or `pills` (for settings pages — tonal `primary` active pill with an
+accent icon and `foreground` label, dashed `ShapePath.DashLine` outline when
+inactive, and an optional `count` pill badge). The optional `icon` (Material
+Symbol) sits before the label and never fills (`FILL` stays 0). Every settings
+tab carries one (a page's tab reuses its section's glyph). One keyboard stop,
+Left / Right move the tab, a ring shows the focus.
 
 `VitrailSegmented` options are `{ key, label, icon, rotation }`: the optional
 `icon` (Material Symbol) sits before the label in the label's colour and fills
@@ -253,14 +274,34 @@ The tile follows the pointer without delay and glides to its snapped place
 Frameless, floated + centred by the Hyprland rule `vitrail-float` (class
 `org.qt-project.qml`, title contains "Vitrail"). Title centred, `plain`
 close. `VitrailSidebar`: collapse toggle, items grouped (`group` key → `groups` labels: look / desktop / system),
-sliding pill, icons fill when active. Content sits in a `surfaceHigh` card.
-Categories: appearance, wallpaper, colors, design | bar, windows, terminal |
-input, language, datetime, connection, plugins. Pages: `Flickable` → `Section { icon; title }` → `VitrailSettingRow { icon;
+sliding tonal pill with accent border, subtle `cookie9` `VitrailShape` halo
+behind the active icon (`card.railBadge`). Content sits in a `surfaceHigh` card
+with a 1 px `outline` border; the category header places its glyph inside a
+scalloped `cookie9` badge (`card.headerBadge`) beside the title and an
+accent-bordered status pill (`LIVE` / `ON SAVE`).
+Categories: appearance (Colors & themes), fonts, wallpaper, design, presets | bar, windows, monitors, terminal, launcher |
+input, sound, language, datetime, connection, plugins. Pages: `Flickable` → `Section { icon; title }` (which renders as a rounded tactile card with `card.radiusFactor`, `card.fillAlpha` tint over `surfaceHigh`, 1 px `outline` border, `cookie9` `card.sectionBadge` icon badge, hairline divider and `gap("md")` rows when titled, and stays flat with zero margins when untitled inside an editor accordion) → `VitrailSettingRow { icon;
 label; description; <control> }`; sliders full width inside a Section. A page with
-more than one topic splits them into `VitrailTabs` subcategories
+more than one topic splits them into `VitrailTabs { variant: "pills" }` subcategories
 (`property string tab`, sections `visible: page.tab === key`, scroll reset
-on tab change); single-topic pages (Colors, Language) have none. Date & time
+on tab change); single-topic pages (Language) have none. Date & time
 (zone / clock) and Plugins (media / installed) are tabbed too.
+
+### Appearance page (Colors & themes)
+
+`shell/pages/AppearancePage.qml` combines a hero wallpaper row (rounded
+`MultiEffect` desktop preview with 4-dot palette pill and `elevated` Change
+wallpaper CTA on the left; stacked Lock screen and Light mode cards with
+`cookie9` `VitrailShape` badges on the right opening a shared library/file
+picker `Popup`) above a Colour scheme card (`cookie9` header badge, `activeSummary`
+subtitle, Auto/Light/Dark mode pills, and 4 filter pills with `ShapePath.DashLine`
+inactive outlines: Wallpaper colors from `schemes.json` / `Themes.wallpaperPreviews`,
+32 curated `Themes.PRESET_THEMES`, user-created custom themes with dashed Add card,
+and Customize for surface material, opacity and launch animation), followed by a
+System color & contrast card (Auto chip, 19 Material 500 swatches, custom color
+picker swatch, and `palette.contrast` segmented control — merged from the former
+`ColorsPage` and `WallpaperPage`). Search jumps to `theme` / `surface` map to
+`wallpaper` / `customize`.
 
 ### Every choice made by sight is one picker
 
