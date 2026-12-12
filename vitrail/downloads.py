@@ -2,8 +2,19 @@
 
 There is no D-Bus "downloads" API, so this watches the XDG download folders for
 the files a downloader is still writing (`.part`, `.crdownload`, `.download`,
-`.tmp`), measures them, and keeps one notification per download on the bar's
-own notification server, replaced in place as the file grows.
+`.tmp`, qBittorrent's `.!qB`, Deluge's `.!ut`), measures them, and keeps one
+notification per download on the bar's own notification server, replaced in
+place as the file grows.
+
+Torrents use the same file rule when their client writes a partial file first
+(`.!qB`, `.!ut`, `.part`): two folder levels are scanned (a multi-file torrent
+lives in its own subfolder), the extra folders the element's settings add are
+watched, and qBittorrent's save folders are read from its own state.
+qBittorrent 5 writes final names and preallocates, so it has no partial file to
+see; `vitrail/torrents.py` reads its `BT_backup` instead and `state` adds one
+card per running torrent with the exact progress. A client whose local state we
+cannot read still shows one card per partial file; exact progress there needs
+its API, which is deliberately out of scope.
 
 What it can and cannot show: a downloader does not publish its total, so the
 percentage is there only when the file was reserved at its final size (the
@@ -40,12 +51,19 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import files, prefs
+from . import files, prefs, torrents
 
 # The suffixes a downloader writes while it works, and the app that usually
 # leaves each one (used when no process can be seen holding the file).
-TEMP = (".part", ".crdownload", ".download", ".tmp")
-BY_SUFFIX = {".crdownload": "Chromium", ".part": "Firefox", ".download": "Safari", ".tmp": ""}
+TEMP = (".part", ".crdownload", ".download", ".tmp", ".!qb", ".!ut")
+BY_SUFFIX = {
+    ".crdownload": "Chromium",
+    ".part": "Firefox",
+    ".download": "Safari",
+    ".tmp": "",
+    ".!qb": "qBittorrent",
+    ".!ut": "Deluge",
+}
 # Process names worth a nicer label.
 BY_PROCESS = {
     "firefox": "Firefox",
@@ -62,10 +80,41 @@ BY_PROCESS = {
     "aria2c": "aria2",
     "transmission-gtk": "Transmission",
     "transmission-qt": "Transmission",
+    "transmission-daemon": "Transmission",
     "qbittorrent": "qBittorrent",
+    "qbittorrent-nox": "qBittorrent",
+    "deluge": "Deluge",
+    "deluged": "Deluge",
+    "deluge-gtk": "Deluge",
+    "ktorrent": "KTorrent",
+    "rtorrent": "rTorrent",
+    "tixati": "Tixati",
+    "biglybt": "BiglyBT",
+    "vuze": "Vuze",
     "steam": "Steam",
     "mega-cmd": "MEGA",
     "yt-dlp": "yt-dlp",
+}
+# The themed icon of each app (a desktop icon name, not a Material glyph).
+ICON_BY_APP = {
+    "Firefox": "firefox",
+    "LibreWolf": "librewolf",
+    "Google Chrome": "google-chrome",
+    "Chromium": "chromium",
+    "Brave": "brave-browser",
+    "Vivaldi": "vivaldi",
+    "Opera": "opera",
+    "qBittorrent": "qbittorrent",
+    "Transmission": "transmission",
+    "Deluge": "deluge",
+    "KTorrent": "ktorrent",
+    "rTorrent": "rtorrent",
+    "Tixati": "tixati",
+    "BiglyBT": "biglybt",
+    "Vuze": "vuze",
+    "Steam": "steam",
+    "MEGA": "megasync",
+    "aria2": "aria2",
 }
 
 # One scan a second; the speed covers the last few seconds of samples.
@@ -83,6 +132,16 @@ APP = "Vitrail"
 ICON = "folder-download"
 # The bar's cards read these.
 STATE_HINT = "x-vitrail-state"
+# A live download stays on screen until it ends; a finished (or cancelled,
+# deleted, failed) one is an ordinary toast and closes itself.
+DONE_TIMEOUT = 5000
+
+
+def timeout_for(kind: str) -> int:
+    """0 while the task is live, the toast's own close delay once it is over."""
+    return 0 if kind in ("started", "updated", "cancelling", "busy") else DONE_TIMEOUT
+
+
 # The action keys the card invokes (the bar finds them by identifier).
 CANCEL = "cancel"
 DELETE = "delete"
@@ -133,9 +192,57 @@ def measure(path: Path) -> tuple[int, int | None]:
     return stat.st_size, None
 
 
+def expand_folder(text: str, home: Path) -> Path | None:
+    """A configured folder with `$HOME`/`~` expanded; None for a relative one."""
+    value = text.strip().replace("$HOME", str(home))
+    if value == "~":
+        value = str(home)
+    elif value.startswith("~/"):
+        value = str(home) + value[1:]
+    if not value.startswith("/"):
+        return None
+    return Path(value)
+
+
+def extra_dirs(config: Path, home: Path) -> list[Path]:
+    """The folders the downloads element's `downloadsDirs` preference adds
+    (one JSON array of absolute paths, `~` allowed)."""
+    raw = prefs.read_prefs(config / "vitrail").get("downloadsDirs", "")
+    try:
+        listed = json.loads(raw) if raw else []
+    except ValueError:
+        return []
+    if not isinstance(listed, list):
+        return []
+    found: list[Path] = []
+    for item in listed:
+        if isinstance(item, str):
+            folder = expand_folder(item, home)
+            if folder is not None:
+                found.append(folder)
+    return found
+
+
+def qbittorrent_dirs(config: Path, home: Path) -> list[Path]:
+    """qBittorrent's incomplete folder, when its config enables one: torrents
+    wait there instead of the downloads folder, which is why they were unseen.
+
+    Transmission, Deluge and KTorrent keep no reliable folder in a config we can
+    read, so their folders go through `downloadsDirs`."""
+    values = torrents.values(config)
+    enabled = values.get("Session\\TempPathEnabled", "true").strip().lower()
+    folder = expand_folder(values.get("Session\\TempPath", ""), home)
+    if enabled not in ("true", "1") or folder is None:
+        return []
+    return [folder]
+
+
 def download_dirs(home: Path | None = None, config: Path | None = None) -> list[Path]:
-    """The XDG download folders: `user-dirs.dirs` first, `~/Downloads` always.
-    The home itself is never watched (it is not a downloads folder)."""
+    """The folders to watch: the XDG download folders (`user-dirs.dirs` first,
+    `~/Downloads` always), the user's extra folders, qBittorrent's incomplete
+    folder and the folders its torrents are saved in. The home itself is never
+    watched (it is not a downloads folder)."""
+    explicit = home is not None
     home = home or Path.home()
     config = config or (Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config"))
     found: list[Path] = []
@@ -150,6 +257,14 @@ def download_dirs(home: Path | None = None, config: Path | None = None) -> list[
         if value.startswith("/"):
             found.append(Path(value))
     found.append(home / "Downloads")
+    found.extend(extra_dirs(config, home))
+    found.extend(qbittorrent_dirs(config, home))
+    data = (
+        Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
+        if not explicit
+        else home / ".local" / "share"
+    )
+    found.extend(torrents.save_paths(torrents.Roots(config=config, data=data, home=home)))
     kept: list[Path] = []
     for folder in found:
         if folder in (home, Path("/")) or folder in kept:
@@ -194,6 +309,14 @@ def app_name(path: Path, finder=holder) -> str:
     return BY_SUFFIX.get(path.suffix.lower(), "")
 
 
+def icon_for(app: str) -> str:
+    """The app's themed icon name ("Firefox" -> "firefox"); "" when unknown."""
+    name = (app or "").strip()
+    if not name:
+        return ""
+    return ICON_BY_APP.get(name, name.lower().replace(" ", "-"))
+
+
 @dataclass
 class Download:
     """One file being downloaded (or just finished)."""
@@ -221,6 +344,23 @@ class Download:
         return max(0, min(100, int(self.size * 100 / self.total)))
 
 
+def files_under(folder: Path, depth: int = 2):
+    """Every file in `folder` and, descending `depth` levels, its subfolders: a
+    multi-file torrent keeps its parts in folders of its own."""
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_file(follow_symlinks=False):
+                        yield Path(entry.path)
+                    elif depth > 1 and entry.is_dir(follow_symlinks=False):
+                        yield from files_under(Path(entry.path), depth - 1)
+                except OSError:
+                    continue
+    except OSError:
+        return
+
+
 class Watcher:
     """The files on disk, scanned: which started, grew, finished or stopped."""
 
@@ -235,11 +375,7 @@ class Watcher:
         found: list[Path] = []
         cutoff = time.time() - STALE
         for folder in self.dirs:
-            try:
-                entries = list(folder.iterdir())
-            except OSError:
-                continue
-            for path in entries:
+            for path in files_under(folder):
                 if not path.name.lower().endswith(TEMP):
                     continue
                 try:
@@ -342,10 +478,10 @@ def cancel_partial(path: Path, dirs: list[Path] | None = None) -> bool:
         return False
     folders = [folder.resolve() for folder in (dirs if dirs is not None else download_dirs())]
     try:
-        parent = target.resolve().parent
+        target = target.resolve()
     except OSError:
         return False
-    if parent not in folders:
+    if not any(target.is_relative_to(folder) for folder in folders):
         return False
     try:
         target.unlink()
@@ -394,6 +530,14 @@ def _number(value: object, fallback: float = 0.0) -> float:
         return fallback
 
 
+def _inside(path: Path, folder: Path) -> bool:
+    """Whether `path` is `folder` or inside it (a torrent's own folder)."""
+    try:
+        return path == folder or path.is_relative_to(folder)
+    except OSError:
+        return False
+
+
 def active_entry(item: Download, first: float, now: float, speed: float) -> dict:
     """One running download: numbers and short codes, no words (the QML has them)."""
     return {
@@ -408,6 +552,7 @@ def active_entry(item: Download, first: float, now: float, speed: float) -> dict
         "speed": round(max(0.0, speed), 1),
         "elapsed": round(max(0.0, now - first), 1),
         "app": item.app,
+        "icon": icon_for(item.app),
         "state": item.state if item.state in ("cancelling", "busy") else "live",
         # A finished name may exist while the part file is still there (a
         # downloader copying into place); Open file waits for it.
@@ -424,6 +569,7 @@ def recent_entry(path: Path, final: Path, size: int, app: str, finished_at: floa
         "folder": str(final.parent),
         "size": int(size),
         "app": app,
+        "icon": icon_for(app),
         "finishedAt": round(finished_at, 3),
         "state": "done",
     }
@@ -435,6 +581,7 @@ def state(
     watcher: Watcher | None = None,
     now: float | None = None,
     limit: int = RECENT_MAX,
+    torrents_roots: torrents.Roots | None = None,
 ) -> dict:
     """One snapshot for the bar element: `{"active", "recent", "updated"}`.
 
@@ -442,6 +589,8 @@ def state(
     are remembered in the cache: when each download started (elapsed), its last
     size and time (speed), and the finished ones (recent). `limit` caps that
     history; the settings window asks for a smaller slice of the same list.
+    qBittorrent's running torrents come from its own local state, one entry
+    each, with the exact progress its piece bitfield gives.
     """
     path = state_cache_file(cache)
     stored = load_state(path)
@@ -460,9 +609,38 @@ def state(
         if isinstance(record, dict) and isinstance(record.get("path"), str):
             previous[record["path"]] = record
 
+    running = torrents.entries(torrents_roots)
+    # A torrent's own files are not separate downloads: its card already names
+    # the whole torrent, so the file entries under its folder are left out.
+    roots = [Path(entry["final"]) for entry in running if Path(entry["final"]).is_dir()]
+
     active: list[dict] = []
     kept: list[dict] = []
+    for entry in running:
+        before = previous.get(entry["path"])
+        first = _number(before.get("first"), now) if before else now
+        speed = 0.0
+        if before:
+            span = now - _number(before.get("at"), now)
+            if span > 0:
+                speed = max(0.0, (entry["size"] - _number(before.get("size"), entry["size"])) / span)
+        entry["speed"] = round(speed, 1)
+        entry["elapsed"] = round(max(0.0, now - first), 1)
+        active.append(entry)
+        kept.append(
+            {
+                "id": entry["id"],
+                "path": entry["path"],
+                "final": entry["final"],
+                "first": first,
+                "size": int(entry["size"]),
+                "at": now,
+                "app": entry["app"],
+            }
+        )
     for item in watcher.live.values():
+        if any(_inside(item.final, root) for root in roots):
+            continue
         before = previous.get(str(item.path))
         first = _number(before.get("first"), now) if before else now
         speed = 0.0
@@ -490,7 +668,7 @@ def state(
         if isinstance(record, dict) and isinstance(record.get("id"), str) and isinstance(record.get("path"), str)
     ]
     seen = {record["id"] for record in recent}
-    live = {str(item.path) for item in watcher.live.values()}
+    live = {str(item.path) for item in watcher.live.values()} | {entry["path"] for entry in running}
     for partial, before in previous.items():
         if partial in live:
             continue
@@ -626,6 +804,7 @@ class Notifier:
         hints: dict | None = None,
         replace: int = 0,
         timeout: int = 0,
+        icon: str | None = None,
     ) -> int:
         import dbus
 
@@ -638,7 +817,7 @@ class Notifier:
             self.iface.Notify(
                 self.app,
                 dbus.UInt32(replace),
-                self.icon,
+                icon or self.icon,
                 summary,
                 body,
                 dbus.Array(actions or [], signature="s"),
@@ -669,7 +848,13 @@ class Daemon:
         item.state = {"started": "live", "updated": "live", "finished": "done"}.get(kind, kind)
         summary, body = announce_text(kind, item, self.language)
         nid = self.notifier.send(
-            summary, body, actions_for(kind, self.language), hints_for(item), replace=item.nid or 0
+            summary,
+            body,
+            actions_for(kind, self.language),
+            hints_for(item),
+            replace=item.nid or 0,
+            timeout=timeout_for(kind),
+            icon=icon_for(item.app) or None,
         )
         item.nid = nid
         self.by_id[nid] = item

@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from vitrail import downloads
+from vitrail import downloads, torrents
 
 
 class Clock:
@@ -57,6 +57,8 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(downloads.final_of(Path("/d/big.iso.crdownload")), Path("/d/big.iso"))
         self.assertEqual(downloads.final_of(Path("/d/archive.tar.download")), Path("/d/archive.tar"))
         self.assertEqual(downloads.final_of(Path("/d/notes.tmp")), Path("/d/notes"))
+        self.assertEqual(downloads.final_of(Path("/d/big.iso.!qB")), Path("/d/big.iso"))
+        self.assertEqual(downloads.final_of(Path("/d/big.iso.!ut")), Path("/d/big.iso"))
 
 
 class MeasureTests(Folder):
@@ -86,6 +88,15 @@ class AppTests(Folder):
         self.assertEqual(downloads.app_name(self.downloads / "x.crdownload", lambda path: ""), "Chromium")
         self.assertEqual(downloads.app_name(self.downloads / "x.part", lambda path: ""), "Firefox")
         self.assertEqual(downloads.app_name(self.downloads / "x.tmp", lambda path: ""), "")
+        self.assertEqual(downloads.app_name(self.downloads / "x.!qB", lambda path: ""), "qBittorrent")
+        self.assertEqual(downloads.app_name(self.downloads / "x.!ut", lambda path: ""), "Deluge")
+
+    def test_the_app_icon_comes_from_its_display_name(self) -> None:
+        self.assertEqual(downloads.icon_for("Firefox"), "firefox")
+        self.assertEqual(downloads.icon_for("Google Chrome"), "google-chrome")
+        self.assertEqual(downloads.icon_for("qBittorrent"), "qbittorrent")
+        self.assertEqual(downloads.icon_for("SomeApp"), "someapp")
+        self.assertEqual(downloads.icon_for(""), "")
 
     def test_the_download_folders_come_from_user_dirs(self) -> None:
         config = self.root / "config"
@@ -93,6 +104,20 @@ class AppTests(Folder):
         (config / "user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Descargas"\n', encoding="utf-8")
         home = self.root / "home"
         self.assertEqual(downloads.download_dirs(home, config), [home / "Descargas", home / "Downloads"])
+
+    def test_extra_folders_and_the_qbittorrent_temp_folder_are_watched(self) -> None:
+        config = self.root / "config"
+        (config / "vitrail").mkdir(parents=True)
+        (config / "vitrail" / "bar.ini").write_text('downloadsDirs=["/torrents","~/torrents"]\n', encoding="utf-8")
+        (config / "qBittorrent").mkdir()
+        (config / "qBittorrent" / "qBittorrent.conf").write_text(
+            "Session\\TempPathEnabled=true\nSession\\TempPath=$HOME/qb-incomplete\n", encoding="utf-8"
+        )
+        home = self.root / "home"
+        dirs = downloads.download_dirs(home, config)
+        self.assertIn(Path("/torrents"), dirs)
+        self.assertIn(home / "torrents", dirs)
+        self.assertIn(home / "qb-incomplete", dirs)
 
     def test_the_home_itself_is_never_watched(self) -> None:
         config = self.root / "config"
@@ -129,6 +154,16 @@ class WatchTests(Folder):
         item = self.watcher().scan()[0][1]
         self.assertEqual(item.total, 10_000_000)
         self.assertTrue(5 <= item.percent() <= 15)
+
+    def test_a_partial_file_inside_a_torrent_folder_is_followed(self) -> None:
+        folder = self.downloads / "Torrent"
+        folder.mkdir()
+        path = folder / "big.iso.!qB"
+        path.write_bytes(b"x" * 100)
+        events = self.watcher(app=lambda path: "qBittorrent").scan()
+        self.assertEqual([kind for kind, _item in events], ["started"])
+        self.assertEqual(events[0][1].name, "big.iso")
+        self.assertEqual(events[0][1].app, "qBittorrent")
 
     def test_the_final_file_ends_the_download(self) -> None:
         path = self.downloads / "big.iso.part"
@@ -198,8 +233,18 @@ class FakeNotifier:
     def __init__(self) -> None:
         self.sent: list[dict] = []
 
-    def send(self, summary, body, actions=None, hints=None, replace=0, timeout=0) -> int:
-        self.sent.append({"summary": summary, "body": body, "actions": actions, "hints": hints, "replace": replace})
+    def send(self, summary, body, actions=None, hints=None, replace=0, timeout=0, icon=None) -> int:
+        self.sent.append(
+            {
+                "summary": summary,
+                "body": body,
+                "actions": actions,
+                "hints": hints,
+                "replace": replace,
+                "timeout": timeout,
+                "icon": icon,
+            }
+        )
         return len(self.sent) + 10
 
 
@@ -226,6 +271,7 @@ class DaemonTests(Folder):
         self.assertEqual(first["hints"]["x-vitrail-state"], "live")
         self.assertNotIn("value", first["hints"])
         self.assertEqual(first["replace"], 0)
+        self.assertEqual(first["icon"], "firefox")
 
         self.clock.tick(1)
         path.write_bytes(b"x" * 300)
@@ -246,6 +292,23 @@ class DaemonTests(Folder):
         self.assertEqual(last["hints"]["x-vitrail-state"], "done")
         self.assertEqual(last["actions"], ["delete", "Delete", "folder", "Open folder", "file", "Open file"])
         self.assertIn("in 0:03", last["body"])
+
+    def test_a_live_download_stays_and_the_finished_one_closes_itself(self) -> None:
+        path = self.downloads / "big.iso.part"
+        path.write_bytes(b"x" * 100)
+        daemon, notifier = self.daemon()
+        daemon.step()
+        self.assertEqual(notifier.sent[0]["timeout"], 0)
+        self.clock.tick(3)
+        path.rename(self.downloads / "big.iso")
+        daemon.step()
+        self.assertGreater(notifier.sent[-1]["timeout"], 0)
+
+    def test_only_the_live_states_keep_the_toast_open(self) -> None:
+        for kind in ("started", "updated", "cancelling", "busy"):
+            self.assertEqual(downloads.timeout_for(kind), 0, kind)
+        for kind in ("finished", "cancelled", "gone", "deleted"):
+            self.assertGreater(downloads.timeout_for(kind), 0, kind)
 
     def test_cancel_from_the_card_removes_the_file_and_then_reports_it(self) -> None:
         path = self.downloads / "big.iso.part"
@@ -298,12 +361,13 @@ class StateTests(Folder):
     def setUp(self) -> None:
         super().setUp()
         self.cache = self.root / "cache"
+        self.torrents = torrents.Roots(config=self.root / "config", data=self.root / "data", home=self.root / "home")
 
     def snapshot(self, now: float, limit: int = downloads.RECENT_MAX) -> dict:
         # A new Watcher per call, exactly like the one-shot CLI: nothing but the
         # cache survives between polls.
         watcher = downloads.Watcher([self.downloads], lambda: 1_000.0, lambda path: "Firefox")
-        return downloads.state(cache=self.cache, watcher=watcher, now=now, limit=limit)
+        return downloads.state(cache=self.cache, watcher=watcher, now=now, limit=limit, torrents_roots=self.torrents)
 
     def test_a_running_download_is_one_active_entry_with_numbers_only(self) -> None:
         (self.downloads / "big.iso.part").write_bytes(b"x" * 500)
@@ -320,6 +384,7 @@ class StateTests(Folder):
         self.assertEqual(item["state"], "live")
         self.assertFalse(item["finalExists"])
         self.assertEqual(item["app"], "Firefox")
+        self.assertEqual(item["icon"], "firefox")
         self.assertTrue(item["path"].endswith("big.iso.part"))
         self.assertTrue(item["final"].endswith("big.iso"))
         self.assertEqual(result["recent"], [])
@@ -359,6 +424,7 @@ class StateTests(Folder):
         self.assertEqual(item["size"], 100)
         self.assertEqual(item["state"], "done")
         self.assertEqual(item["finishedAt"], 1_003)
+        self.assertEqual(item["icon"], "firefox")
         self.assertTrue(item["path"].endswith("big.iso"))
 
     def test_a_cancelled_download_leaves_no_recent_entry(self) -> None:
@@ -393,7 +459,7 @@ class StateTests(Folder):
         blocked.write_text("", encoding="utf-8")
         (self.downloads / "big.iso.part").write_bytes(b"x" * 100)
         watcher = downloads.Watcher([self.downloads], lambda: 1_000.0, lambda path: "")
-        result = downloads.state(cache=blocked / "inside", watcher=watcher, now=1_000)
+        result = downloads.state(cache=blocked / "inside", watcher=watcher, now=1_000, torrents_roots=self.torrents)
         self.assertEqual(result["error"], "cache")
         self.assertEqual(len(result["active"]), 1)
 
