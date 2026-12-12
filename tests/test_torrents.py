@@ -310,6 +310,24 @@ class DownloadsTests(Folder):
         self.assertAlmostEqual(entry["speed"], 2.0)
         self.assertEqual(entry["elapsed"], 2)
 
+    def test_a_seed_gets_its_upload_speed_from_the_previous_poll(self) -> None:
+        self.add_torrent(completed=(True, True), seed_status=1, uploaded=1_000, downloaded=500)
+        first = downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_000)["active"][0]
+        self.assertEqual(first["direction"], "up")
+        self.assertEqual(first["speed"], 0)
+
+        self.add_torrent(completed=(True, True), seed_status=1, uploaded=3_000, downloaded=500)
+        second = downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_002)["active"][0]
+        self.assertEqual(second["speed"], 1_000)
+        self.assertEqual(second["elapsed"], 2)
+
+    def test_a_torrent_that_finishes_and_seeds_does_not_report_a_false_burst(self) -> None:
+        self.add_torrent(completed=(True, False), seed_status=0, uploaded=0, downloaded=0)
+        downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_000)
+        self.add_torrent(completed=(True, True), seed_status=1, uploaded=9_000, downloaded=8)
+        entry = downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_001)["active"][0]
+        self.assertEqual((entry["direction"], entry["speed"]), ("up", 0))
+
     def test_a_partial_file_inside_the_torrent_folder_is_not_a_second_card(self) -> None:
         self.add_torrent()
         folder = self.save / "Big Pack"

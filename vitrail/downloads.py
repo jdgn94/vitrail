@@ -553,6 +553,9 @@ def active_entry(item: Download, first: float, now: float, speed: float) -> dict
         "elapsed": round(max(0.0, now - first), 1),
         "app": item.app,
         "icon": icon_for(item.app),
+        "direction": "down",
+        "uploaded": 0,
+        "ratio": 0.0,
         "state": item.state if item.state in ("cancelling", "busy") else "live",
         # A finished name may exist while the part file is still there (a
         # downloader copying into place); Open file waits for it.
@@ -618,14 +621,18 @@ def state(
     kept: list[dict] = []
     for entry in running:
         before = previous.get(entry["path"])
-        first = _number(before.get("first"), now) if before else now
+        direction = entry.get("direction", "down")
+        same = before is not None and before.get("direction", "down") == direction
+        first = _number(before.get("first"), now) if same else now
         speed = 0.0
-        if before:
+        if same:
             span = now - _number(before.get("at"), now)
             if span > 0:
-                speed = max(0.0, (entry["size"] - _number(before.get("size"), entry["size"])) / span)
+                counter = "uploaded" if direction == "up" else "size"
+                current = _number(entry.get(counter))
+                speed = max(0.0, (current - _number(before.get(counter), current)) / span)
         entry["speed"] = round(speed, 1)
-        entry["elapsed"] = round(max(0.0, now - first), 1)
+        entry["elapsed"] = round(max(_number(entry.get("elapsed")), now - first), 1)
         active.append(entry)
         kept.append(
             {
@@ -634,6 +641,8 @@ def state(
                 "final": entry["final"],
                 "first": first,
                 "size": int(entry["size"]),
+                "uploaded": int(entry.get("uploaded", 0)),
+                "direction": direction,
                 "at": now,
                 "app": entry["app"],
             }
@@ -657,6 +666,8 @@ def state(
                 "final": str(item.final),
                 "first": first,
                 "size": int(item.size),
+                "uploaded": 0,
+                "direction": "down",
                 "at": now,
                 "app": item.app,
             }
@@ -670,7 +681,7 @@ def state(
     seen = {record["id"] for record in recent}
     live = {str(item.path) for item in watcher.live.values()} | {entry["path"] for entry in running}
     for partial, before in previous.items():
-        if partial in live:
+        if partial in live or before.get("direction") == "up":
             continue
         final = Path(str(before.get("final") or ""))
         if not final.is_file():

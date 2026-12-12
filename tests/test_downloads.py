@@ -385,6 +385,7 @@ class StateTests(Folder):
         self.assertFalse(item["finalExists"])
         self.assertEqual(item["app"], "Firefox")
         self.assertEqual(item["icon"], "firefox")
+        self.assertEqual((item["direction"], item["uploaded"], item["ratio"]), ("down", 0, 0.0))
         self.assertTrue(item["path"].endswith("big.iso.part"))
         self.assertTrue(item["final"].endswith("big.iso"))
         self.assertEqual(result["recent"], [])
