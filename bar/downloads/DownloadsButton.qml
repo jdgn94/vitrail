@@ -19,17 +19,21 @@ BarElementBase {
 
     // The element's data: vitrail.downloads' snapshot.
     property var snapshot: ({})
+    // The `downloadsShowSeeding` preference: count sharing torrents.
+    property bool showSeeding: true
 
     readonly property bool ready: Downloads.ready(root.snapshot)
-    readonly property var running: Downloads.active(root.snapshot)
+    readonly property var downloading: Downloads.downloading(root.snapshot)
+    readonly property var seeding: root.showSeeding ? Downloads.seeding(root.snapshot) : []
+    readonly property var running: root.downloading.concat(root.seeding)
     readonly property int percent: Downloads.aggregate(root.snapshot)
-    readonly property real speed: Downloads.totalSpeed(root.running)
-    readonly property bool indeterminate: root.running.length > 0 && root.percent < 0
+    readonly property real speed: Downloads.totalSpeed(root.downloading) + Downloads.totalUpload(root.seeding)
+    readonly property bool indeterminate: root.downloading.length > 0 && root.percent < 0
 
     showMode: "active"
     active: root.ready && root.running.length > 0
     text: root.percent >= 0 ? root.percent + "%" : ""
-    tooltip: Downloads.title(root.snapshot, root.t)
+    tooltip: Downloads.title(root.snapshot, root.t, root.showSeeding)
     tooltipDetail: Downloads.detail(root.snapshot)
 
     content: Component {
@@ -45,7 +49,7 @@ BarElementBase {
                 icon: "download"
                 size: "sm"
                 container: false
-                tone: root.active ? "primary" : "secondary"
+                tone: root.active ? "primary" : "muted"
             }
 
             Rectangle {

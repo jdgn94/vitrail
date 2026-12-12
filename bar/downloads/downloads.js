@@ -22,6 +22,16 @@ function active(snapshot) {
     return ready(snapshot) ? snapshot.active : []
 }
 
+// Downloads and seeds share one snapshot; the popup and the button split them
+// so an upload never becomes part of the download percentage.
+function downloading(snapshot) {
+    return active(snapshot).filter(function (item) { return item.direction !== "up" })
+}
+
+function seeding(snapshot) {
+    return active(snapshot).filter(function (item) { return item.direction === "up" })
+}
+
 function recent(snapshot, limit) {
     return ready(snapshot) ? snapshot.recent.slice(0, cap(limit)) : []
 }
@@ -51,7 +61,7 @@ function known(item) {
 // only when every one of them knows its total. One unknown download makes the
 // whole bar indeterminate, because the sum would be a guess.
 function aggregate(snapshot) {
-    var list = active(snapshot)
+    var list = downloading(snapshot)
     if (list.length === 0)
         return -1
     var size = 0
@@ -72,6 +82,10 @@ function totalSpeed(list) {
     for (var i = 0; i < (list || []).length; i++)
         sum += Math.max(0, Number(list[i].speed) || 0)
     return sum
+}
+
+function totalUpload(list) {
+    return totalSpeed(list)
 }
 
 // Bytes as a downloader prints them: 999 B, 1.0 KB, 12.4 MB (the same rule as
@@ -102,6 +116,12 @@ function humanTime(seconds) {
 // What one running row says under its name: the size (of the total when the
 // downloader reserved one), the speed, and the elapsed time.
 function stats(item, t) {
+    if (item && item.direction === "up") {
+        var up = ["↑ " + t("downloads.speed").replace("%1", humanSize(item.speed))]
+        up.push(humanSize(item.uploaded) + " " + t("downloads.uploaded"))
+        up.push(t("downloads.ratio").replace("%1", (Number(item.ratio) || 0).toFixed(2)))
+        return up.join(" · ")
+    }
     var parts = []
     if (known(item) && item.total > 0)
         parts.push(t("downloads.body.of").replace("%1", humanSize(item.size))
@@ -124,20 +144,79 @@ function stateText(item, t) {
     return item && item.state === "cancelling" ? t("bar.downloads.cancelling") : ""
 }
 
-// The tooltip's title: the count and the total speed while something runs.
-function title(snapshot, t) {
+// The folders the watcher also scans (`downloadsDirs`, one JSON array of
+// absolute paths): torrents whose client keeps them outside the downloads
+// folder. An unset or unreadable preference means no extra folder.
+function dirsOf(text) {
+    if (text === undefined || text === null || text === "")
+        return []
+    var list = null
+    try {
+        list = JSON.parse(String(text))
+    } catch (error) {
+        return []
+    }
+    if (!Array.isArray(list))
+        return []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+        var folder = normalizeDir(list[i])
+        if (folder !== "" && out.indexOf(folder) < 0)
+            out.push(folder)
+    }
+    return out
+}
+
+// An absolute folder, or "~/..." for one inside the home.
+function normalizeDir(value) {
+    var folder = String(value === undefined || value === null ? "" : value).trim()
+    if (folder === "~" || folder.indexOf("~/") === 0)
+        return folder
+    return folder.charAt(0) === "/" ? folder : ""
+}
+
+function withDir(text, value, on) {
+    var list = dirsOf(text)
+    var folder = normalizeDir(value)
+    var at = list.indexOf(folder)
+    if (on && folder !== "" && at < 0)
+        list.push(folder)
+    else if (!on && at >= 0)
+        list.splice(at, 1)
+    return JSON.stringify(list)
+}
+
+// The tooltip's title: downloads and seeds, with their total speed while
+// something moves. `showSeeding` false hides the seeds from the count too.
+function title(snapshot, t, showSeeding) {
     if (!ready(snapshot))
         return t("bar.downloads.unavailable")
-    var list = active(snapshot)
-    if (list.length === 0)
+    var down = downloading(snapshot)
+    var seeds = showSeeding === false ? [] : seeding(snapshot)
+    if (down.length === 0 && seeds.length === 0)
         return t("bar.downloads.none")
-    var speed = totalSpeed(list)
-    if (list.length === 1)
-        return speed > 0 ? t("bar.downloads.tooltip.one").replace("%1", humanSize(speed))
-                         : t("bar.downloads.starting")
-    return speed > 0 ? t("bar.downloads.tooltip").replace("%1", list.length)
-                                                .replace("%2", humanSize(speed))
-                     : t("bar.downloads.startingMany").replace("%1", list.length)
+    var speed = totalSpeed(down) + totalUpload(seeds)
+    if (down.length === 0) {
+        var sharing = seeds.length === 1 ? t("bar.downloads.sharing.one")
+                                         : t("bar.downloads.sharing.many").replace("%1", seeds.length)
+        return speed > 0 ? t("bar.downloads.tooltip.seeding").replace("%1", sharing)
+                                                          .replace("%2", humanSize(speed))
+                        : sharing
+    }
+    if (seeds.length === 0) {
+        if (down.length === 1)
+            return speed > 0 ? t("bar.downloads.tooltip.one").replace("%1", humanSize(speed))
+                             : t("bar.downloads.starting")
+        return speed > 0 ? t("bar.downloads.tooltip").replace("%1", down.length)
+                                                    .replace("%2", humanSize(speed))
+                         : t("bar.downloads.startingMany").replace("%1", down.length)
+    }
+    if (speed > 0)
+        return t("bar.downloads.tooltip.both").replace("%1", down.length)
+                                              .replace("%2", seeds.length)
+                                              .replace("%3", humanSize(speed))
+    return t("bar.downloads.tooltip.both.nospeed").replace("%1", down.length)
+                                                   .replace("%2", seeds.length)
 }
 
 // The tooltip's second line: the file being written now.

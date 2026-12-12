@@ -32,8 +32,16 @@ TestCase {
         "bar.downloads.empty": "Nothing is downloading.",
         "bar.downloads.cancelling": "Cancelling…",
         "bar.downloads.recentOption": "Recent downloads kept",
+        "bar.downloads.seeding": "Seeding",
+        "bar.downloads.sharing.one": "1 torrent sharing",
+        "bar.downloads.sharing.many": "%1 torrents sharing",
+        "bar.downloads.tooltip.seeding": "%1 · %2/s",
+        "bar.downloads.tooltip.both": "%1 downloading · %2 sharing · %3/s",
+        "bar.downloads.tooltip.both.nospeed": "%1 downloading · %2 sharing",
         "downloads.body.of": "%1 of %2",
         "downloads.speed": "%1/s",
+        "downloads.uploaded": "uploaded",
+        "downloads.ratio": "ratio %1",
         "downloads.action.folder": "Open folder",
         "downloads.action.file": "Open file",
         "downloads.action.cancel": "Cancel"
@@ -56,6 +64,7 @@ TestCase {
             speed: speed || 0,
             elapsed: elapsed || 0,
             app: "Firefox",
+            icon: "firefox",
             state: "live",
             finalExists: false
         }
@@ -69,6 +78,7 @@ TestCase {
             folder: "/home/u/Downloads",
             size: size,
             app: "Firefox",
+            icon: "firefox",
             finishedAt: 1763730000,
             state: "done"
         }
@@ -159,6 +169,43 @@ TestCase {
         compare(Downloads.humanTime(7), "0:07")
         compare(Downloads.humanTime(83), "1:23")
         compare(Downloads.humanTime(3723), "1:02:03")
+    }
+
+    function test_the_extra_folders_are_deduped_absolute_paths() {
+        compare(JSON.stringify(Downloads.dirsOf("")), "[]")
+        compare(JSON.stringify(Downloads.dirsOf("not json")), "[]")
+        compare(JSON.stringify(Downloads.dirsOf('["/torrents","~/torrents","/torrents","relative"]')),
+                '["/torrents","~/torrents"]')
+        compare(Downloads.withDir("", "/torrents", true), '["/torrents"]')
+        compare(Downloads.withDir('["/torrents"]', "/torrents", false), "[]")
+        compare(Downloads.normalizeDir(" relative "), "")
+    }
+
+    function test_an_upload_is_not_part_of_the_download_percentage() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        upload.uploaded = 2000
+        upload.ratio = 2
+        var snapshot = make([upload], [])
+        compare(Downloads.aggregate(snapshot), -1)
+        compare(Downloads.seeding(snapshot).length, 1)
+        compare(Downloads.downloading(snapshot).length, 0)
+    }
+
+    function test_upload_stats_show_speed_uploaded_and_ratio() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        upload.uploaded = 2000
+        upload.ratio = 2
+        upload.speed = 1000
+        compare(Downloads.stats(upload, t), "↑ 1.0 KB/s · 2.0 KB uploaded · ratio 2.00")
+        compare(Downloads.title(make([upload], []), t), "1 torrent sharing · 1.0 KB/s")
+    }
+
+    function test_hiding_seeding_removes_it_from_the_button_count() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        compare(Downloads.title(make([upload], []), t, false), "No downloads")
     }
 
     function test_recent_is_capped_by_the_preference() {
@@ -282,6 +329,37 @@ TestCase {
         compare(folders, ["/home/u/Downloads"])
         compare(cancels, ["/home/u/Downloads/big.iso.part"])
         compare(files, [])
+    }
+
+    function test_a_torrent_row_offers_no_cancel() {
+        var torrent = item("Big Pack", 4, 8, 50)
+        torrent.torrent = true
+        torrent.folder = "/run/media/u/Torrents"
+        torrent.final = "/run/media/u/Torrents/Big Pack"
+        var panel = build(panelComponent, { snapshot: make([torrent], []) })
+        verify(!find(panel, "cancel")[0].visible)
+        verify(find(panel, "openFolder")[0].enabled)
+    }
+
+    function test_a_running_row_shows_the_app_icon() {
+        var panel = build(panelComponent, { snapshot: make([item("big.iso", 1, 2, 50)], []) })
+        var row = find(panel, "downloadRow")[0]
+        compare(find(row, "appIcon")[0].icon, "firefox")
+    }
+
+    function test_a_recent_row_shows_the_app_icon() {
+        var panel = build(panelComponent, { snapshot: make([], [recentItem("notes.pdf", 145000)]) })
+        var row = find(panel, "recentRow")[0]
+        compare(find(row, "appIcon")[0].icon, "firefox")
+    }
+
+    function test_a_torrent_row_shows_its_clients_icon() {
+        var torrent = item("Big Pack", 4, 8, 50)
+        torrent.torrent = true
+        torrent.icon = "qbittorrent"
+        var panel = build(panelComponent, { snapshot: make([torrent], []) })
+        var row = find(panel, "downloadRow")[0]
+        compare(find(row, "appIcon")[0].icon, "qbittorrent")
     }
 
     function test_a_finished_row_opens_the_file_it_names() {

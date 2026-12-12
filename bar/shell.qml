@@ -11,6 +11,8 @@ import "kit"
 import "kit/base"
 import "kit/composed"
 import "kit/frame.js" as Frame
+import "kit/modes.js" as ModesJS
+import "kit/presets.js" as PresetsJS
 import "effects.js" as Effects
 import "hyprland.js" as Hyprl
 import "prefs.js" as Prefs
@@ -86,6 +88,7 @@ import "pomodoro"
 import "notes"
 import "dnd"
 import "caffeine"
+import "modes"
 import "dnd/dnd.js" as Dnd
 import "caffeine/caffeine.js" as Caffeine
 
@@ -192,6 +195,10 @@ ShellRoot {
     // gear lands on it); "" is none.
     property string editElement: ""
     property string desktopEditLayout: ""
+    property string lockscreenEditLayout: ""
+    property string aodEditLayout: ""
+    property string editSurface: "desktop"
+    property bool editBusy: false
     property string barEditLayout: ""
     property string panelEditLayout: ""
     // The bar's per-monitor placements while the editor is open (bar.ini
@@ -967,6 +974,7 @@ ShellRoot {
         case "notes": return notesComponent
         case "clipboardbar": return clipboardBarComponent
         case "colorpicker": return colorPickerComponent
+        case "modes": return modesComponent
         }
         return null
     }
@@ -1058,6 +1066,36 @@ ShellRoot {
         shell.desktopMenuScreen = null
     }
 
+    // A picture from the menu's strip: the wallpaper changes with its usual
+    // animation and the palette follows through apply-settings.
+    function pickWallpaper(path) {
+        if (String(path || "") === "")
+            return
+        vitrailCli.exec(["python3", "-m", "vitrail.cli", "wallpaper", "pick", String(path)])
+    }
+
+    // A saved look: each field goes through the preference writer, so the
+    // files reload and the interface recolours as it does from Settings.
+    function applyLook(values) {
+        if (!values)
+            return
+        var keys = Object.keys(values)
+        for (var i = 0; i < keys.length; i++)
+            shell.setPref(keys[i], String(values[keys[i]]))
+    }
+
+    Timer {
+        id: editBusyGuard
+
+        interval: 2200
+        onTriggered: shell.editBusy = false
+    }
+
+    function beginHeavyEdit() {
+        shell.editBusy = true
+        editBusyGuard.restart()
+    }
+
     // The editor is modal: every other floating surface leaves first, and the
     // notification panel stays out of the way while it is open.
     function startDesktopEdit(screen, tab, element) {
@@ -1070,6 +1108,11 @@ ShellRoot {
         shell.sessionOpen = false
         shell.clipboardOpen = false
         shell.desktopEditLayout = shell.prefs.desktopLayout || "{}"
+        shell.lockscreenEditLayout = shell.prefs.lockscreenLayout || "{}"
+        shell.aodEditLayout = shell.prefs.aodLayout || "{}"
+        shell.editSurface = "desktop"
+        shell.editBusy = false
+        editBusyGuard.stop()
         shell.barEditLayout = shell.prefs.barLayout || ""
         // An empty or wiped document would open the editor with every element
         // hidden; start from the built-in one instead of writing that back.
@@ -1087,6 +1130,8 @@ ShellRoot {
         shell.editMode = false
         shell.editScreen = null
         shell.editElement = ""
+        shell.editBusy = false
+        editBusyGuard.stop()
     }
 
     // A bar element's gear: the editor's Bar tab, on the Elements sub-tab, with
@@ -1676,7 +1721,10 @@ ShellRoot {
     // after the effect copies are on disk. The picture URL carries it because
     // QML never retries a load that failed — without a new URL the layer keeps
     // the blank it showed while the copy was still being written.
-    property int wallpaperRevision: 0
+    // The wallpaper's URL carries this, so a new effect copy is a new image
+    // even when the file keeps its stable name. It starts at the clock, not at
+    // zero: a shell reload must not reuse a URL the pixmap cache still holds.
+    property string wallpaperRevision: String(Date.now())
     // The effect in the last applied stamp, and whether its stable copy is on
     // disk. The bar only points at the effect copy once the pass that wrote it
     // has finished; until then the previous picture stays on screen.
@@ -1685,9 +1733,22 @@ ShellRoot {
     // The first picture resolves before the first second: no animation then.
     property bool wallpaperReady: false
     // The picture one output draws: its own override (and effect) when it has
-    // one, otherwise the global wallpaper.
+    // one, otherwise the global wallpaper (for the active dark/light mode).
+    function activeWallpaperPath() {
+        if (shell.prefBool("wallpaperSplit", false) && !shell.dark) {
+            var light = shell.prefs.wallpaperLight || ""
+            if (light !== "")
+                return light
+            var lightSel = (shell.prefs.wallpaperLightSelection || "").split("|").filter(function (p) {
+                return p !== ""
+            })
+            if (lightSel.length > 0)
+                return lightSel[0]
+        }
+        return shell.prefs.wallpaper || ""
+    }
     function wallpaperFor(name) {
-        var path = shell.prefs.wallpaper || ""
+        var path = shell.activeWallpaperPath()
         var own = WallpaperMonitors.of(shell.prefs.wallpaperMonitors || "", name).wallpaper
         var picture = own !== "" ? own : path
         // The effect is baked into a stable copy apply-settings writes: the
@@ -1705,9 +1766,15 @@ ShellRoot {
     // A new picture starts its change animation: hold the palette until it
     // ends, so the interface does not recolour halfway through.
     onWallpaperSourceChanged: shell.armPaletteHold()
-    readonly property int rotationCount: (shell.prefs.wallpaperSelection || "").split("|").filter(function (path) {
-        return path !== ""
-    }).length
+    readonly property int rotationCount: {
+        var raw = shell.prefs.wallpaperSelection || ""
+        if (shell.prefBool("wallpaperSplit", false) && !shell.dark) {
+            var lightRaw = shell.prefs.wallpaperLightSelection || ""
+            if (lightRaw.split("|").some(function (path) { return path !== "" }))
+                raw = lightRaw
+        }
+        return raw.split("|").filter(function (path) { return path !== "" }).length
+    }
     // Whether a fullscreen window owns a screen. The wallpaper stands still
     // while it does: no rotation, no video, no visualiser, no change animation
     // (Settings → Wallpaper, on by default).
@@ -1715,6 +1782,7 @@ ShellRoot {
         var monitor = Hyprland.monitorFor(screen)
         return !!(monitor && monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen)
     }
+    readonly property bool wallpaperExternallyHeld: Boolean(shell.activeMode && shell.activeMode.actions && shell.activeMode.actions.pauseWallpaper)
     readonly property bool holdFullscreen: shell.prefBool("wallpaperPauseFullscreen", true)
     readonly property bool fullscreenAnywhere: {
         var screens = Quickshell.screens
@@ -1724,7 +1792,7 @@ ShellRoot {
         }
         return false
     }
-    readonly property bool wallpaperHeld: WallpaperTransition.hold(shell.holdFullscreen, shell.fullscreenAnywhere)
+    readonly property bool wallpaperHeld: WallpaperTransition.hold(shell.holdFullscreen, shell.fullscreenAnywhere, shell.wallpaperExternallyHeld)
 
     // The bar follows the opacity of focused windows unless it has its own.
     readonly property real barOpacity: {
@@ -2369,11 +2437,213 @@ ShellRoot {
         var ipc = top.lastIpcObject || ({})
         return String(ipc["class"] || "")
     }
+    readonly property var notificationAlerts: {
+        var rev = toasts.alertRevision
+        return rev >= 0 ? Notifications.unseenEntries(toasts.unseenRows(), DesktopEntries.applications.values) : []
+    }
     // One entry per workspace, with the app the pill should draw (see
     // bar/workspaces/workspaces.js).
-    readonly property var workspaceEntries: Workspaces.collect(
+    readonly property var rawWorkspaceEntries: Workspaces.collect(
         Hyprland.workspaces.values,
         Hyprland.activeToplevel ? Hyprland.activeToplevel.address : "")
+    readonly property var workspaceEntries: Workspaces.annotate(
+        shell.rawWorkspaceEntries,
+        shell.notificationAlerts,
+        shell.prefBool("workspacesNotify", true))
+    readonly property int activeWorkspaceId: {
+        var list = shell.rawWorkspaceEntries || []
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].active === true)
+                return list[i].id
+        }
+        return 0
+    }
+    onActiveWindowClassChanged: {
+        if (shell.activeWindowClass !== "")
+            toasts.markSeenForKeys([shell.activeWindowClass], DesktopEntries.applications.values)
+    }
+    onActiveWorkspaceIdChanged: {
+        if (shell.activeWorkspaceId <= 0)
+            return
+        var list = shell.rawWorkspaceEntries || []
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === shell.activeWorkspaceId && list[i].classes && list[i].classes.length > 0) {
+                toasts.markSeenForKeys(list[i].classes, DesktopEntries.applications.values)
+                break
+            }
+        }
+    }
+
+    // --- system modes ---------------------------------------------------------
+    readonly property var systemModesList: ModesJS.decode(shell.prefs.systemModes || "")
+    readonly property var openWindowClasses: {
+        var vals = Hyprland.toplevels ? Hyprland.toplevels.values : []
+        var out = []
+        for (var i = 0; i < vals.length; i++) {
+            var top = vals[i]
+            var ipc = top && top.lastIpcObject ? top.lastIpcObject : null
+            var cls = ipc ? String(ipc["class"] || "") : ""
+            if (cls !== "" && out.indexOf(cls) < 0)
+                out.push(cls)
+        }
+        return out
+    }
+    readonly property var activeModeEval: ModesJS.evaluate(shell.systemModesList, {
+        manualId: shell.prefs.activeModeManual || "",
+        openClasses: shell.openWindowClasses,
+        focusedClass: shell.activeWindowClass,
+        fullscreen: shell.fullscreenAnywhere,
+        now: shell.now
+    })
+    readonly property var activeMode: shell.activeModeEval ? shell.activeModeEval.mode : null
+    readonly property string activeModeId: shell.activeMode ? shell.activeMode.id : ""
+    readonly property string activeModeReason: shell.activeModeEval ? shell.activeModeEval.reason : "none"
+
+    property bool modeReady: false
+    property string appliedModeId: ""
+    property var appliedModeObj: null
+
+    Timer {
+        id: modeSettleTimer
+
+        interval: 300
+        running: true
+        onTriggered: {
+            if (shell.prefFiles.length === 0 || Object.keys(shell.prefParts).length < shell.prefFiles.length) {
+                modeSettleTimer.restart()
+                return
+            }
+            shell.modeReady = true
+            shell.reconcileActiveMode()
+        }
+    }
+
+    Process {
+        id: modeRunner
+
+        property var queue: []
+        onExited: shell.runNextModeCommand()
+    }
+
+    function runModeCommand(command) {
+        modeRunner.queue.push(command)
+        if (!modeRunner.running)
+            shell.runNextModeCommand()
+    }
+
+    function runNextModeCommand() {
+        var next = modeRunner.queue.shift()
+        if (!next)
+            return
+        modeRunner.command = next
+        modeRunner.running = true
+    }
+
+    function escapeLuaString(text) {
+        return String(text || "")
+            .replace(/\\/g, "\\\\")
+            .replace(/"/g, "\\\"")
+            .replace(/\n/g, "\\n")
+            .replace(/\r/g, "\\r")
+    }
+
+    onActiveModeIdChanged: {
+        if (shell.modeReady)
+            shell.reconcileActiveMode()
+    }
+
+    function reconcileActiveMode() {
+        if (!shell.modeReady)
+            return
+        if (shell.activeModeId === shell.appliedModeId) {
+            if (shell.activeModeId === "" && String(shell.prefs.modeSnapshot || "").trim() !== "") {
+                var stale = ModesJS.exitPlan(shell.prefs.modeSnapshot)
+                if (Object.keys(stale).length > 0)
+                    shell.applyLook(stale)
+                shell.setPref("modeSnapshot", "")
+            }
+            return
+        }
+
+        var prev = shell.appliedModeObj
+        var next = shell.activeMode
+        var openClasses = shell.openWindowClasses || []
+        var basePrefs = {}
+        var prefKeys = Object.keys(shell.prefs || ({}))
+        for (var pk = 0; pk < prefKeys.length; pk++)
+            basePrefs[prefKeys[pk]] = shell.prefs[prefKeys[pk]]
+
+        var exitValues = {}
+        if (prev || String(shell.prefs.modeSnapshot || "").trim() !== "") {
+            var snapText = String(shell.prefs.modeSnapshot || "")
+            if (snapText.trim() !== "") {
+                exitValues = ModesJS.exitPlan(snapText)
+                var exitKeys = Object.keys(exitValues)
+                for (var ek = 0; ek < exitKeys.length; ek++)
+                    basePrefs[exitKeys[ek]] = exitValues[exitKeys[ek]]
+            }
+            if (prev) {
+                var closeList = (prev.automation && prev.automation.closeAppsOnExit) || []
+                var closed = {}
+                for (var c = 0; c < closeList.length; c++) {
+                    var pat = String(closeList[c] || "").trim()
+                    if (pat === "")
+                        continue
+                    for (var o = 0; o < openClasses.length; o++) {
+                        var openCls = openClasses[o]
+                        if (!closed[openCls] && ModesJS.matchApp(pat, openCls)) {
+                            closed[openCls] = true
+                            shell.runModeCommand([
+                                "hyprctl", "eval",
+                                'hl.dispatch("closewindow", "class:' + shell.escapeLuaString(openCls) + '")'
+                            ])
+                        }
+                    }
+                }
+            }
+        }
+
+        var plan = next
+            ? ModesJS.enterPlan(next, basePrefs, PresetsJS.decode(shell.prefs.lookPresets || "[]"))
+            : ({ changes: {}, snapshot: {} })
+
+        var restoreOnly = {}
+        var exKeys = Object.keys(exitValues)
+        for (var rk = 0; rk < exKeys.length; rk++) {
+            var rKey = exKeys[rk]
+            if (!Object.prototype.hasOwnProperty.call(plan.changes, rKey))
+                restoreOnly[rKey] = exitValues[rKey]
+        }
+        if (Object.keys(restoreOnly).length > 0)
+            shell.applyLook(restoreOnly)
+
+        var changeKeys = Object.keys(plan.changes)
+        if (changeKeys.length > 0) {
+            shell.setPref("modeSnapshot", JSON.stringify(plan.snapshot))
+            shell.applyLook(plan.changes)
+        } else if (String(shell.prefs.modeSnapshot || "").trim() !== "") {
+            shell.setPref("modeSnapshot", "")
+        }
+
+        if (next) {
+            var launchList = (next.automation && next.automation.launchApps) || []
+            for (var l = 0; l < launchList.length; l++) {
+                var cmd = String(launchList[l] || "").trim()
+                if (cmd === "")
+                    continue
+                var bin = cmd.split(/\s+/)[0]
+                if (ModesJS.anyAppMatches([bin], openClasses))
+                    continue
+                shell.runModeCommand([
+                    "hyprctl", "eval",
+                    'hl.exec_cmd("' + shell.escapeLuaString(cmd) + '")'
+                ])
+            }
+        }
+
+        shell.appliedModeId = shell.activeModeId
+        shell.appliedModeObj = shell.activeMode
+    }
 
     // --- the dock -------------------------------------------------------------
     // The pinned apps, in their stored order, and the windows Hyprland has
@@ -2383,6 +2653,22 @@ ShellRoot {
     readonly property var dockWindows: DockJS.windowsOf(
         Hyprland.toplevels.values,
         Hyprland.activeToplevel ? Hyprland.activeToplevel.address : "")
+    readonly property var clockConfig: ({
+        format: shell.prefs.clockFormat || "24h",
+        amPm: shell.prefBool("clockAmPm", true),
+        dateFormat: shell.prefs.dateFormat || "long",
+        dateFormatCustom: shell.prefs.dateFormatCustom || "",
+        style: shell.prefs.clockWidgetStyle || "full",
+        analogBg: shell.prefs.clockAnalogBg || "circle",
+        analogHands: shell.prefs.clockAnalogHands || "classic",
+        bgOpacity: shell.prefNumber("clockBgOpacity", 1),
+        analogMargin: shell.prefNumber("clockAnalogMargin", 0.5),
+        showDate: shell.prefBool("clockShowDate", true),
+        showSeconds: shell.prefBool("clockShowSeconds", true),
+        font: shell.prefs.clockFont || "",
+        weight: shell.prefs.clockWeight || "",
+        italic: shell.prefBool("clockItalic", false)
+    })
 
     function setDockPinned(text) {
         if (String(text) !== String(shell.prefs.dockPinned || ""))
@@ -2399,6 +2685,7 @@ ShellRoot {
     function launchDockApp(app, rect, screen) {
         if (!app)
             return
+        toasts.markSeenForKeys([app.id, app.desktop, app.name, app.icon], DesktopEntries.applications.values)
         // The pointer is over the dock, so its output is the one under the
         // mouse: focusing it opens the app on that output's workspace.
         var focusMonitor = Hyprl.focusMonitor(screen ? screen.name : "")
@@ -2641,6 +2928,7 @@ ShellRoot {
     function focusDockApp(app) {
         if (!app || String(app.address || "") === "")
             return
+        toasts.markSeenForKeys([app.id, app.desktop, app.name, app.icon], DesktopEntries.applications.values)
         var focusWorkspace = Hyprl.focusWorkspace(app.workspace)
         if (focusWorkspace !== "")
             Hyprland.dispatch(focusWorkspace)
@@ -3245,7 +3533,7 @@ ShellRoot {
         if (!shell.paletteSeen)
             return
         var spec = WallpaperTransition.spec(
-            shell.prefs.wallpaper || "",
+            shell.activeWallpaperPath(),
             shell.prefs.wallpaperTransition || "random",
             Number(shell.prefs.wallpaperTransitionTime) || VitrailTokens.ranges.transition.value)
         shell.paletteHoldUntil = spec.kind === "none" ? 0 : Date.now() + spec.duration + 300
@@ -3295,7 +3583,7 @@ ShellRoot {
         onLoaded: {
             var fields = this.text().trim().split("|")
             shell.appliedEffect = fields.length > 4 ? fields[4] : ""
-            shell.wallpaperRevision++
+            shell.wallpaperRevision = String(Date.now())
         }
     }
 
@@ -3316,12 +3604,20 @@ ShellRoot {
     }
 
     function readPalettes(text) {
+        if (!text || !text.trim())
+            return
         try {
-            shell.palettes = JSON.parse(text)
+            var parsed = JSON.parse(text)
+            if (parsed && typeof parsed === "object")
+                shell.palettes = parsed
+            else
+                return
         } catch (error) {
-            shell.palettes = ({})
+            return
         }
         shell.paletteSeen = true
+        shell.editBusy = false
+        editBusyGuard.stop()
         shell.startupMark("palette ready")
     }
 
@@ -3331,10 +3627,15 @@ ShellRoot {
         printErrors: false
         onFileChanged: this.reload()
         onLoaded: {
+            var text = this.text()
+            if (!text || !text.trim())
+                return
             try {
-                shell.strings = JSON.parse(this.text())
+                var parsed = JSON.parse(text)
+                if (parsed && typeof parsed === "object")
+                    shell.strings = parsed
             } catch (error) {
-                shell.strings = ({})
+                // Keep previous strings on mid-write truncated read.
             }
         }
     }
@@ -3516,7 +3817,6 @@ ShellRoot {
         dialogAnswer.command = ["sh", "-c", "mkdir -p \"$(dirname \"$2\")\" && printf '%s' \"$1\" > \"$2.part\" && mv \"$2.part\" \"$2\"",
                                 "answer", label, shell.dialogDir + "/" + id]
         dialogAnswer.startDetached()
-        shell.hyprDialogs = shell.hyprDialogs.filter(function (dialog) { return dialog.id !== id })
     }
 
     Process {
@@ -3936,6 +4236,30 @@ ShellRoot {
         }
     }
 
+    IpcHandler {
+        target: "modes"
+
+        function toggle(id: string): void {
+            var target = String(id || "").trim()
+            if (target === "")
+                return
+            var current = String(shell.prefs.activeModeManual || "")
+            shell.setPref("activeModeManual", current === target ? "" : target)
+        }
+
+        function clear(): void {
+            shell.setPref("activeModeManual", "")
+        }
+
+        function status(): string {
+            return JSON.stringify({
+                id: shell.activeModeId,
+                reason: shell.activeModeReason,
+                manual: String(shell.prefs.activeModeManual || "")
+            })
+        }
+    }
+
     Process {
         id: paletteJson
 
@@ -4077,7 +4401,7 @@ ShellRoot {
                     && hyprMonitor.activeWorkspace && hyprMonitor.activeWorkspace.hasFullscreen)
                 // This screen's wallpaper stands still under a fullscreen
                 // window; the other screens keep theirs.
-                readonly property bool wallpaperHeld: WallpaperTransition.hold(shell.holdFullscreen, monitor.fullscreen)
+                readonly property bool wallpaperHeld: WallpaperTransition.hold(shell.holdFullscreen, monitor.fullscreen, shell.wallpaperExternallyHeld)
                 // A fullscreen window with the bar's own switch on: the bar
                 // and the frame leave the screen alone.
                 readonly property bool hiddenFullscreen: monitor.barDocument.hideFullscreen && monitor.fullscreen
@@ -4125,6 +4449,7 @@ ShellRoot {
                     case "caffeine": return caffeineWidget
                     case "clipboardbar": return clipboardBarWidget
                     case "colorpicker": return colorPickerWidget
+                    case "modes": return modesWidget
                     default: return null
                     }
                 }
@@ -4198,6 +4523,15 @@ ShellRoot {
                         workspaces: shell.workspaceEntries
                         vertical: bar.vertical
                         strings: shell.strings
+                        minVisible: shell.prefNumber("workspacesMin",
+                                                     VitrailTokens.ranges.workspacesMin.value)
+                        maxWorkspaces: shell.prefNumber("workspacesMax",
+                                                        VitrailTokens.ranges.workspacesMax.value)
+                        arrows: shell.prefBool("workspacesArrows", true)
+                        notify: shell.prefBool("workspacesNotify", true)
+                        emptyMode: shell.prefs.workspacesEmpty || "number"
+                        occupiedMode: shell.prefs.workspacesOccupied || "icon"
+                        numerals: shell.prefs.workspacesNumerals || "arabic"
                         iconProvider: function (klass) {
                             var icon = Workspaces.iconFor(DesktopEntries.applications.values, klass)
                             return icon === "" ? "" : Quickshell.iconPath(icon, true)
@@ -4593,7 +4927,9 @@ ShellRoot {
                         strings: shell.strings
                         snapshot: resourcesSampler.snapshot
                         barMode: shell.prefs.resourcesBar
+                        barStyle: shell.prefs.resourcesBarStyle || "bars"
                         units: shell.prefs.resourcesUnits
+                        vertical: bar.vertical
                         showMode: Elements.showMode(shell.activeOnlyIds, "resources")
                         opened: shell.popupOpen && shell.popupKind === "resources" && shell.popupScreen === monitor.modelData
                         onClicked: shell.togglePopup("resources", resourcesButton, monitor.modelData)
@@ -4716,6 +5052,7 @@ ShellRoot {
 
                         strings: shell.strings
                         snapshot: downloadsData.snapshot
+                        showSeeding: shell.prefBool("downloadsShowSeeding", true)
                         showMode: Elements.showMode(shell.activeOnlyIds, "downloads")
                         opened: shell.popupOpen && shell.popupKind === "downloads" && shell.popupScreen === monitor.modelData
                         onClicked: shell.togglePopup("downloads", downloadsButton, monitor.modelData)
@@ -4864,6 +5201,29 @@ ShellRoot {
                     }
                 }
 
+                Component {
+                    id: modesWidget
+
+                    ModesButton {
+                        id: modesButton
+
+                        strings: shell.strings
+                        activeMode: shell.activeMode
+                        reason: shell.activeModeReason
+                        manualId: String(shell.prefs.activeModeManual || "")
+                        showMode: Elements.showMode(shell.activeOnlyIds, "modes")
+                        opened: shell.popupOpen && shell.popupKind === "modes"
+                                && shell.popupScreen === monitor.modelData
+                        onClicked: shell.togglePopup("modes", modesButton, monitor.modelData)
+                        onClearRequested: shell.setPref("activeModeManual", "")
+                        onHoveredChanged: {
+                            tooltips.hover(modesButton, hovered)
+                            if (hovered)
+                                shell.hoverPopup("modes", modesButton, monitor.modelData)
+                        }
+                    }
+                }
+
                 // Neighbouring connection buttons share one pill, exactly as
                 // they did when the bar had a fixed chip; any chip the editor
                 // makes draws the same way (bar/BarChip.qml).
@@ -4941,6 +5301,7 @@ ShellRoot {
                     case "caffeine": return monitor.loadedItem("caffeine")
                     case "clipboardbar": return monitor.loadedItem("clipboardbar")
                     case "colorpicker": return monitor.loadedItem("colorpicker")
+                    case "modes": return monitor.loadedItem("modes")
                     default: return null
                     }
                 }
@@ -4976,7 +5337,7 @@ ShellRoot {
                 // The audio visualiser shares this background layer.
                 PanelWindow {
                     screen: monitor.modelData
-                    visible: (shell.prefs.wallpaper || "") !== "" || shell.visualiserActive
+                    visible: shell.activeWallpaperPath() !== "" || shell.visualiserActive
                     anchors {
                         top: true
                         bottom: true
@@ -5006,6 +5367,7 @@ ShellRoot {
                     VitrailWallpaper {
                         anchors.fill: parent
                         source: shell.wallpaperFor(monitor.modelData.name)
+                        cacheDir: shell.cacheDir
                         paused: monitor.wallpaperHeld
                         transition: shell.wallpaperReady && !monitor.wallpaperHeld
                                     ? (shell.prefs.wallpaperTransition || "random") : "none"
@@ -5053,6 +5415,10 @@ ShellRoot {
                     clockWidgetStyle: shell.prefs.clockWidgetStyle || "full"
                     clockAnalogBg: shell.prefs.clockAnalogBg || "circle"
                     clockAnalogHands: shell.prefs.clockAnalogHands || "classic"
+                    clockBgOpacity: shell.prefNumber("clockBgOpacity", 1)
+                    clockAnalogMargin: shell.prefNumber("clockAnalogMargin", 0.5)
+                    clockShowDate: shell.prefBool("clockShowDate", true)
+                    clockShowSeconds: shell.prefBool("clockShowSeconds", true)
                     clockFont: shell.prefs.clockFont || ""
                     clockWeight: shell.prefs.clockWeight || ""
                     clockItalic: shell.prefBool("clockItalic", false)
@@ -5363,6 +5729,11 @@ ShellRoot {
                                                    VitrailTokens.ranges.dockMagnifyScale.value)
                     pinned: shell.dockPinnedList
                     windows: shell.dockWindows
+                    widgets: DockJS.parseWidgets(shell.prefs.dockWidgets || "[]")
+                    alerts: shell.notificationAlerts
+                    notify: shell.prefBool("dockNotify", true)
+                    language: shell.prefs.language || "en"
+                    clock: shell.clockConfig
                     strings: shell.strings
                     opacityLevel: shell.barOpacity
                     // The dock wears the launcher's icons: the window class is
@@ -5417,6 +5788,29 @@ ShellRoot {
                     prefs: shell.editorPrefs
                     cacheDir: shell.cacheDir
                     element: shell.editElement
+                    wallpaperPath: WallpaperMonitors.of(shell.prefs.wallpaperMonitors || "", monitor.modelData.name).wallpaper
+                                   || shell.activeWallpaperPath()
+                    lockscreenLayout: shell.lockscreenEditLayout
+                    aodLayout: shell.aodEditLayout
+                    surface: shell.editSurface
+                    onSurfacePicked: function (key) { shell.editSurface = key }
+                    busy: shell.editBusy
+                    barOpacity: shell.barOpacity
+                    iconProvider: function (app) {
+                        var icon = app && app.icon ? app.icon : ""
+                        return icon === "" ? "" : (/^(\/|file:|qrc:)/.test(icon) ? icon : Quickshell.iconPath(icon, true))
+                    }
+                    onWallpaperPicked: function (path) {
+                        shell.beginHeavyEdit()
+                        shell.pickWallpaper(path)
+                    }
+                    onLockscreenWallpaperPicked: function (path) {
+                        shell.setPref("lockscreenWallpaper", String(path))
+                    }
+                    onPresetApplied: function (values) {
+                        shell.beginHeavyEdit()
+                        shell.applyLook(values)
+                    }
                     bar: ({
                         edge: shell.prefs.barEdge || "left",
                         frameStyle: shell.prefs.frameStyle || "",
@@ -5442,8 +5836,12 @@ ShellRoot {
                                                         VitrailTokens.ranges.dockMagnifyRange.value),
                         magnifyScale: shell.prefNumber("dockMagnifyScale",
                                                        VitrailTokens.ranges.dockMagnifyScale.value),
-                        pinned: shell.prefs.dockPinned || "[]"
+                        pinned: shell.prefs.dockPinned || "[]",
+                        widgets: shell.prefs.dockWidgets || "[]",
+                        notify: shell.prefBool("dockNotify", true)
                     })
+                    language: shell.prefs.language || "en"
+                    clock: shell.clockConfig
                     onLayoutChanged: function (surface, text) {
                         if (surface === "bar") {
                             // Never persist a wiped document over a good one.
@@ -5454,6 +5852,12 @@ ShellRoot {
                         } else if (surface === "panel") {
                             shell.panelEditLayout = text
                             shell.setPref("panelLayout", text)
+                        } else if (surface === "lockscreen") {
+                            shell.lockscreenEditLayout = text
+                            shell.setPref("lockscreenLayout", text)
+                        } else if (surface === "aod") {
+                            shell.aodEditLayout = text
+                            shell.setPref("aodLayout", text)
                         } else {
                             shell.desktopEditLayout = text
                             shell.setPref("desktopLayout", text)
@@ -5462,6 +5866,11 @@ ShellRoot {
                     onPrefChanged: function (key, value) {
                         if (key === "barMonitors")
                             shell.barMonitorsEditLayout = String(value)
+                        if (key === "appearance" || key === "colorScheme" || key === "colorContrast"
+                                || key === "colorTheme" || key === "systemColor"
+                                || key === "wallpaper" || key === "wallpaperLight"
+                                || key === "surfaceStyle")
+                            shell.beginHeavyEdit()
                         shell.setPref(key, String(value))
                     }
                     onFinished: shell.stopDesktopEdit()
@@ -5469,13 +5878,30 @@ ShellRoot {
 
                 // The desktop's right-click menu, above the editor it opens.
                 DesktopMenuLayer {
-                    screen: monitor.modelData
+                    output: monitor.modelData
                     open: shell.desktopMenuOpen && shell.desktopMenuScreen === monitor.modelData
                     anchorX: shell.desktopMenuX
                     anchorY: shell.desktopMenuY
                     strings: shell.strings
+                    prefs: shell.prefs
+                    cacheDir: shell.cacheDir
                     onEditRequested: shell.startDesktopEdit(monitor.modelData)
                     onDismissed: shell.closeDesktopMenu()
+                    onPrefChanged: function (key, value) {
+                        shell.setPref(key, String(value))
+                    }
+                    onWallpaperPicked: function (path) {
+                        shell.closeDesktopMenu()
+                        shell.pickWallpaper(path)
+                    }
+                    onPresetApplied: function (values) {
+                        shell.closeDesktopMenu()
+                        shell.applyLook(values)
+                    }
+                    onSettingsRequested: function (category, tab) {
+                        shell.closeDesktopMenu()
+                        shell.openSettingsAt(category, tab)
+                    }
                 }
 
                 // Tooltips of the bar's elements: one host per monitor.
@@ -6049,6 +6475,13 @@ ShellRoot {
                                 sourceComponent: colorPickerComponent
                             }
 
+                            Popout {
+                                name: "modes"
+                                current: popouts.name
+                                handover: popouts.handover
+                                sourceComponent: modesComponent
+                            }
+
 
                             Popout {
                                 name: "pomodoro"
@@ -6329,6 +6762,10 @@ ShellRoot {
                         clockWidgetStyle: shell.prefs.clockWidgetStyle || "full"
                         clockAnalogBg: shell.prefs.clockAnalogBg || "circle"
                         clockAnalogHands: shell.prefs.clockAnalogHands || "classic"
+                        clockBgOpacity: shell.prefNumber("clockBgOpacity", 1)
+                        clockAnalogMargin: shell.prefNumber("clockAnalogMargin", 0.5)
+                        clockShowDate: shell.prefBool("clockShowDate", true)
+                        clockShowSeconds: shell.prefBool("clockShowSeconds", true)
                         clockFont: shell.prefs.clockFont || ""
                         clockWeight: shell.prefs.clockWeight || ""
                         clockItalic: shell.prefBool("clockItalic", false)
@@ -6495,6 +6932,7 @@ ShellRoot {
                         strings: shell.strings
                         snapshot: resourcesSampler.snapshot
                         history: resourcesSampler.history
+                        popupStyle: shell.prefs.resourcesPopupStyle || "graphs"
                         units: shell.prefs.resourcesUnits
                         killResult: resourcesSampler.killResult
                         onKillRequested: function (pid, force) { resourcesSampler.kill(pid, force) }
@@ -6535,6 +6973,7 @@ ShellRoot {
                         strings: shell.strings
                         snapshot: privacyData.snapshot
                         watch: String(shell.prefs.privacyWatch)
+                        dotColor: String(shell.prefs.privacyDotColor || "")
                         busy: privacyCutter.running
                         onCutRequested: function (kind, node) { shell.privacyCut(kind, node) }
                         onSettingsRequested: shell.openElementSettings("privacy")
@@ -6696,6 +7135,26 @@ ShellRoot {
                             shell.openClipboard("color")
                         }
                         onSettingsRequested: shell.openElementSettings("colorpicker")
+                    }
+                }
+
+                Component {
+                    id: modesComponent
+
+                    ModesPanel {
+                        strings: shell.strings
+                        modes: shell.systemModesList
+                        activeMode: shell.activeMode
+                        activeId: shell.activeModeId
+                        reason: shell.activeModeReason
+                        manualId: String(shell.prefs.activeModeManual || "")
+                        onModeToggled: function (id) {
+                            var cur = String(shell.prefs.activeModeManual || "")
+                            shell.setPref("activeModeManual", cur === id ? "" : id)
+                        }
+                        onClearManualRequested: shell.setPref("activeModeManual", "")
+                        onManageRequested: shell.openSettingsAt("modes", "")
+                        onSettingsRequested: shell.openElementSettings("modes")
                     }
                 }
 
