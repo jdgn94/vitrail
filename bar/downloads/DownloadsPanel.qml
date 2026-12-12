@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "downloads.js" as Downloads
@@ -19,6 +20,8 @@ Item {
     property var snapshot: ({})
     // The `downloadsRecent` preference: how many finished rows the popup keeps.
     property int recentLimit: Downloads.RECENT_DEFAULT
+    // The `downloadsShowSeeding` preference: list sharing torrents too.
+    property bool showSeeding: true
 
     signal settingsRequested()
     // The element deletes and moves nothing itself: the shell answers these.
@@ -27,9 +30,11 @@ Item {
     signal cancelRequested(string path)
 
     readonly property bool ready: Downloads.ready(root.snapshot)
-    readonly property var activeRows: Downloads.active(root.snapshot)
+    readonly property var downloadingRows: Downloads.downloading(root.snapshot)
+    readonly property var seedingRows: root.showSeeding ? Downloads.seeding(root.snapshot) : []
     readonly property var recentRows: Downloads.recent(root.snapshot, root.recentLimit)
-    readonly property bool empty: root.ready && root.activeRows.length === 0
+    readonly property int activeCount: root.downloadingRows.length + root.seedingRows.length
+    readonly property bool empty: root.ready && root.activeCount === 0
                                   && root.recentRows.length === 0
     // About eight rows fit before the list scrolls.
     readonly property real listMax: VitrailTokens.size("display") * 8
@@ -46,18 +51,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.downloads")
-            }
+        PopupHeader {
+            icon: "download"
+            title: root.t("bar.widget.downloads")
+            badge: root.ready && root.activeCount > 0 ? String(root.activeCount) : ""
+            tone: root.ready && root.activeCount > 0 ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -90,172 +90,51 @@ Item {
                 id: content
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.popup.cardGap
 
                 VitrailText {
                     Layout.fillWidth: true
-                    visible: root.activeRows.length > 0
+                    visible: root.downloadingRows.length > 0
                     variant: "label"
                     text: root.t("bar.downloads.active")
                 }
 
                 Repeater {
-                    model: root.activeRows
+                    model: root.downloadingRows
 
-                    delegate: ColumnLayout {
-                        id: download
-
+                    delegate: DownloadRow {
                         required property var modelData
 
-                        readonly property int percent: Downloads.percentOf(download.modelData)
+                        Layout.fillWidth: true
+                        download: modelData
+                        strings: root.strings
+                        onOpenFolderRequested: function (path) { root.openFolderRequested(path) }
+                        onOpenFileRequested: function (path) { root.openFileRequested(path) }
+                        onCancelRequested: function (path) { root.cancelRequested(path) }
+                    }
+                }
 
-                        objectName: "downloadRow"
+                VitrailText {
+                    objectName: "seedingHeader"
+
+                    Layout.fillWidth: true
+                    visible: root.seedingRows.length > 0
+                    variant: "label"
+                    text: root.t("bar.downloads.seeding")
+                }
+
+                Repeater {
+                    model: root.seedingRows
+
+                    delegate: DownloadRow {
+                        required property var modelData
 
                         Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("xs")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailText {
-                                Layout.fillWidth: true
-                                variant: "label"
-                                elide: Text.ElideRight
-                                text: String(download.modelData.name || "")
-                            }
-
-                            VitrailText {
-                                objectName: "percent"
-
-                                visible: download.percent >= 0
-                                variant: "label"
-                                text: download.percent >= 0 ? download.percent + "%" : ""
-                            }
-
-                            VitrailText {
-                                objectName: "measuring"
-
-                                visible: download.percent < 0
-                                variant: "label"
-                                opacity: 0.7
-                                text: root.t("bar.downloads.measuring")
-                            }
-                        }
-
-                        // The same bar as the notification card: the fill grows
-                        // from the left when the total is known, and slides when
-                        // it is not. No percentage is invented either way.
-                        Item {
-                            id: track
-
-                            objectName: "bar"
-
-                            Layout.fillWidth: true
-                            implicitHeight: VitrailTokens.slider.thin
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: height / 2
-                                color: VitrailTokens.solid("foreground", 0.15)
-                            }
-
-                            Rectangle {
-                                id: progress
-
-                                height: parent.height
-                                radius: height / 2
-                                color: VitrailTokens.color("primary")
-                                width: download.percent >= 0 ? parent.width * download.percent / 100
-                                                             : parent.width * 0.25
-                                visible: String(download.modelData.state || "") !== "cancelling"
-                            }
-
-                            Binding {
-                                target: progress
-                                property: "x"
-                                value: 0
-                                when: download.percent >= 0
-                                     || String(download.modelData.state || "") === "cancelling"
-                                restoreMode: Binding.RestoreNone
-                            }
-
-                            SequentialAnimation {
-                                running: download.percent < 0
-                                         && String(download.modelData.state || "") !== "cancelling"
-                                loops: Animation.Infinite
-
-                                NumberAnimation {
-                                    target: progress
-                                    property: "x"
-                                    from: 0
-                                    to: Math.max(0, track.width - progress.width)
-                                    duration: VitrailTokens.duration("slow")
-                                    easing.type: Easing.InOutCubic
-                                }
-
-                                NumberAnimation {
-                                    target: progress
-                                    property: "x"
-                                    from: Math.max(0, track.width - progress.width)
-                                    to: 0
-                                    duration: VitrailTokens.duration("slow")
-                                    easing.type: Easing.InOutCubic
-                                }
-                            }
-                        }
-
-                        VitrailText {
-                            objectName: "stats"
-
-                            Layout.fillWidth: true
-                            variant: "label"
-                            opacity: 0.7
-                            elide: Text.ElideRight
-                            text: Downloads.stateText(download.modelData, root.t) !== ""
-                                  ? Downloads.stateText(download.modelData, root.t)
-                                  : Downloads.stats(download.modelData, root.t)
-                        }
-
-                        RowLayout {
-                            Layout.alignment: Qt.AlignRight
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailButton {
-                                objectName: "openFolder"
-
-                                variant: "tonal"
-                                tone: "secondary"
-                                size: "sm"
-                                icon: "folder_open"
-                                text: root.t("downloads.action.folder")
-                                enabled: String(download.modelData.folder || "") !== ""
-                                onClicked: root.openFolderRequested(String(download.modelData.folder))
-                            }
-
-                            VitrailButton {
-                                objectName: "openFile"
-
-                                variant: "tonal"
-                                tone: "secondary"
-                                size: "sm"
-                                icon: "open_in_new"
-                                text: root.t("downloads.action.file")
-                                enabled: download.modelData.finalExists === true
-                                onClicked: root.openFileRequested(String(download.modelData.final))
-                            }
-
-                            VitrailButton {
-                                objectName: "cancel"
-
-                                variant: "tonal"
-                                tone: "error"
-                                size: "sm"
-                                icon: "close"
-                                text: root.t("downloads.action.cancel")
-                                onClicked: root.cancelRequested(String(download.modelData.path))
-                            }
-                        }
+                        download: modelData
+                        strings: root.strings
+                        onOpenFolderRequested: function (path) { root.openFolderRequested(path) }
+                        onOpenFileRequested: function (path) { root.openFileRequested(path) }
+                        onCancelRequested: function (path) { root.cancelRequested(path) }
                     }
                 }
 
@@ -269,7 +148,7 @@ Item {
                 Repeater {
                     model: root.recentRows
 
-                    delegate: RowLayout {
+                    delegate: Rectangle {
                         id: finished
 
                         required property var modelData
@@ -277,42 +156,62 @@ Item {
                         objectName: "recentRow"
 
                         Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("sm")
+                        implicitHeight: finishedContent.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                        radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                        color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                        border.width: 1
+                        border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-                        VitrailText {
-                            Layout.fillWidth: true
-                            variant: "body"
-                            elide: Text.ElideRight
-                            text: String(finished.modelData.name || "")
-                        }
+                        RowLayout {
+                            id: finishedContent
 
-                        VitrailText {
-                            objectName: "recentSize"
+                            anchors.fill: parent
+                            anchors.leftMargin: VitrailTokens.gap("md")
+                            anchors.rightMargin: VitrailTokens.gap("md")
+                            anchors.topMargin: VitrailTokens.popup.cardPadY
+                            anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                            spacing: VitrailTokens.gap("sm")
 
-                            variant: "label"
-                            opacity: 0.7
-                            text: Downloads.humanSize(finished.modelData.size)
-                        }
+                            DownloadIcon {
+                                Layout.alignment: Qt.AlignVCenter
+                                icon: String(finished.modelData.icon || "")
+                            }
 
-                        VitrailButton {
-                            objectName: "openFolder"
+                            VitrailText {
+                                Layout.fillWidth: true
+                                variant: "body"
+                                elide: Text.ElideRight
+                                text: String(finished.modelData.name || "")
+                            }
 
-                            variant: "plain"
-                            tone: "secondary"
-                            size: "sm"
-                            icon: "folder_open"
-                            enabled: String(finished.modelData.folder || "") !== ""
-                            onClicked: root.openFolderRequested(String(finished.modelData.folder))
-                        }
+                            VitrailText {
+                                objectName: "recentSize"
 
-                        VitrailButton {
-                            objectName: "openFile"
+                                variant: "label"
+                                opacity: 0.7
+                                text: Downloads.humanSize(finished.modelData.size)
+                            }
 
-                            variant: "plain"
-                            tone: "secondary"
-                            size: "sm"
-                            icon: "open_in_new"
-                            onClicked: root.openFileRequested(String(finished.modelData.path))
+                            VitrailButton {
+                                objectName: "openFolder"
+
+                                variant: "plain"
+                                tone: "secondary"
+                                size: "sm"
+                                icon: "folder_open"
+                                enabled: String(finished.modelData.folder || "") !== ""
+                                onClicked: root.openFolderRequested(String(finished.modelData.folder))
+                            }
+
+                            VitrailButton {
+                                objectName: "openFile"
+
+                                variant: "plain"
+                                tone: "secondary"
+                                size: "sm"
+                                icon: "open_in_new"
+                                onClicked: root.openFileRequested(String(finished.modelData.path))
+                            }
                         }
                     }
                 }

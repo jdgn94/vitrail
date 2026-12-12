@@ -315,6 +315,34 @@ TestCase {
         compare(find(panel, "recentRow").length, 2)
     }
 
+    function test_the_panel_separates_downloads_and_seeds() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        upload.uploaded = 2000
+        upload.ratio = 2
+        var panel = build(panelComponent, { snapshot: make([item("big.iso", 1, 2, 50), upload], []) })
+        compare(find(panel, "downloadRow").length, 1)
+        compare(find(panel, "seedRow").length, 1)
+        verify(find(panel, "seedingHeader")[0].visible)
+    }
+
+    function test_a_seed_row_has_no_cancel_or_track() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        var panel = build(panelComponent, { snapshot: make([upload], []) })
+        var row = find(panel, "seedRow")[0]
+        verify(!find(row, "cancel")[0].visible)
+        verify(!find(row, "bar")[0].visible)
+    }
+
+    function test_hiding_seeding_removes_the_rows_and_the_header() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        var panel = build(panelComponent, { snapshot: make([upload], []), showSeeding: false })
+        compare(find(panel, "seedRow").length, 0)
+        verify(!find(panel, "seedingHeader")[0].visible)
+    }
+
     function test_open_folder_open_file_and_cancel_are_signals() {
         var panel = build(panelComponent, { snapshot: make([item("big.iso", 1, 2, 50)], []) })
         var folders = []

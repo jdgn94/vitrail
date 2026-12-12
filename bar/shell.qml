@@ -7017,6 +7017,7 @@ ShellRoot {
                     DownloadsPanel {
                         strings: shell.strings
                         snapshot: downloadsData.snapshot
+                        showSeeding: shell.prefBool("downloadsShowSeeding", true)
                         recentLimit: shell.prefNumber("downloadsRecent",
                                                      VitrailTokens.ranges.downloadsRecent.value)
                         onOpenFolderRequested: function (path) { shell.openAttachment(path) }
