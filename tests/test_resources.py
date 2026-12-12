@@ -44,8 +44,12 @@ class Fixture(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.proc = self.root / "proc"
         self.thermal = self.root / "thermal"
+        self.hwmon = self.root / "hwmon"
+        self.drm = self.root / "drm"
         (self.proc / "net").mkdir(parents=True)
         self.thermal.mkdir()
+        self.hwmon.mkdir()
+        self.drm.mkdir()
         self.write("stat", STAT)
         self.write("meminfo", MEMINFO)
         self.write("net/dev", NET_DEV)
@@ -64,6 +68,8 @@ class Fixture(unittest.TestCase):
             previous,
             proc=self.proc,
             thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
             disk="/nowhere",
             usage=lambda _path: (200, 50, 150),
         )
@@ -150,6 +156,8 @@ class DiskTests(Fixture):
             None,
             proc=self.proc,
             thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
             disk="/nowhere",
             usage=lambda _path: (_ for _ in ()).throw(OSError("boom")),
         )
@@ -159,7 +167,21 @@ class DiskTests(Fixture):
 class StateTests(Fixture):
     def test_the_state_has_exactly_the_documented_shape(self) -> None:
         data = self.state()
-        self.assertEqual(set(data), {"cpu", "cpuTicks", "memory", "temperature", "network", "disk"})
+        self.assertEqual(
+            set(data),
+            {
+                "cpu",
+                "cpuTicks",
+                "memory",
+                "temperature",
+                "cpuTemperature",
+                "ramTemperature",
+                "gpu",
+                "gpuTemperature",
+                "network",
+                "disk",
+            },
+        )
         json.dumps(data)
 
     def test_every_missing_source_is_tolerated(self) -> None:
@@ -167,6 +189,8 @@ class StateTests(Fixture):
             None,
             proc=self.root / "missing",
             thermal=self.root / "missing",
+            hwmon=self.root / "missing",
+            drm=self.root / "missing",
             disk="/nowhere",
             usage=lambda _path: (0, 0, 0),
         )
@@ -235,6 +259,8 @@ class TickTests(Fixture):
             clock=lambda: now,
             proc=self.proc,
             thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
             disk="/nowhere",
             usage=lambda _path: (200, 50, 150),
             page_size=4096,
@@ -279,6 +305,8 @@ class TickTests(Fixture):
             clock=lambda: 1732233600.0 + 86400,
             proc=self.proc,
             thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
             disk="/nowhere",
             usage=lambda _path: (200, 50, 150),
         )
@@ -320,6 +348,8 @@ class TickTests(Fixture):
             clock=lambda: 1.0,
             proc=self.proc,
             thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
             usage=lambda _path: (200, 50, 150),
         )
         self.assertIn("memory", data)
@@ -441,6 +471,83 @@ class MainTests(unittest.TestCase):
         with redirect_stderr(errors):
             self.assertEqual(resources.main(["now"]), 2)
         self.assertIn("usage: resources state", errors.getvalue())
+
+
+class TestHardwareSensors(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.proc = self.root / "proc"
+        self.thermal = self.root / "thermal"
+        self.hwmon = self.root / "hwmon"
+        self.drm = self.root / "drm"
+        (self.proc / "net").mkdir(parents=True)
+        self.thermal.mkdir()
+        self.hwmon.mkdir()
+        self.drm.mkdir()
+        (self.proc / "stat").write_text(STAT, encoding="utf-8")
+        (self.proc / "meminfo").write_text(MEMINFO, encoding="utf-8")
+        (self.proc / "net" / "dev").write_text(NET_DEV, encoding="utf-8")
+
+    def _hwmon(self, index: int, name: str, files: dict[str, str]) -> None:
+        folder = self.hwmon / f"hwmon{index}"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "name").write_text(name + "\n", encoding="utf-8")
+        for key, value in files.items():
+            (folder / key).write_text(value + "\n", encoding="utf-8")
+
+    def test_hwmon_and_drm_sensors_report_cpu_ram_gpu_temps_and_gpu_usage(self) -> None:
+        (self.thermal / "thermal_zone0").mkdir()
+        (self.thermal / "thermal_zone0" / "temp").write_text("40000\n", encoding="utf-8")
+        self._hwmon(0, "k10temp", {"temp1_label": "Tctl", "temp1_input": "45500"})
+        self._hwmon(1, "spd5118", {"temp1_input": "37000"})
+        self._hwmon(2, "spd5118", {"temp1_input": "39500"})
+        self._hwmon(
+            3,
+            "amdgpu",
+            {
+                "temp1_label": "edge",
+                "temp1_input": "52000",
+                "temp2_label": "junction",
+                "temp2_input": "61000",
+            },
+        )
+        card = self.drm / "card1" / "device"
+        card.mkdir(parents=True)
+        (card / "gpu_busy_percent").write_text("48\n", encoding="utf-8")
+
+        data = resources.state(
+            None,
+            proc=self.proc,
+            thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
+            disk="/nowhere",
+            usage=lambda _path: (200, 50, 150),
+        )
+        self.assertEqual(data["cpuTemperature"], 45.5)
+        self.assertEqual(data["ramTemperature"], 39.5)
+        self.assertEqual(data["gpuTemperature"], 52.0)
+        self.assertEqual(data["gpu"], 48.0)
+
+    def test_missing_sensors_return_none_and_cpu_falls_back_to_thermal_zone(self) -> None:
+        (self.thermal / "thermal_zone0").mkdir()
+        (self.thermal / "thermal_zone0" / "temp").write_text("52000\n", encoding="utf-8")
+
+        data = resources.state(
+            None,
+            proc=self.proc,
+            thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
+            disk="/nowhere",
+            usage=lambda _path: (200, 50, 150),
+        )
+        self.assertIsNone(data["ramTemperature"])
+        self.assertIsNone(data["gpu"])
+        self.assertIsNone(data["gpuTemperature"])
+        self.assertEqual(data["cpuTemperature"], 52.0)
 
 
 if __name__ == "__main__":

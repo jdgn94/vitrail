@@ -307,4 +307,10 @@ TestCase {
         mouseClick(gear, gear.width / 2, gear.height / 2)
         compare(settings.count, 1)
     }
+
+    function test_the_popup_stays_compact_for_bar_and_dashboard() {
+        var panel = make(panelComponent)
+        verify(panel.implicitWidth <= VitrailTokens.dashboard.width)
+        verify(panel.listMax <= VitrailTokens.dashboard.height)
+    }
 }

@@ -21,7 +21,9 @@ LEGACY_ONLY = {"wallpaperSeed"}
 
 def sources(folders: list[str], suffixes: tuple[str, ...]) -> list[Path]:
     return [
-        path for folder in folders for path in (ROOT / folder).rglob("*")
+        path
+        for folder in folders
+        for path in (ROOT / folder).rglob("*")
         if path.suffix in suffixes and "__pycache__" not in path.parts
     ]
 
@@ -64,6 +66,10 @@ class MapTests(unittest.TestCase):
         self.assert_known({key: {"style.INI_KEYS"} for key in [*style.INI_KEYS.values(), "surfaceStyle"]})
         self.assert_known({key: {"prefs.CHOICES"} for key in prefs.CHOICES})
 
+    def test_the_downloads_seeding_preference_lives_in_bar_ini(self) -> None:
+        self.assertIn("downloadsShowSeeding", KEYS)
+        self.assertEqual(prefs.file_of("downloadsShowSeeding"), "bar")
+
 
 class SettingsWindowTests(unittest.TestCase):
     """shell/Prefs.qml declares one Settings per file."""
@@ -83,8 +89,10 @@ class SettingsWindowTests(unittest.TestCase):
     def test_every_key_is_declared_in_its_own_file(self) -> None:
         declared = self.declared()
         self.assertEqual(
-            {key: prefs.file_of(key) for key in declared}, declared,
-            "a key is declared in a different file than prefs.map says")
+            {key: prefs.file_of(key) for key in declared},
+            declared,
+            "a key is declared in a different file than prefs.map says",
+        )
 
     def test_every_key_but_the_legacy_ones_is_declared(self) -> None:
         self.assertEqual(KEYS - LEGACY_ONLY, set(self.declared()))
@@ -100,8 +108,8 @@ class ReadmeTests(unittest.TestCase):
         rows = {
             match.group(1): match.group(2)
             for match in re.finditer(
-                r"^\| `(\w+)\.ini` \| (.*) \|$",
-                (ROOT / "README.md").read_text(encoding="utf-8"), re.M)
+                r"^\| `(\w+)\.ini` \| (.*) \|$", (ROOT / "README.md").read_text(encoding="utf-8"), re.M
+            )
         }
         self.assertEqual(set(rows), set(prefs.FILES))
         for name, key in prefs.PAIRS:

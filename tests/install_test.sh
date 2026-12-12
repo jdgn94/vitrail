@@ -304,13 +304,13 @@ expect_eq "an icon group counts its themes too" "2" "$(asset_pack_count icons)"
 parse_assets "images"
 PATH="$tmp/bin:$PATH" import_assets >/dev/null
 expect_eq "selected wallpapers go through the CLI" \
-    "$tmp/home/.config|-m vitrail.cli wallpaper import $tmp/repo/assets/wallpapers" \
+    "$tmp/home/.config|-m vitrail.cli wallpaper import --unique $tmp/repo/assets/wallpapers" \
     "$(cat "$tmp/calls")"
 rm -f "$tmp/calls"
 parse_assets "animated"
 PATH="$tmp/bin:$PATH" import_assets >/dev/null
 expect_eq "only the selected wallpaper groups are imported" \
-    "$tmp/home/.config|-m vitrail.cli wallpaper import $tmp/repo/assets/animation-wallpapers" \
+    "$tmp/home/.config|-m vitrail.cli wallpaper import --unique $tmp/repo/assets/animation-wallpapers" \
     "$(cat "$tmp/calls")"
 rm -f "$tmp/calls"
 

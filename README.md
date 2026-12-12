@@ -334,22 +334,22 @@ the window declares it in another file, or the path unit watches another set.
 
 | File | Keys |
 |------|------|
-| `appearance.ini` | `appearance`, `surfaceStyle`, `surfaceOpacity`, `radius`, `blurStrength`, `spacing`, `fontBase`, `uiIconFill`, `cursorThemeSplit`, `launchAnimation` (the drop that grows from an icon while an app starts) |
-| `bar.ini` | `barEdge`, `barScreens`, `barStyle`, `barMonitors`, `barLayout`, `panelLayout`, `desktopLayout`, `desktopSync`, `desktopMenu`, `barDragReorder`, `barSize`, `barOpacity`, `barOpacityFollow`, `frameStyle`, `frameSize`, `panelSize` (the notification panel's width), `notificationPosition`, `notificationMax`, `notificationDnd`, `notificationMuteUntil`, `notificationSnooze`, `notificationMuted`, `notificationUrgentApps`, `notificationUrgentBypass`, `notificationSnoozes`, `clipboardMax`, `clipboardPaste`, `clipboardRich` (copies keep their source's style), `clipboardPreview` (the history's hover card), `mediaStyle`, `trayStyle`, `barBatteryChip`, `barBluetoothChip`, `barActiveOnly` (the bar elements that show only while they have something to say, a JSON array of ids), `barKeyboard`, `osdKeys`, `osdKeyTime`, `osdHotZone`, `osdSize`, `osdStep`, `osdBrightnessStep`, `volumeStep` (the volume element's wheel step), `volumePercent`, `volumeHideSilent`, `updatesInterval` (minutes between checks), `updatesSources` (the sources the updates element checks), `updatesAurHelper` (`auto` or the helper to ask), `disksAutomount` (mount a newly plugged drive), `disksIgnore` (labels or UUIDs the disks element leaves alone, a JSON array), `disksBootMount` (labels, UUIDs or nodes of the internal drives mounted when the bar starts, a JSON array), `containersEngine` (the containers element's engine: `auto`, `docker` or `podman`), `containersPinned` (the containers pinned first in its popup, a JSON array of names), `peripheralsHide` (the peripheral kinds the battery element leaves out, a JSON array), `peripheralsLow` (the percentage below which it warns), `brightnessStep` (the brightness element's wheel step), `nightLightEnabled` (the night light switch), `nightLightTemperature` (kelvin), `nightLightSchedule` (off, fixed hours or sunset/sunrise, a JSON document), `resourcesInterval` (seconds between two readings of the resources sampler), `resourcesBar` (what the resources element shows: both, cpu, ram or numbers), `resourcesUnits` (auto, binary or decimal), `healthDiskThreshold` (the free space, in percent, under which a disk is a problem), `healthChecks` (the health checks that are on, a JSON array of services, disk, hyprland, doctor), `privacyWatch` (the kinds the privacy dot watches, a JSON array of microphone, camera, screen), `privacyDotColor` (the dot's palette role: error, primary or info), `marketSymbols` (the CoinGecko ids the market element shows, a JSON array), `marketCurrency` (`eur` or `usd`), `marketInterval` (minutes between market polls, never below the module's five-minute cache), `pomodoroWork`, `pomodoroRest`, `pomodoroCycles`, `timerMinutes`, `dashboardWidgets` (the clock's popup tabs, one JSON array in the order they appear: its own five widgets or any bar element with a popup; empty shows the five), `downloadsRecent` (how many finished downloads the downloads element's popup keeps), `notesPopupMax` (how many notes the notes element lists, 1–20), `dndDefaultMinutes` (the Do Not Disturb element's remembered duration: 30, 60, or 0 for until tomorrow), `caffeineMinutes` (the caffeine element's remembered duration in minutes; 0 is until turned off), `netusageBar` (what the network usage element shows: both, down or up), `netusageUnits` (auto, binary or decimal, for its rates and today's totals), `healthDiskThreshold` (the free space, in percent, under which a disk is a problem), `healthChecks` (the health checks that are on, a JSON array of services, disk, hyprland, doctor), `privacyWatch` (the kinds the privacy dot watches, a JSON array of microphone, camera, screen), `privacyDotColor` (the dot's palette role: error, primary or info), `marketSymbols` (the CoinGecko ids the market element shows, a JSON array), `marketCurrency` (`eur` or `usd`), `marketInterval` (minutes between market polls, never below the module's five-minute cache), `pomodoroWork`, `pomodoroRest`, `pomodoroCycles`, `timerMinutes`, `dashboardWidgets` (the clock's popup tabs, one JSON array in the order they appear: its own five widgets or any bar element with a popup; empty shows the five), `downloadsRecent` (how many finished downloads the downloads element's popup keeps), `clipboardbarRecent` (how many of the newest copies the clipboard element's popup lists), `colorpickerColors` (the colour picker's recent colours, a JSON array of up to 24), `colorpickerRecent` (how many of them its popup lists) |
-| `dock.ini` | `dockEnabled` (show it), `dockEdge` (`bottom`, `top`, `left` or `right`), `dockAutohide` (hide until the pointer reaches the edge), `dockAttached` (flush or floating), `dockMagnify` (`none`, `planet` or `individual`; old `scale`/`lift` read as planet), `dockMagnifyRange` (1–5, planet only), `dockMagnifyScale` (1.1–2.0), `dockPinned` (the pinned apps as one JSON array, in order) and `dockWidgets` (reserved for the next phase) |
-| `wallpaper.ini` | `wallpaper`, `wallpaperDir`, `wallpaperType`, `wallpaperSelection`, `wallpaperInterval`, `wallpaperOrder`, `wallpaperImport`, `wallpaperRemove`, `wallpaperEffect`, `wallpaperEffectDetail`, `wallpaperPauseFullscreen`, `wallpaperTransition`, `wallpaperTransitionTime`, `wallpaperMonitors`, `systemColor` (`wallpaperSeed`: legacy) |
+| `appearance.ini` | `appearance`, `surfaceStyle`, `surfaceOpacity`, `radius`, `blurStrength`, `spacing`, `fontBase`, `uiIconFill`, `cursorThemeSplit`, `launchAnimation` (the drop that grows from an icon while an app starts), `lookPresets` (the saved looks of the desktop menu and the Presets page, one JSON array), `systemModes` (the system modes configuration, one JSON array), `activeModeManual` (manual system mode override id), `modeSnapshot` (pre-mode preferences snapshot restored on exit) |
+| `bar.ini` | `barEdge`, `barScreens`, `barStyle`, `barMonitors`, `barLayout`, `panelLayout`, `desktopLayout`, `desktopSync`, `desktopMenu`, `barDragReorder`, `barSize`, `barOpacity`, `barOpacityFollow`, `frameStyle`, `frameSize`, `panelSize` (the notification panel's width), `notificationPosition`, `notificationMax`, `notificationDnd`, `notificationMuteUntil`, `notificationSnooze`, `notificationMuted`, `notificationUrgentApps`, `notificationUrgentBypass`, `notificationSnoozes`, `clipboardMax`, `clipboardPaste`, `clipboardRich` (copies keep their source's style), `clipboardPreview` (the history's hover card), `mediaStyle`, `trayStyle`, `barBatteryChip`, `barBluetoothChip`, `barActiveOnly` (the bar elements that show only while they have something to say, a JSON array of ids), `workspacesMin` (the least workspace pills a block shows; a block never exceeds ten), `workspacesMax` (the total navigable range, in steps of ten), `workspacesArrows` (the arrows between workspace blocks), `workspacesEmpty` (what an empty workspace draws: `number` or `none`), `workspacesOccupied` (what an occupied workspace draws: `icon`, `number` or `none`), `workspacesNumerals` (`arabic`, `japanese`, `korean` or `roman`), `workspacesNotify` (pulse a workspace pill when an app on it receives a new notification), `barKeyboard`, `osdKeys`, `osdKeyTime`, `osdHotZone`, `osdSize`, `osdStep`, `osdBrightnessStep`, `volumeStep` (the volume element's wheel step), `volumePercent`, `volumeHideSilent`, `updatesInterval` (minutes between checks), `updatesSources` (the sources the updates element checks), `updatesAurHelper` (`auto` or the helper to ask), `disksAutomount` (mount a newly plugged drive), `disksIgnore` (labels or UUIDs the disks element leaves alone, a JSON array), `disksBootMount` (labels, UUIDs or nodes of the internal drives mounted when the bar starts, a JSON array), `containersEngine` (the containers element's engine: `auto`, `docker` or `podman`), `containersPinned` (the containers pinned first in its popup, a JSON array of names), `peripheralsHide` (the peripheral kinds the battery element leaves out, a JSON array), `peripheralsLow` (the percentage below which it warns), `brightnessStep` (the brightness element's wheel step), `nightLightEnabled` (the night light switch), `nightLightTemperature` (kelvin), `nightLightSchedule` (off, fixed hours or sunset/sunrise, a JSON document), `resourcesInterval` (seconds between two readings of the resources sampler), `resourcesBar` (what the resources element shows: both, cpu, ram or numbers), `resourcesBarStyle` (`bars` or `arcs`), `resourcesPopupStyle` (`graphs` or `arcs`), `resourcesUnits` (auto, binary or decimal), `healthDiskThreshold` (the free space, in percent, under which a disk is a problem), `healthChecks` (the health checks that are on, a JSON array of services, disk, hyprland, doctor), `privacyWatch` (the kinds the privacy dot watches, a JSON array of microphone, camera, screen), `privacyDotColor` (the dot's palette role: error, primary or info), `marketSymbols` (the CoinGecko ids the market element shows, a JSON array), `marketCurrency` (`eur` or `usd`), `marketInterval` (minutes between market polls, never below the module's five-minute cache), `pomodoroWork`, `pomodoroRest`, `pomodoroCycles`, `timerMinutes`, `dashboardWidgets` (the clock's popup tabs, one JSON array in the order they appear: its own five widgets or any bar element with a popup; empty shows the five), `downloadsRecent` (how many finished downloads the downloads element's popup keeps), `downloadsDirs` (extra folders it watches, for torrents and downloaders that keep files elsewhere, a JSON array), `downloadsShowSeeding` (list torrents that are sharing in the popup and count them on the bar), `notesPopupMax` (how many notes the notes element lists, 1–20), `dndDefaultMinutes` (the Do Not Disturb element's remembered duration: 30, 60, or 0 for until tomorrow), `caffeineMinutes` (the caffeine element's remembered duration in minutes; 0 is until turned off), `netusageBar` (what the network usage element shows: both, down or up), `netusageUnits` (auto, binary or decimal, for its rates and today's totals), `healthDiskThreshold` (the free space, in percent, under which a disk is a problem), `healthChecks` (the health checks that are on, a JSON array of services, disk, hyprland, doctor), `privacyWatch` (the kinds the privacy dot watches, a JSON array of microphone, camera, screen), `privacyDotColor` (the dot's palette role: error, primary or info), `marketSymbols` (the CoinGecko ids the market element shows, a JSON array), `marketCurrency` (`eur` or `usd`), `marketInterval` (minutes between market polls, never below the module's five-minute cache), `pomodoroWork`, `pomodoroRest`, `pomodoroCycles`, `timerMinutes`, `dashboardWidgets` (the clock's popup tabs, one JSON array in the order they appear: its own five widgets or any bar element with a popup; empty shows the five), `downloadsRecent` (how many finished downloads the downloads element's popup keeps), `clipboardbarRecent` (how many of the newest copies the clipboard element's popup lists), `colorpickerColors` (the colour picker's recent colours, a JSON array of up to 24), `colorpickerRecent` (how many of them its popup lists), `lockscreenLayout` (the lock screen's placed widgets, one JSON document), `lockscreenSyncDesktop` (mirror compatible desktop widgets onto the lock screen), `lockscreenSyncMonitors` (share one lock screen layout across monitors), `lockscreenSyncWallpaper` (follow the desktop wallpaper on the lock screen), `lockscreenVideoPause` (pause animated wallpapers while locked), `lockscreenBlur` (background blur strength on the lock screen, 0–12), `lockscreenDim` (background dim strength on the lock screen, 0.0–0.85), `lockscreenPrivacy` (hide sensitive widget details while locked), `aodEnabled` (enable Always-On Display when idle), `aodLayout` (the Always-On Display's placed widgets, one JSON document), `aodSyncMonitors` (share one Always-On Display layout across monitors), `aodBrightness` (Always-On Display brightness, 0.25–1.0), `aodPrivacy` (hide sensitive widget details on Always-On Display) |
+| `dock.ini` | `dockEnabled` (show it), `dockEdge` (`bottom`, `top`, `left` or `right`), `dockAutohide` (hide until the pointer reaches the edge), `dockAttached` (flush or floating), `dockMagnify` (`none`, `planet` or `individual`; old `scale`/`lift` read as planet), `dockMagnifyRange` (1–5, planet only), `dockMagnifyScale` (1.1–2.0), `dockPinned` (the pinned apps as one JSON array, in order), `dockWidgets` (reserved for the next phase) and `dockNotify` (highlight apps with unread notifications and show their count) |
+| `wallpaper.ini` | `wallpaper`, `wallpaperDir`, `wallpaperType`, `wallpaperSelection`, `wallpaperInterval`, `wallpaperOrder`, `wallpaperImport`, `wallpaperRemove`, `wallpaperEffect`, `wallpaperEffectDetail`, `wallpaperPauseFullscreen`, `wallpaperTransition`, `wallpaperTransitionTime`, `wallpaperMonitors`, `systemColor`, `lockscreenWallpaper`, `wallpaperLight`, `wallpaperSplit`, `wallpaperLightType`, `wallpaperLightSelection` (`wallpaperSeed`: legacy) |
 | `background.ini` | `visualiserEnabled`, `visualiserVariant`, `visualiserHeight` |
 | `windows.ini` | `windowLayout`, `visibleColumns`, `followFocus`, `wrapFocus`, `borderWidth`, `opacityFocused`, `opacityUnfocused` |
 | `monitors.ini` | `monitorOverrides` |
 | `input.ini` | `keyboardLayouts`, `keyboardSwitch`, `numlockOnStart`, `focusFollowsMouse` |
 | `terminal.ini` | `terminalScheme`, `terminalPadding`, `fontSize`, `tabStyle`, `tabIcons`, `tabNumbers` |
 | `sound.ini` | `soundOutputApps`, `soundInputApps`, `soundFocusApps`, `soundStep` |
-| `colors.ini` | `colorScheme`, `colorContrast` |
+| `colors.ini` | `colorScheme`, `colorContrast`, `colorTheme`, `customColorThemes` |
 | `fonts.ini` | `fontSystem`, `fontConsole`, `uiIcons`, `iconTheme`, `iconAdaptive`, `iconFill`, `iconImport`, `iconRemove`, `cursorTheme`, `cursorThemeLight`, `cursorThemeDark`, `cursorImport`, `cursorRemove`, `cursorAdaptive`, `cursorMonochrome`, `cursorSize`, `cursorSpinner` |
 | `capture.ini` | `captureDir`, `captureRecordDir`, `captureRecordAudio`, `captureRecordRegion`, `captureAnimation` (the selection glides like a drop), `editorTool` (the tool the capture editor opens with), `editorRemember` (start each tool from the options last used), `editorOptions` (those options, written by the editor), `captureAi` (the Ask AI button and `I` key), `ocrLanguages` (tesseract codes for Copy text, e.g. `spa+eng`; empty follows the system language plus English), `captureDetect` (look for text and codes in the selection to enable Copy text, Translate and QR), `capturePaletteSize` (how many colours the `C` palette shows, 3-10), `translateTarget` (Translate's language code; empty follows the system language) |
 | `launcher.ini` | `launcherEngine`, `launcherBangs`, `launcherModes`, `launcherView`, `launcherClear` |
 | `language.ini` | `language`, `languageSystem` |
-| `datetime.ini` | `timezone`, `ntp`, `clockFormat`, `clockAmPm`, `dateFormat`, `dateFormatCustom`, `clockWidgetStyle`, `clockFont`, `clockWeight`, `clockItalic`, `clockAnalogBg`, `clockAnalogHands` |
+| `datetime.ini` | `timezone`, `ntp`, `clockFormat`, `clockAmPm`, `dateFormat`, `dateFormatCustom`, `clockWidgetStyle`, `clockFont`, `clockWeight`, `clockItalic`, `clockAnalogBg`, `clockAnalogHands`, `clockBgOpacity`, `clockAnalogMargin`, `clockShowDate`, `clockShowSeconds` |
 | `connection.ini` | `connectionRequest`, `connectionSeq` (the Connection page's request, run once per counter value), `networkMetrics` (the bar's latency and traffic line) |
 | `weather.ini` | `weatherLocation` (the city; empty follows the IP's guess), `weatherUnits` (`metric` or `imperial`), `weatherCities` (the popup's city switcher, one JSON array), `weatherInterval` (minutes between snapshots) |
 | `misc.ini` | `selftest` (written by the smoke test), `quickNotes`, `clipboardColors`, `pomodoroState`, `timerState` (the clock widgets' running state) and any key the map does not list |
@@ -390,6 +390,12 @@ Qt 6 / QML panel that edits the preference files in `~/.config/vitrail/` immedia
 - **Navigation:** a collapsible category rail on the left; each category opens
   its own screens as subcategory tabs on the right.
 - **Appearance:** theme and surface material.
+- **Presets:** the three looks Vitrail ships (Glass, Charcoal, Vivid) and the
+  looks saved from the desktop menu or from this page. A look keeps the theme,
+  palette scheme and contrast, system colour, surface and shape tokens, the
+  wallpaper effect, and the picture on screen — never the rotation queue.
+  Apply, save the current look, rename and delete; the same document
+  (`appearance.ini` `lookPresets`, `kit/presets.js`) drives the desktop menu.
 - **Fonts & icons:** three tabs (Text, Icons, Cursor) over the lists this
   machine has (`fc-list`, `/usr/share/icons`): one system font for the apps
   and the shell, the console font, the shell's Material Symbols family
@@ -775,20 +781,19 @@ keeps working.
 **Effect** applies one of twenty-one treatments to the picture before it is
 drawn and before its palette is taken: `none`, `ascii`, `b&w`, `blur`,
 `charcoal`, `dots`, `edge`, `emboss`, `raise`, `sunken`, `negate`, `paint`,
-`pointillism`, `posterize`, `polaroid`, `sepia`, `solarize`, `sharpen`,
+`pixelart`, `posterize`, `polaroid`, `sepia`, `solarize`, `sharpen`,
 `vignette`, `vignette-black`, `zoomed`. Three of them are drawn rather than
 filtered: `dots` is a mosaic of large round dabs on a visible canvas,
-`pointillism` is the painters' version — many small, close dabs, each one a
-single colour taken from one pixel (never a mixture) and a little more
-saturated, so the picture stays sharp — and `ascii` draws it with coloured
-characters. Both paint their ground on the theme (cream in light,
+`pixelart` takes each block's colour and grows it back with hard edges so the
+picture reads as large pixels, and `ascii` draws it with coloured
+characters. All three paint their ground on the theme (cream in light,
 black in dark) and keep the palette of the photo itself; `charcoal` turns over
 with the mode too, white lines on black in dark. The derived file is cached in
 `~/.cache/vitrail/effects/<hash>-<effect>[-<detail>-<mode>].png`, so returning to
 the same picture and effect costs nothing. **Detail** (`wallpaperEffectDetail`:
-`fine`, `normal`, `bold`) sets the dot size and the ascii column count for the
-drawn styles. Only images take an effect: a video is shown as it is, with a
-notice.
+`fine`, `normal`, `bold`) sets the dot size, the pixel size and the ascii
+column count for the drawn styles. Only images take an effect: a video is
+shown as it is, with a notice.
 
 **Transition** is how a new picture arrives. `random` (the default) picks one of
 two effects for each picture — ink blobs of the new picture growing from a
@@ -817,6 +822,24 @@ output without one — or whose file is gone — keeps the global wallpaper. The
 bar draws the per-output picture on that monitor; `vitrail wallpaper show`
 sends each output its own image with `awww img -o` (a video override stays on
 the global player).
+
+### Desktop menu
+
+A right click on the wallpaper (`bar.ini` `desktopMenu`, on by default) opens a
+menu on that monitor: the rotation queue as a strip of pictures (videos show
+their first frame), with arrows and the wheel to scroll and a **+** tile that
+opens Settings → Wallpaper. A click puts that picture on screen with the usual
+transition and palette pass, then closes the menu.
+
+**Colors & themes** opens quick switches for the theme mode, scheme, contrast
+and surface; **Presets** lists the three looks Vitrail ships (Glass, Charcoal,
+Vivid) and the user's saved ones, and can save the current look; **Edit
+layout** opens the in-place editor below; **Settings** is the same window as
+Súper + coma. Both sub-menus stay inside the card (Back returns), and the menu
+keeps the keyboard while open: Escape closes it. A look keeps the theme,
+palette, surface, shape tokens, wallpaper effect and the picture on screen —
+never the rotation queue — in `appearance.ini` `lookPresets`
+(`kit/presets.js`); **Settings → Presets** edits the same list.
 
 ### Audio visualiser
 
@@ -862,16 +885,35 @@ takes the newest five (`notificationMax`).
 **Downloads** are notifications of their own. No D-Bus API reports a download,
 so `vitrail/downloads.py` runs with the bar and watches the XDG download
 folders for the files a downloader is still writing (`.part`, `.crdownload`,
-`.download`, `.tmp`): each one is a card with the app that is writing it, the
-name, the size, the speed, the elapsed time and a bar, replaced in place as the
-file grows and never toasted twice. The total is only known when the
+`.download`, `.tmp`, qBittorrent's `.!qB` and Deluge's `.!ut`): each one is a
+card with the app that is writing it, the name, the size, the speed, the
+elapsed time and a bar, replaced in place as the file grows and never toasted
+twice.
+
+Torrents have two paths. qBittorrent 5 writes final names and preallocates, so
+its running torrents are read from its own `BT_backup` state (the save path and
+the piece bitfield): one card per torrent with the exact progress, speed and
+elapsed time, and its save folders are watched automatically, including a
+different disk. Deluge and Transmission keep comparable local state and are
+read the same way. Clients that write a partial file first (`.part`, `.!qB`,
+`.!ut`) still go through the file rule, with two folder levels and the
+element's extra folders (`downloadsDirs`); grouping a multi-file torrent there
+would need its API, which is deliberately out of scope. Every row and toast
+carries the themed icon of the app doing the download (qBittorrent included),
+and a download glyph when the theme has none.
+
+Finished torrents that keep sharing get their own **Seeding** section: the row
+shows the upload speed, the uploaded total, the share ratio and no Cancel. The
+`downloadsShowSeeding` switch (on by default) hides that section and leaves the
+button counting downloads only. The total is only known when the
 downloader reserved the final size, so the card shows a percentage when it can
 and an indeterminate bar otherwise — never an invented one. The X at the end of
 the bar removes the partial file (if the app keeps writing, the card says so);
-when the file becomes its final name the card says how long it took and offers
-**Delete**, **Open folder** and **Open file**, which use the file manager the
-desktop is configured with (`xdg-mime query default inode/directory`, Nautilus
-as the fallback).
+when the file becomes its final name the card says how long it took and closes
+itself after five seconds like any other toast (a live download stays until it
+ends), offering **Delete**, **Open folder** and **Open file**, which use the
+file manager the desktop is configured with (`xdg-mime query default
+inode/directory`, Nautilus as the fallback).
 
 Every card offers **Copy** (through the clipboard store), **Snooze** (15
 minutes, 1 hour or tomorrow: it leaves the list and comes back by itself) and

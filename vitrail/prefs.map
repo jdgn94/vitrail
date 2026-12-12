@@ -23,9 +23,20 @@ appearance uiIconFill
 appearance cursorThemeSplit
 # A drop grows from the dock icon / launcher row while an app starts.
 appearance launchAnimation
+# Saved looks for the desktop menu and the Presets page: one JSON array.
+appearance lookPresets
+# System modes (JSON array; empty uses built-in defaults), manual override id,
+# and pre-mode preference snapshot restored when leaving a mode.
+appearance systemModes
+appearance activeModeManual
+appearance modeSnapshot
 
 colors colorScheme
 colors colorContrast
+# Active preset or custom theme id; empty uses wallpaper colors.
+colors colorTheme
+# User-created color themes, one JSON array.
+colors customColorThemes
 
 bar barEdge
 bar barScreens
@@ -76,6 +87,16 @@ bar barBluetoothChip
 # The bar elements that show only while they have something to say: a JSON
 # array of element ids (bar/elements.js).
 bar barActiveOnly
+# The workspaces block: the least numbers a block shows (ten at most), the
+# total navigable range in steps of ten, the arrows between blocks, what an
+# empty and an occupied workspace draw, and the numeral system.
+bar workspacesMin
+bar workspacesMax
+bar workspacesArrows
+bar workspacesEmpty
+bar workspacesOccupied
+bar workspacesNumerals
+bar workspacesNotify
 bar barKeyboard
 bar osdKeys
 bar osdKeyTime
@@ -117,6 +138,8 @@ bar nightLightSchedule
 # (both, cpu, ram or numbers) and the units (auto, binary or decimal).
 bar resourcesInterval
 bar resourcesBar
+bar resourcesBarStyle
+bar resourcesPopupStyle
 bar resourcesUnits
 # The network usage bar element: what the bar shows (both, down or up) and
 # the units of its rates and of today's totals (auto, binary or decimal). Its
@@ -136,8 +159,12 @@ bar privacyDotColor
 bar marketSymbols
 bar marketCurrency
 bar marketInterval
-# The downloads bar element: how many finished downloads its popup keeps.
+# The downloads bar element: how many finished downloads its popup keeps, the
+# extra folders it watches (one JSON array of absolute paths), and whether it
+# lists torrents that are sharing.
 bar downloadsRecent
+bar downloadsDirs
+bar downloadsShowSeeding
 # The Do Not Disturb element's remembered duration (30, 60, or 0 for until
 # tomorrow) and the caffeine element's (minutes; 0 for until turned off).
 bar dndDefaultMinutes
@@ -159,6 +186,21 @@ bar timerMinutes
 bar dashboardWidgets
 # The notes bar element: how many notes its popup lists.
 bar notesPopupMax
+# Lock screen widgets and behaviour (bar/layouts.js, bar/widgets.js).
+bar lockscreenLayout
+bar lockscreenSyncDesktop
+bar lockscreenSyncMonitors
+bar lockscreenSyncWallpaper
+bar lockscreenVideoPause
+bar lockscreenBlur
+bar lockscreenDim
+bar lockscreenPrivacy
+# Always-On Display (AOD) widgets and behaviour (bar/layouts.js, bar/widgets.js).
+bar aodEnabled
+bar aodLayout
+bar aodSyncMonitors
+bar aodBrightness
+bar aodPrivacy
 
 # The dock: whether it is shown, which edge it takes, whether it hides until
 # the pointer reaches the edge, whether it is flush or floating, how its icons
@@ -176,6 +218,7 @@ dock dockMagnifyRange
 dock dockMagnifyScale
 dock dockPinned
 dock dockWidgets
+dock dockNotify
 
 wallpaper wallpaper
 wallpaper wallpaperDir
@@ -191,13 +234,22 @@ wallpaper wallpaperEffect
 wallpaper wallpaperEffectDetail
 # A fullscreen window pauses the video, the rotation and the visualiser.
 wallpaper wallpaperPauseFullscreen
-# How a new picture arrives (none | random | ink | outline | fade) and how
-# long that animation runs, in milliseconds.
+# How a new wallpaper arrives (none | random | fade | ink | outline | stained |
+# ripple | swirl | wave | prism | glitch | burn | blinds) and how long that
+# animation runs, in milliseconds.
 wallpaper wallpaperTransition
 wallpaper wallpaperTransitionTime
 # Per-output wallpapers, one JSON object keyed by Hyprland output name.
 wallpaper wallpaperMonitors
 wallpaper systemColor
+# Custom lock screen wallpaper path; empty follows the desktop.
+wallpaper lockscreenWallpaper
+# Separate light-mode wallpaper path; empty follows the dark-mode one.
+wallpaper wallpaperLight
+# Separate dark and light wallpaper selections (switch, light kind and queue).
+wallpaper wallpaperSplit
+wallpaper wallpaperLightType
+wallpaper wallpaperLightSelection
 
 # Desktop background extras: the audio visualiser over the wallpaper.
 background visualiserEnabled
@@ -291,6 +343,10 @@ datetime dateFormatCustom
 datetime clockWidgetStyle
 datetime clockAnalogBg
 datetime clockAnalogHands
+datetime clockBgOpacity
+datetime clockAnalogMargin
+datetime clockShowDate
+datetime clockShowSeconds
 datetime clockFont
 datetime clockWeight
 datetime clockItalic

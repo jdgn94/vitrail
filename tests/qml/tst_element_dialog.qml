@@ -64,6 +64,12 @@ TestCase {
         property bool volumeHideSilent: false
         property bool volumePercent: false
         property int volumeStep: 5
+        property int workspacesMin: 5
+        property int workspacesMax: 50
+        property bool workspacesArrows: true
+        property string workspacesEmpty: "number"
+        property string workspacesOccupied: "icon"
+        property string workspacesNumerals: "arabic"
         property string weatherCities: "[]"
         property int weatherInterval: 15
         property string weatherUnits: "metric"
@@ -109,6 +115,21 @@ TestCase {
         verify(findChild(dialog, "volumeStep") !== null)
         verify(findChild(dialog, "volumePercent") !== null)
         verify(findChild(dialog, "showMode") !== null)
+    }
+
+    function test_the_workspaces_block_lives_in_its_dialog() {
+        var dialog = make("workspaces")
+        verify(dialog.visible)
+        verify(findChild(dialog, "workspacesMin") !== null)
+        verify(findChild(dialog, "workspacesMax") !== null)
+        verify(findChild(dialog, "workspacesArrows") !== null)
+        verify(findChild(dialog, "workspacesEmpty") !== null)
+        verify(findChild(dialog, "workspacesOccupied") !== null)
+        verify(findChild(dialog, "workspacesNumerals") !== null)
+        // The workspaces are always live: the "only while active" row is gone.
+        var showMode = findChild(dialog, "showMode")
+        verify(showMode !== null)
+        verify(!showMode.visible)
     }
 
     function test_the_block_draws_with_the_theme_colours() {

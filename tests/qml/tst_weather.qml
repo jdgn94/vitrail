@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../bar/kit"
+import "../../bar/kit/base"
 import "../../bar/weather"
 import "../../bar/weather/weather.js" as Weather
 
@@ -67,6 +68,14 @@ TestCase {
             width: 40
             height: 40
             strings: testCase.strings
+        }
+    }
+
+    Component {
+        id: defaultButtonComponent
+
+        VitrailButton {
+            size: "sm"
         }
     }
 
@@ -247,6 +256,18 @@ TestCase {
         compare(button.shown, false)
         button.snapshot = snapshot
         compare(button.shown, true)
+    }
+
+    function test_the_button_uses_compact_horizontal_padding() {
+        var button = build(buttonComponent, { snapshot: snapshot })
+        var wide = build(defaultButtonComponent, { icon: button.icon, text: button.text, padX: "md" })
+        waitForRendering(button)
+        waitForRendering(wide)
+        var inner = button.children[0]
+        compare(inner.padX, "xs")
+        verify(button.implicitWidth < wide.implicitWidth)
+        compare(button.implicitWidth,
+                wide.implicitWidth - 2 * VitrailTokens.gap("md") + 2 * VitrailTokens.gap("xs"))
     }
 
     // --- the popup -----------------------------------------------------------

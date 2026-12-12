@@ -1205,6 +1205,8 @@
   "bar.downloads.cancelling": "Wird abgebrochen…",
   "bar.downloads.recentOption": "Aufbewahrte Downloads",
   "bar.downloads.recentOption.help": "Wie viele abgeschlossene Downloads das Popup zeigt (0–20).",
+  "bar.downloads.seedingOption": "Geteiltes anzeigen",
+  "bar.downloads.seedingOption.help": "Zeigt Torrents, die geteilt (hochgeladen) werden, im Popup und zählt sie in der Leiste.",
   "bar.downloads.seeding": "Wird geteilt",
   "bar.downloads.sharing.one": "1 Torrent wird geteilt",
   "bar.downloads.sharing.many": "%1 Torrents werden geteilt",

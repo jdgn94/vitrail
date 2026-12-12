@@ -77,8 +77,19 @@ class ElementSettingsTests(unittest.TestCase):
             with self.subTest(file=path.name):
                 self.assertIn(path.stem, listed, "add the file to bar/elements/qmldir")
 
+    def test_the_workspaces_block_is_wired(self) -> None:
+        # The workspaces element is not a BarElementBase button, so it is not
+        # in element_ids(); its block still lives in the same registry.
+        registry = settings_registry()
+        self.assertIn("workspaces", registry)
+        path = ROOT / "bar" / "elements" / registry["workspaces"]
+        self.assertTrue(path.exists(), f"{path.relative_to(ROOT)} is missing")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('elementId: "workspaces"', text)
+        self.assertRegex(text, r"(?m)^BarElementSection \{")
+
     def test_the_registry_never_names_an_element_the_bar_does_not_know(self) -> None:
-        known = set(element_ids()) | {"clock"}  # the clock is its own dashboard
+        known = set(element_ids()) | {"clock", "workspaces"}
         for element in settings_registry():
             with self.subTest(element=element):
                 self.assertIn(element, known)

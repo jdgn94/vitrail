@@ -23,6 +23,10 @@ QtObject {
     property alias uiIconFill: appearanceFile.uiIconFill
     property alias cursorThemeSplit: appearanceFile.cursorThemeSplit
     property alias launchAnimation: appearanceFile.launchAnimation
+    property alias lookPresets: appearanceFile.lookPresets
+    property alias systemModes: appearanceFile.systemModes
+    property alias activeModeManual: appearanceFile.activeModeManual
+    property alias modeSnapshot: appearanceFile.modeSnapshot
     property alias barEdge: barFile.barEdge
     property alias barScreens: barFile.barScreens
     property alias barStyle: barFile.barStyle
@@ -60,6 +64,7 @@ QtObject {
     property alias dockMagnifyScale: dockFile.dockMagnifyScale
     property alias dockPinned: dockFile.dockPinned
     property alias dockWidgets: dockFile.dockWidgets
+    property alias dockNotify: dockFile.dockNotify
     property alias clipboardMax: barFile.clipboardMax
     property alias clipboardPaste: barFile.clipboardPaste
     property alias clipboardRich: barFile.clipboardRich
@@ -69,6 +74,13 @@ QtObject {
     property alias barBatteryChip: barFile.barBatteryChip
     property alias barBluetoothChip: barFile.barBluetoothChip
     property alias barActiveOnly: barFile.barActiveOnly
+    property alias workspacesMin: barFile.workspacesMin
+    property alias workspacesMax: barFile.workspacesMax
+    property alias workspacesArrows: barFile.workspacesArrows
+    property alias workspacesEmpty: barFile.workspacesEmpty
+    property alias workspacesOccupied: barFile.workspacesOccupied
+    property alias workspacesNumerals: barFile.workspacesNumerals
+    property alias workspacesNotify: barFile.workspacesNotify
     property alias barKeyboard: barFile.barKeyboard
     property alias osdKeys: barFile.osdKeys
     property alias osdKeyTime: barFile.osdKeyTime
@@ -92,6 +104,8 @@ QtObject {
     property alias brightnessStep: barFile.brightnessStep
     property alias resourcesInterval: barFile.resourcesInterval
     property alias resourcesBar: barFile.resourcesBar
+    property alias resourcesBarStyle: barFile.resourcesBarStyle
+    property alias resourcesPopupStyle: barFile.resourcesPopupStyle
     property alias resourcesUnits: barFile.resourcesUnits
     property alias netusageBar: barFile.netusageBar
     property alias netusageUnits: barFile.netusageUnits
@@ -103,6 +117,8 @@ QtObject {
     property alias marketCurrency: barFile.marketCurrency
     property alias marketInterval: barFile.marketInterval
     property alias downloadsRecent: barFile.downloadsRecent
+    property alias downloadsDirs: barFile.downloadsDirs
+    property alias downloadsShowSeeding: barFile.downloadsShowSeeding
     property alias dndDefaultMinutes: barFile.dndDefaultMinutes
     property alias caffeineMinutes: barFile.caffeineMinutes
     property alias clipboardbarRecent: barFile.clipboardbarRecent
@@ -117,12 +133,27 @@ QtObject {
     property alias timerMinutes: barFile.timerMinutes
     property alias dashboardWidgets: barFile.dashboardWidgets
     property alias notesPopupMax: barFile.notesPopupMax
+    property alias lockscreenLayout: barFile.lockscreenLayout
+    property alias lockscreenSyncDesktop: barFile.lockscreenSyncDesktop
+    property alias lockscreenSyncMonitors: barFile.lockscreenSyncMonitors
+    property alias lockscreenSyncWallpaper: barFile.lockscreenSyncWallpaper
+    property alias lockscreenVideoPause: barFile.lockscreenVideoPause
+    property alias lockscreenBlur: barFile.lockscreenBlur
+    property alias lockscreenDim: barFile.lockscreenDim
+    property alias lockscreenPrivacy: barFile.lockscreenPrivacy
+    property alias aodEnabled: barFile.aodEnabled
+    property alias aodLayout: barFile.aodLayout
+    property alias aodSyncMonitors: barFile.aodSyncMonitors
+    property alias aodBrightness: barFile.aodBrightness
+    property alias aodPrivacy: barFile.aodPrivacy
     property alias soundOutputApps: soundFile.soundOutputApps
     property alias soundInputApps: soundFile.soundInputApps
     property alias soundFocusApps: soundFile.soundFocusApps
     property alias soundStep: soundFile.soundStep
     property alias colorScheme: colorsFile.colorScheme
     property alias colorContrast: colorsFile.colorContrast
+    property alias colorTheme: colorsFile.colorTheme
+    property alias customColorThemes: colorsFile.customColorThemes
     property alias fontSystem: fontsFile.fontSystem
     property alias fontConsole: fontsFile.fontConsole
     property alias uiIcons: fontsFile.uiIcons
@@ -155,6 +186,11 @@ QtObject {
     property alias wallpaperTransitionTime: wallpaperFile.wallpaperTransitionTime
     property alias wallpaperMonitors: wallpaperFile.wallpaperMonitors
     property alias systemColor: wallpaperFile.systemColor
+    property alias lockscreenWallpaper: wallpaperFile.lockscreenWallpaper
+    property alias wallpaperLight: wallpaperFile.wallpaperLight
+    property alias wallpaperSplit: wallpaperFile.wallpaperSplit
+    property alias wallpaperLightType: wallpaperFile.wallpaperLightType
+    property alias wallpaperLightSelection: wallpaperFile.wallpaperLightSelection
     property alias visualiserEnabled: backgroundFile.visualiserEnabled
     property alias visualiserVariant: backgroundFile.visualiserVariant
     property alias visualiserHeight: backgroundFile.visualiserHeight
@@ -205,6 +241,10 @@ QtObject {
     property alias clockWidgetStyle: datetimeFile.clockWidgetStyle
     property alias clockAnalogBg: datetimeFile.clockAnalogBg
     property alias clockAnalogHands: datetimeFile.clockAnalogHands
+    property alias clockBgOpacity: datetimeFile.clockBgOpacity
+    property alias clockAnalogMargin: datetimeFile.clockAnalogMargin
+    property alias clockShowDate: datetimeFile.clockShowDate
+    property alias clockShowSeconds: datetimeFile.clockShowSeconds
     property alias clockFont: datetimeFile.clockFont
     property alias clockWeight: datetimeFile.clockWeight
     property alias clockItalic: datetimeFile.clockItalic
@@ -238,6 +278,12 @@ QtObject {
         property bool cursorThemeSplit: false
         // A drop grows from the dock icon / launcher row while an app starts.
         property bool launchAnimation: true
+        // Saved looks for the desktop menu and the Presets page (one JSON
+        // array; kit/presets.js owns its shape).
+        property string lookPresets: "[]"
+        property string systemModes: ""
+        property string activeModeManual: ""
+        property string modeSnapshot: ""
     }
 
     property Settings barSettings: Settings {
@@ -311,6 +357,17 @@ QtObject {
         // peripheral batteries, health and privacy start here; an explicit
         // value (even "[]") wins over the built-in default.
         property string barActiveOnly: "[\"updates\",\"disks\",\"containers\",\"peripherals\",\"health\",\"privacy\",\"market\",\"downloads\",\"pomodoro\"]"
+        // The workspaces block: the least numbers a block shows (ten at most),
+        // the total navigable range in steps of ten, the arrows between
+        // blocks, what an empty and an occupied workspace draw, and the
+        // numeral system.
+        property int workspacesMin: VitrailTokens.ranges.workspacesMin.value
+        property int workspacesMax: VitrailTokens.ranges.workspacesMax.value
+        property bool workspacesArrows: true
+        property string workspacesEmpty: "number"
+        property string workspacesOccupied: "icon"
+        property string workspacesNumerals: "arabic"
+        property bool workspacesNotify: true
         // The keyboard layout chip, with its switcher and on-screen keyboard.
         property bool barKeyboard: true
         // The OSD: whether keys show it, how long a key's slider stays, how far
@@ -356,6 +413,8 @@ QtObject {
         // shows (both, cpu, ram or numbers) and the units (auto, binary, decimal).
         property int resourcesInterval: VitrailTokens.ranges.resourcesInterval.value
         property string resourcesBar: "both"
+        property string resourcesBarStyle: "bars"
+        property string resourcesPopupStyle: "graphs"
         property string resourcesUnits: "auto"
         // The network usage bar element: what the bar shows (both, down, up)
         // and the units of its rates and today's totals (auto, binary, decimal).
@@ -376,8 +435,11 @@ QtObject {
         property string marketSymbols: "[\"bitcoin\"]"
         property string marketCurrency: "eur"
         property int marketInterval: VitrailTokens.ranges.marketInterval.value
-        // The downloads element: how many finished downloads its popup keeps.
+        // The downloads element: how many finished downloads its popup keeps,
+        // and the extra folders it watches (one JSON array of paths).
         property int downloadsRecent: VitrailTokens.ranges.downloadsRecent.value
+        property string downloadsDirs: "[]"
+        property bool downloadsShowSeeding: true
         // The Do Not Disturb element: the duration its click starts and its
         // popup marks (30, 60, or 0 for until tomorrow at 08:00).
         property int dndDefaultMinutes: 60
@@ -404,6 +466,21 @@ QtObject {
         property string dashboardWidgets: ""
         // The notes bar element: how many notes its popup lists.
         property int notesPopupMax: VitrailTokens.ranges.notesPopupMax.value
+        // Lock screen widgets and behaviour (bar/layouts.js, bar/widgets.js).
+        property string lockscreenLayout: ""
+        property bool lockscreenSyncDesktop: false
+        property bool lockscreenSyncMonitors: true
+        property bool lockscreenSyncWallpaper: true
+        property bool lockscreenVideoPause: true
+        property int lockscreenBlur: VitrailTokens.ranges.lockscreenBlur.value
+        property real lockscreenDim: VitrailTokens.ranges.lockscreenDim.value
+        property bool lockscreenPrivacy: false
+        // Always-On Display (AOD) widgets and behaviour (bar/layouts.js, bar/widgets.js).
+        property bool aodEnabled: false
+        property string aodLayout: ""
+        property bool aodSyncMonitors: true
+        property real aodBrightness: VitrailTokens.ranges.aodBrightness.value
+        property bool aodPrivacy: true
     }
 
     property Settings dockSettings: Settings {
@@ -429,6 +506,8 @@ QtObject {
         property string dockPinned: "[]"
         // Reserved for the dock's widgets (next phase): one JSON array.
         property string dockWidgets: "[]"
+        // Highlight apps with unread notifications and show their count.
+        property bool dockNotify: true
     }
 
     property Settings wallpaperSettings: Settings {
@@ -468,6 +547,11 @@ QtObject {
         // Colour of the whole system ("" = from the wallpaper): palette seed
         // for every kind of wallpaper.
         property string systemColor: ""
+        property string lockscreenWallpaper: ""
+        property string wallpaperLight: ""
+        property bool wallpaperSplit: false
+        property string wallpaperLightType: ""
+        property string wallpaperLightSelection: ""
     }
 
     property Settings backgroundSettings: Settings {
@@ -554,6 +638,8 @@ QtObject {
 
         property string colorScheme: "tonal"
         property real colorContrast: 0
+        property string colorTheme: ""
+        property string customColorThemes: "[]"
     }
 
     property Settings fontsSettings: Settings {
@@ -654,6 +740,10 @@ QtObject {
         property string clockWidgetStyle: "full"
         property string clockAnalogBg: "circle"
         property string clockAnalogHands: "classic"
+        property real clockBgOpacity: 1
+        property real clockAnalogMargin: 0.5
+        property bool clockShowDate: true
+        property bool clockShowSeconds: true
         property string clockFont: ""
         property string clockWeight: ""
         property bool clockItalic: false

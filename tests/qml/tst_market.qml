@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../bar/kit"
+import "../../bar/kit/base"
 import "../../bar/market"
 import "../../bar/market/market.js" as Market
 
@@ -60,6 +61,14 @@ TestCase {
             strings: testCase.strings
             symbols: '["bitcoin","ethereum"]'
             currency: "eur"
+        }
+    }
+
+    Component {
+        id: defaultButtonComponent
+
+        VitrailButton {
+            size: "sm"
         }
     }
 
@@ -208,6 +217,22 @@ TestCase {
         compare(button.active, false)
         compare(button.tooltip, "No market data")
         compare(button.tooltipDetail, "unreadable")
+    }
+
+    function test_the_button_uses_compact_horizontal_padding() {
+        var button = make(buttonComponent)
+        button.snapshot = snapshot
+        var wide = make(defaultButtonComponent)
+        wide.icon = button.icon
+        wide.text = button.text
+        wide.padX = "md"
+        waitForRendering(button)
+        waitForRendering(wide)
+        var inner = button.children[0]
+        compare(inner.padX, "xs")
+        verify(button.implicitWidth < wide.implicitWidth)
+        compare(button.implicitWidth,
+                wide.implicitWidth - 2 * VitrailTokens.gap("md") + 2 * VitrailTokens.gap("xs"))
     }
 
     // --- the panel -----------------------------------------------------------

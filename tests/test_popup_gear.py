@@ -36,6 +36,7 @@ POPUPS = {
     "bar/caffeine/CaffeinePanel.qml": ("element", "caffeine"),
     "bar/clipboardbar/ClipboardBarPanel.qml": ("element", "clipboardbar"),
     "bar/colorpicker/ColorPickerPanel.qml": ("element", "colorpicker"),
+    "bar/modes/ModesPanel.qml": ("element", "modes"),
     "bar/dashboard/Dashboard.qml": ("element", "clock"),
 }
 

@@ -247,8 +247,17 @@ TestCase {
         verify(Wheel.notches(0, 10, 120, VitrailTokens.slider.wheelPixels) > 0)
         verify(Wheel.notches(0, -10, 120, VitrailTokens.slider.wheelPixels) < 0)
         compare(Wheel.notches(0, 10, 120, VitrailTokens.slider.wheelPixels), 10 / VitrailTokens.slider.wheelPixels)
-        // Pixels win over the angle when both come.
-        compare(Wheel.notches(120, 10, 120, VitrailTokens.slider.wheelPixels), 10 / VitrailTokens.slider.wheelPixels)
+    }
+
+    function test_angle_wins_over_pixels_for_a_wayland_wheel() {
+        compare(Wheel.notches(120, 15, 120, VitrailTokens.slider.wheelPixels), 1)
+        compare(Wheel.notches(-120, -15, 120, VitrailTokens.slider.wheelPixels), -1)
+        var up = Wheel.advance(0, Wheel.notches(120, 15, 120, VitrailTokens.slider.wheelPixels), 5, 5, 70, 0, 100)
+        compare(up.value, 75)
+        compare(up.acc, 0)
+        var down = Wheel.advance(0, Wheel.notches(-120, -15, 120, VitrailTokens.slider.wheelPixels), 5, 5, 70, 0, 100)
+        compare(down.value, 65)
+        compare(down.acc, 0)
     }
 
     function test_small_deltas_accumulate_until_a_whole_step() {

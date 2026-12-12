@@ -81,6 +81,14 @@ TestCase {
         verify(DockJS.shown(false, false, false))
     }
 
+    function test_a_permanent_dock_reserves_its_edge_attached_or_floating() {
+        // Floating is only a look: a dock that stays out must push windows
+        // away, attached or not. Only an auto-hidden one may overlap.
+        verify(DockJS.reserves(true, false))
+        verify(!DockJS.reserves(true, true))
+        verify(!DockJS.reserves(false, false))
+    }
+
     function test_attached_is_flush_and_floating_keeps_its_margin() {
         compare(DockJS.radius(true, 14), 0)
         compare(DockJS.radius(false, 14), 14)
@@ -356,5 +364,157 @@ TestCase {
         editor.removeDockPin(editor.dockPinnedList[0])
         var left = JSON.parse(spy.signalArguments[1][1]).map(function (p) { return p.name })
         compare(left.join(","), "Kitty,Code")
+    }
+
+    // --- dock widgets -------------------------------------------------------
+
+    function test_dock_widgets_parse_serialize_and_position() {
+        compare(DockJS.parseWidgets(""), [])
+        compare(DockJS.parseWidgets("[]"), [])
+
+        var parsed = DockJS.parseWidgets('[{"id":"clock","position":"start"},{"id":"ghost"},{"id":"clock","position":"end"}]')
+        compare(parsed.length, 1)
+        compare(parsed[0].id, "clock")
+        compare(parsed[0].position, "start")
+
+        var shorthand = DockJS.parseWidgets('["clock"]')
+        compare(shorthand.length, 1)
+        compare(shorthand[0].id, "clock")
+        compare(shorthand[0].position, "end")
+
+        var list = DockJS.setWidget([], "clock", true, "end")
+        compare(DockJS.hasWidget(list, "clock"), true)
+        compare(DockJS.widgetPosition(list, "clock"), "end")
+        compare(DockJS.widgetsAt(list, "end").length, 1)
+        compare(DockJS.widgetsAt(list, "start").length, 0)
+
+        list = DockJS.setWidget(list, "clock", true, "start")
+        compare(DockJS.widgetPosition(list, "clock"), "start")
+        compare(DockJS.widgetsAt(list, "start").length, 1)
+
+        list = DockJS.setWidget(list, "clock", false, "start")
+        compare(DockJS.hasWidget(list, "clock"), false)
+        compare(list.length, 0)
+
+        var roundTrip = DockJS.parseWidgets(DockJS.serializeWidgets(DockJS.setWidget([], "clock", true, "start")))
+        compare(roundTrip.length, 1)
+        compare(roundTrip[0].id, "clock")
+        compare(roundTrip[0].position, "start")
+    }
+
+    function test_dock_renders_clock_widget_at_start_or_end_without_click_popup() {
+        var dock = createTemporaryObject(dockComponent, testCase, {
+            pinned: pinnedList(),
+            widgets: [{ id: "clock", position: "end" }],
+            clock: ({
+                format: "12h", amPm: true, dateFormat: "iso", dateFormatCustom: "",
+                style: "full", analogBg: "circle", analogHands: "classic",
+                font: "", weight: "", italic: false
+            }),
+            now: new Date(2026, 11, 5, 14, 5, 0)
+        })
+        verify(dock !== null)
+        compare(dock.widgetCount, 1)
+        compare(dock.hasContent, true)
+
+        var clockEnd = findChild(dock, "dockClockEnd")
+        verify(clockEnd !== null)
+        verify(clockEnd.visible)
+        var endDivider = findChild(dock, "dockEndDivider")
+        verify(endDivider !== null)
+        verify(endDivider.visible)
+
+        dock.widgets = [{ id: "clock", position: "start" }]
+        wait(20)
+        var clockStart = findChild(dock, "dockClockStart")
+        verify(clockStart !== null)
+        verify(clockStart.visible)
+        var startDivider = findChild(dock, "dockStartDivider")
+        verify(startDivider !== null)
+        compare(startDivider.visible, true)
+    }
+
+    function test_editor_dock_tab_toggles_clock_widget_and_position() {
+        var editor = createTemporaryObject(editorComponent, testCase, { active: true })
+        var spy = watch(editor, "prefChanged")
+        wait(20)
+        editor.tab = "dock"
+        wait(20)
+
+        verify(findChild(editor, "dockWidgetClock") !== null)
+        verify(findChild(editor, "dockWidgetClockPositionRow") !== null)
+
+        editor.setDockClock(true)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0], "dockWidgets")
+        var enabledWidgets = DockJS.parseWidgets(spy.signalArguments[0][1])
+        compare(DockJS.hasWidget(enabledWidgets, "clock"), true)
+        compare(DockJS.widgetPosition(enabledWidgets, "clock"), "end")
+
+        editor.dock = ({
+            enabled: false, edge: "bottom", autohide: false, attached: true,
+            magnify: "planet", magnifyRange: 2, magnifyScale: 1.32, pinned: "[]",
+            widgets: spy.signalArguments[0][1]
+        })
+        wait(20)
+
+        editor.setDockClockPosition("start")
+        compare(spy.count, 2)
+        compare(spy.signalArguments[1][0], "dockWidgets")
+        var movedWidgets = DockJS.parseWidgets(spy.signalArguments[1][1])
+        compare(DockJS.hasWidget(movedWidgets, "clock"), true)
+        compare(DockJS.widgetPosition(movedWidgets, "clock"), "start")
+    }
+
+    function test_dock_illuminates_app_and_shows_notification_count_badge() {
+        var pinned = [pin("firefox.desktop", "Firefox"), pin("discord.desktop", "Discord")]
+        var windows = [windowOf("0x1", "discord", "Discord", true)]
+        var alerts = [
+            { keys: ["discord"], urgent: false },
+            { keys: ["discord"], urgent: true }
+        ]
+        for (var i = 0; i < 12; i++)
+            alerts.push({ keys: ["firefox"], urgent: false })
+
+        var model = DockJS.model(pinned, windows, alerts)
+        compare(model[1].notifications, 2)
+        compare(model[1].attention, true)
+        compare(model[1].urgent, true)
+        compare(model[0].notifications, 12)
+        compare(model[0].attention, true)
+        compare(model[0].urgent, false)
+
+        var dock = createTemporaryObject(dockComponent, testCase, {
+            pinned: pinned, windows: windows, alerts: alerts, notify: true
+        })
+        verify(dock !== null)
+        wait(0)
+
+        var discordTile = findChild(dock, "dockItem.pinned:discord")
+        verify(discordTile !== null)
+        compare(discordTile.hasAttention, true)
+        compare(discordTile.hasUrgent, true)
+        var discordBadge = findChild(discordTile, "dockBadge")
+        verify(discordBadge !== null)
+        compare(discordBadge.text, "2")
+        compare(discordBadge.visible, true)
+
+        var firefoxTile = findChild(dock, "dockItem.pinned:firefox")
+        verify(firefoxTile !== null)
+        compare(firefoxTile.hasAttention, true)
+        compare(firefoxTile.hasUrgent, false)
+        var firefoxBadge = findChild(firefoxTile, "dockBadge")
+        verify(firefoxBadge !== null)
+        compare(firefoxBadge.text, "9+")
+        compare(firefoxBadge.visible, true)
+
+        dock.notify = false
+        wait(0)
+        compare(discordTile.hasAttention, false)
+        compare(firefoxTile.hasAttention, false)
+        compare(discordBadge.text, "")
+        compare(discordBadge.visible, false)
+        compare(firefoxBadge.text, "")
+        compare(firefoxBadge.visible, false)
     }
 }

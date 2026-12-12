@@ -439,4 +439,62 @@ TestCase {
         verify(overlapMinutes !== null)
         verify(overlapMinutes.y < overlapHours.y + overlapHours.height * 0.5)
     }
+
+    function test_clock_background_opacity_edge_margin_date_and_seconds() {
+        compare(Clock.clampOpacity(0.4), 0.4)
+        compare(Clock.clampOpacity(-1), 0)
+        compare(Clock.clampOpacity(2), 1)
+        compare(Clock.clampMargin(0.5), 0.5)
+        compare(Clock.clampMargin(-0.5), 0)
+        compare(Clock.clampMargin(2), 1)
+        verify(Clock.analogNumeralInset(1.0, true) > Clock.analogNumeralInset(0.0, true))
+        verify(Clock.analogTickInset(1.0) > Clock.analogTickInset(0.0))
+
+        var clock = createTemporaryObject(clockComponent, testCase, {
+            variant: "analogClassic",
+            analogBackground: "cookie",
+            analogHands: "material",
+            showAmPm: false
+        })
+        verify(clock !== null)
+        var face = findChild(clock, "analogClockFace")
+        verify(face !== null)
+
+        compare(clock.resolvedBgOpacity, 1)
+        compare(face.resolvedBgOpacity, 1)
+
+        clock.backgroundOpacity = 0.35
+        compare(face.resolvedBgOpacity, 0.35)
+
+        clock.edgeMargin = 0.0
+        var insetLow = face.resolvedNumeralInsetAll
+        clock.edgeMargin = 1.0
+        var insetHigh = face.resolvedNumeralInsetAll
+        verify(insetHigh > insetLow)
+
+        var dateLabel = findChild(clock, "dashboardClockDate")
+        verify(dateLabel !== null)
+        compare(dateLabel.visible, true)
+        clock.showDate = false
+        compare(dateLabel.visible, false)
+        clock.showDate = true
+        compare(dateLabel.visible, true)
+
+        var secondDot = findChild(face, "analogMaterialSecondDot")
+        verify(secondDot !== null)
+        compare(secondDot.visible, true)
+        clock.showSeconds = false
+        compare(secondDot.visible, false)
+        clock.showSeconds = true
+        compare(secondDot.visible, true)
+
+        var pill = createTemporaryObject(clockComponent, testCase, {
+            variant: "pill",
+            backgroundOpacity: 0.25,
+            showDate: false
+        })
+        verify(pill !== null)
+        compare(pill.resolvedBgOpacity, 0.25)
+        compare(findChild(pill, "dashboardClockDate").visible, false)
+    }
 }

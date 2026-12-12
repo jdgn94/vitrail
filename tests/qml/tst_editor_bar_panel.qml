@@ -214,6 +214,30 @@ TestCase {
         compare(doc.order.end.indexOf("@chip-1"), -1)
     }
 
+    function test_a_chip_member_orders_with_its_grip_beside_the_name() {
+        var mode = makeMode()
+        mode.tab = "bar"
+        var spy = watch(changedSpyComponent, mode)
+        wait(20)
+        findChild(mode, "editorBarAddChip-end").clicked()
+        wait(20)
+        findChild(mode, "editorBarChipAdd-chip-1-clock").clicked()
+        wait(20)
+        findChild(mode, "editorBarChipAdd-chip-1-weather").clicked()
+        wait(20)
+        compare(barDocument(spy).chips["chip-1"].members, ["clock", "weather"])
+
+        // Only the grip reorders a member, and it sits beside the glyph and the
+        // name as in every other row: no up/down buttons any more.
+        var grip = findChild(mode, "editorBarMemberDrag-chip-1-clock")
+        var label = findChild(mode, "editorBarChipLabel-chip-1-clock")
+        verify(grip !== null)
+        verify(label !== null)
+        verify(grip.x < label.x)
+        compare(findChild(mode, "editorBarChipUp-chip-1-clock"), null)
+        compare(findChild(mode, "editorBarChipDown-chip-1-clock"), null)
+    }
+
     function test_visibility_survives_a_move_between_groups() {
         var mode = makeMode()
         mode.tab = "bar"

@@ -135,16 +135,17 @@ TestCase {
         })
         verify(button.active)
         verify(button.shown)
+        compare(button.icon, "coffee")
+        compare(button.highlighted, true)
+        compare(button.tone, "primary")
         compare(button.tooltip, "Caffeine · 30 min left")
         compare(button.tooltipDetail, "The inhibitor is active: the screen stays on and the session does not suspend.")
-        var cup = find(button, "cup")[0]
-        compare(cup.container, true)
-        compare(cup.icon, "coffee")
 
         button.caffeineOn = false
         verify(!button.active)
+        compare(button.highlighted, false)
+        compare(button.tone, "secondary")
         compare(button.tooltip, "Caffeine is off")
-        compare(find(button, "cup")[0].container, false)
     }
 
     function test_left_and_middle_click_toggle_and_right_click_opens_the_menu() {

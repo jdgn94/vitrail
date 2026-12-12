@@ -50,6 +50,23 @@ TestCase {
     }
 
     Component {
+        id: headerComponent
+
+        PopupHeader {
+            width: 360
+            icon: "wifi"
+            title: "Wi-Fi"
+            subtitle: "Connected to home network"
+            badge: "On"
+
+            VitrailText {
+                objectName: "headerTrailing"
+                text: "Action"
+            }
+        }
+    }
+
+    Component {
         id: keyboardPanel
 
         KeyboardPanel {
@@ -150,5 +167,53 @@ TestCase {
         mouseClick(cards[1], 20, 10)
         compare(layouts.count, 1)
         compare(layouts.signalArguments[0][0], "es")
+    }
+
+    function test_popup_card_badge_and_active_state() {
+        var card = createTemporaryObject(plainCard, testCase)
+        var badge = find(card, "cardBadge")[0]
+        verify(!badge.visible)
+
+        var inactiveColor = card.color
+        var inactiveBorder = card.border.color
+        compare(inactiveColor, VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha))
+        compare(inactiveBorder, VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha))
+
+        card.badge = "Running"
+        card.badgeTone = "warning"
+        verify(badge.visible)
+        compare(badge.color, VitrailTokens.solid("warning", VitrailTokens.popup.badgeAlpha))
+
+        card.active = true
+        tryCompare(card, "color", VitrailTokens.solid("primary", VitrailTokens.popup.cardActiveAlpha), 1000)
+        tryCompare(card.border, "color", VitrailTokens.solid("primary", VitrailTokens.popup.cardActiveBorderAlpha), 1000)
+    }
+
+    function test_popup_header_shows_icon_title_subtitle_badge_divider_and_trailing() {
+        var header = createTemporaryObject(headerComponent, testCase)
+        waitForRendering(header)
+
+        compare(find(header, "popupHeaderIcon")[0].icon, "wifi")
+        compare(find(header, "popupHeaderTitle")[0].text, "Wi-Fi")
+        var subtitle = find(header, "popupHeaderSubtitle")[0]
+        compare(subtitle.text, "Connected to home network")
+        verify(subtitle.visible)
+
+        var badge = find(header, "popupHeaderBadge")[0]
+        verify(badge.visible)
+        compare(badge.color, VitrailTokens.solid("primary", VitrailTokens.popup.badgeAlpha))
+
+        var divider = find(header, "popupHeaderDivider")[0]
+        verify(divider.visible)
+
+        var trailing = find(header, "headerTrailing")[0]
+        verify(trailing.visible)
+
+        header.subtitle = ""
+        header.badge = ""
+        header.divider = false
+        verify(!subtitle.visible)
+        verify(!badge.visible)
+        verify(!divider.visible)
     }
 }

@@ -211,4 +211,68 @@ TestCase {
         mouseClick(first, first.width / 2, first.height / 2)
         compare(spy.signalArguments[0][0], "a")
     }
+
+    Component {
+        id: pillsControl
+
+        VitrailTabs {
+            width: 500
+            variant: "pills"
+            current: "a"
+            tabs: [
+                { key: "a", label: "Alpha", icon: "palette", count: 5 },
+                { key: "b", label: "Beta", count: 12 },
+                { key: "c", label: "Gamma", icon: "layers" }
+            ]
+        }
+    }
+
+    Component {
+        id: pillsLong
+
+        VitrailTabs {
+            width: 260
+            variant: "pills"
+            current: "a"
+            tabs: [
+                { key: "a", label: "Frame and panels", icon: "crop_free" },
+                { key: "b", label: "Notifications", icon: "notifications" },
+                { key: "c", label: "On-screen display", icon: "tune" },
+                { key: "d", label: "Widgets", icon: "timer" },
+                { key: "e", label: "Background", icon: "graphic_eq" },
+                { key: "f", label: "Capture", icon: "screenshot_monitor" }
+            ]
+        }
+    }
+
+    function test_pills_variant_switches_tabs_and_scrolls() {
+        var box = createTemporaryObject(pillsControl, testCase)
+        verify(box)
+        spy.target = box
+        spy.clear()
+
+        var second = findChild(box, "tab1")
+        verify(second !== null)
+        verify(second.width > 0 && second.height > 0)
+        mouseClick(second, second.width / 2, second.height / 2)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0], "b")
+
+        box.forceActiveFocus()
+        keyClick(Qt.Key_Right)
+        compare(spy.signalArguments[1][0], "b")
+        box.current = "b"
+        keyClick(Qt.Key_Left)
+        compare(spy.signalArguments[2][0], "a")
+
+        var narrow = createTemporaryObject(pillsLong, testCase)
+        verify(narrow)
+        verify(narrow.contentWidth > narrow.width)
+        narrow.current = "f"
+        tryVerify(function () {
+            return narrow.currentItem !== null
+                   && narrow.currentItem.x + narrow.currentItem.width <= narrow.contentX + narrow.width
+                   && narrow.currentItem.x >= narrow.contentX
+        })
+    }
 }

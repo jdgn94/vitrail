@@ -222,8 +222,10 @@ TestCase {
     function test_desktop_add_remove_and_configure_never_change_the_input() {
         var widgets = Layouts.desktopAdd([], "clock", 0.25, 0.75)
         compare(widgets.length, 1)
-        compare(widgets[0], { id: "clock", x: 0.25, y: 0.75, size: "md", style: "",
-                             font: "", weight: "", italic: false })
+        compare(widgets[0], { id: "clock", x: 0.25, y: 0.75, size: "md", scale: 1.0, style: "",
+                             font: "", weight: "", italic: false,
+                             analogBg: "", analogHands: "", bgOpacity: -1, edgeMargin: -1,
+                             showDate: null, showSeconds: null })
         compare(Layouts.desktopAdd(widgets, "clock", 0.1, 0.1).length, 1)
         compare(Layouts.desktopAdd(widgets, "ghost", 0.1, 0.1).length, 1)
         widgets = Layouts.desktopConfigure(widgets, "clock", { size: "lg", style: "compact" })

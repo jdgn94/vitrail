@@ -45,6 +45,16 @@ TestCase {
 
         DesktopMenu {
             strings: ({})
+            cacheDir: "/tmp"
+            prefs: ({
+                wallpaper: "/tmp/one.png",
+                wallpaperSelection: "/tmp/one.png|/tmp/two.png",
+                appearance: "dark",
+                colorScheme: "tonal",
+                colorContrast: "0",
+                surfaceStyle: "glass",
+                lookPresets: "[]"
+            })
         }
     }
 
@@ -67,6 +77,30 @@ TestCase {
         id: changedSpyComponent
 
         SignalSpy { signalName: "layoutChanged" }
+    }
+
+    Component {
+        id: prefSpyComponent
+
+        SignalSpy { signalName: "prefChanged" }
+    }
+
+    Component {
+        id: wallpaperSpyComponent
+
+        SignalSpy { signalName: "wallpaperPicked" }
+    }
+
+    Component {
+        id: settingsSpyComponent
+
+        SignalSpy { signalName: "settingsRequested" }
+    }
+
+    Component {
+        id: presetSpyComponent
+
+        SignalSpy { signalName: "presetApplied" }
     }
 
     Component {
@@ -129,6 +163,85 @@ TestCase {
         compare(spy.count, 1)
     }
 
+    function test_the_menu_offers_the_settings_window() {
+        var menu = createTemporaryObject(menuComponent, testCase)
+        var spy = watch(settingsSpyComponent, menu)
+        var button = findChild(menu, "desktopMenuSettings")
+        verify(button !== null)
+        mouseClick(button, button.width / 2, button.height / 2)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0], "appearance")
+    }
+
+    function test_the_menu_opens_the_colors_and_presets_pages() {
+        var menu = createTemporaryObject(menuComponent, testCase)
+        var colors = findChild(menu, "desktopMenuColors")
+        verify(colors !== null)
+        mouseClick(colors, colors.width / 2, colors.height / 2)
+        verify(findChild(menu, "desktopMenuTheme").visible)
+        var back = findChild(menu, "desktopMenuBack")
+        verify(back !== null)
+        mouseClick(back, back.width / 2, back.height / 2)
+        var presets = findChild(menu, "desktopMenuPresets")
+        mouseClick(presets, presets.width / 2, presets.height / 2)
+        verify(findChild(menu, "desktopMenuPreset-glass").visible)
+    }
+
+    function test_a_quick_color_choice_goes_up_as_a_preference() {
+        var menu = createTemporaryObject(menuComponent, testCase)
+        var spy = watch(prefSpyComponent, menu)
+        var colors = findChild(menu, "desktopMenuColors")
+        mouseClick(colors, colors.width / 2, colors.height / 2)
+        var theme = findChild(menu, "desktopMenuTheme")
+        verify(theme !== null)
+        theme.selected("light")
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0], "appearance")
+        compare(spy.signalArguments[0][1], "light")
+    }
+
+    function test_a_thumbnail_picks_its_wallpaper() {
+        var menu = createTemporaryObject(menuComponent, testCase)
+        var spy = watch(wallpaperSpyComponent, menu)
+        var tile = findChild(menu, "desktopMenuWallpaper1")
+        verify(tile !== null)
+        mouseClick(tile, tile.width / 2, tile.height / 2)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0], "/tmp/two.png")
+    }
+
+    function test_the_strip_ends_with_the_wallpaper_library() {
+        var menu = createTemporaryObject(menuComponent, testCase)
+        var spy = watch(settingsSpyComponent, menu)
+        var more = findChild(menu, "desktopMenuMore")
+        verify(more !== null)
+        mouseClick(more, more.width / 2, more.height / 2)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0], "wallpaper")
+    }
+
+    function test_a_saved_look_is_applied_from_the_menu() {
+        var menu = createTemporaryObject(menuComponent, testCase, {
+            prefs: {
+                wallpaper: "/tmp/one.png",
+                wallpaperSelection: "/tmp/one.png",
+                appearance: "dark",
+                colorScheme: "tonal",
+                colorContrast: "0",
+                surfaceStyle: "glass",
+                lookPresets: "[{\"id\":\"u1\",\"name\":\"Mine\",\"values\":{\"radius\":20}}]"
+            }
+        })
+        var spy = watch(presetSpyComponent, menu)
+        var presets = findChild(menu, "desktopMenuPresets")
+        mouseClick(presets, presets.width / 2, presets.height / 2)
+        var row = findChild(menu, "desktopMenuPreset-u1")
+        verify(row !== null)
+        mouseClick(row, row.width / 2, row.height / 2)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0].radius, 20)
+    }
+
     function test_the_desktop_takes_the_secondary_button() {
         var catcher = createTemporaryObject(catcherComponent, testCase)
         var spy = watch(menuSpyComponent, catcher)
@@ -138,6 +251,71 @@ TestCase {
         compare(Math.round(spy.signalArguments[0][1]), 32)
         mouseClick(catcher, 10, 10, Qt.LeftButton)
         compare(spy.count, 1)
+    }
+
+    function test_active_wallpaper_tile_is_wider_than_peeking_tiles() {
+        var menu = createTemporaryObject(menuComponent, testCase)
+        verify(menu !== null)
+        var tile0 = findChild(menu, "desktopMenuWallpaper0")
+        var tile1 = findChild(menu, "desktopMenuWallpaper1")
+        verify(tile0 !== null)
+        verify(tile1 !== null)
+        verify(tile0.width > tile1.width)
+        compare(tile0.height, tile1.height)
+    }
+
+    function test_grouped_menu_rows_use_outer_and_inner_radii() {
+        var menu = createTemporaryObject(menuComponent, testCase)
+        verify(menu !== null)
+        var colors = findChild(menu, "desktopMenuColors")
+        var presets = findChild(menu, "desktopMenuPresets")
+        var settings = findChild(menu, "desktopMenuSettings")
+        verify(colors !== null)
+        verify(presets !== null)
+        verify(settings !== null)
+        var firstBg = findChild(colors, "rowBg")
+        var middleBg = findChild(presets, "rowBg")
+        var lastBg = findChild(settings, "rowBg")
+        verify(firstBg !== null)
+        verify(middleBg !== null)
+        verify(lastBg !== null)
+        verify(firstBg.topLeftRadius > firstBg.bottomLeftRadius)
+        compare(middleBg.topLeftRadius, middleBg.bottomLeftRadius)
+        verify(middleBg.topLeftRadius < firstBg.topLeftRadius)
+        verify(lastBg.bottomLeftRadius > lastBg.topLeftRadius)
+    }
+
+    function test_strip_scroll_buttons_move_by_blocks() {
+        var menu = createTemporaryObject(menuComponent, testCase, {
+            prefs: {
+                wallpaper: "/tmp/1.png",
+                wallpaperSelection: "/tmp/1.png|/tmp/2.png|/tmp/3.png|/tmp/4.png|/tmp/5.png|/tmp/6.png",
+                appearance: "dark",
+                colorScheme: "tonal",
+                colorContrast: "0",
+                surfaceStyle: "glass",
+                lookPresets: "[]"
+            }
+        })
+        verify(menu !== null)
+        var strip = findChild(menu, "desktopMenuStrip")
+        var nextBtn = findChild(menu, "desktopMenuStripNext")
+        var prevBtn = findChild(menu, "desktopMenuStripPrev")
+        var tile2 = findChild(menu, "desktopMenuWallpaper2")
+        verify(strip !== null)
+        verify(nextBtn !== null)
+        verify(prevBtn !== null)
+        verify(tile2 !== null)
+        compare(strip.contentX, 0)
+
+        nextBtn.clicked()
+        tryCompare(strip, "contentX", tile2.x, 1000)
+        verify(strip.contentX >= VitrailTokens.desktopEdit.strip.activeWidth
+                                  + VitrailTokens.desktopEdit.strip.tile
+                                  + 2 * VitrailTokens.desktopEdit.strip.gap)
+
+        prevBtn.clicked()
+        tryCompare(strip, "contentX", 0, 1000)
     }
 
     // --- the flag and the three tabs -----------------------------------------
@@ -164,33 +342,51 @@ TestCase {
         mode.tab = "bar"
         wait(20)
         compare(tabs.current, "bar")
-        verify(!findChild(mode, "desktopEditPalette").visible)
+        var addBtn = findChild(mode, "desktopAddWidgetButton")
+        verify(addBtn !== null)
+        verify(!addBtn.visible)
         mode.tab = "panel"
         wait(20)
         compare(tabs.current, "panel")
         mode.tab = "desktop"
         wait(20)
-        verify(findChild(mode, "desktopEditPalette").visible)
+        verify(addBtn.visible)
     }
 
-    // --- the palette ----------------------------------------------------------
+    // --- the add-widget picker ------------------------------------------------
 
-    function test_the_palette_lists_four_widgets_with_three_variants_each() {
-        var mode = makeMode({ active: true })
+    function test_add_widget_button_opens_picker_with_all_desktop_widgets_and_places_on_click() {
+        var mode = makeMode({ active: true, layoutText: "" })
+        var spy = watch(changedSpyComponent, mode)
         wait(20)
-        compare(mode.paletteWidgets, ["clock", "media", "image", "notes"])
-        for (var i = 0; i < mode.paletteWidgets.length; i++) {
-            var id = mode.paletteWidgets[i]
-            compare(mode.variants(id).length, id === "clock" ? 14 : 3, id)
-            verify(findChild(mode, "desktopPalette." + id) !== null, id)
+
+        var addBtn = findChild(mode, "desktopAddWidgetButton")
+        verify(addBtn !== null)
+        compare(addBtn.visible, true)
+
+        var panel = findChild(mode, "desktopAddWidgetPanel")
+        verify(panel !== null)
+        compare(panel.visible, false)
+
+        mouseClick(addBtn, addBtn.width / 2, addBtn.height / 2)
+        compare(panel.visible, true)
+
+        var desktopWidgets = Widgets.on("desktop")
+        verify(desktopWidgets.length > 0)
+        for (var i = 0; i < desktopWidgets.length; i++) {
+            var id = desktopWidgets[i].id
+            verify(findChild(mode, "desktopAddItem." + id) !== null, id)
         }
-        verify(findChild(mode, "desktopPalette.clock") !== null)
-        mode.chooseWidget("clock")
-        wait(20)
-        for (var j = 0; j < mode.variants("clock").length; j++) {
-            var style = mode.variants("clock")[j]
-            verify(findChild(mode, "desktopVariant.clock." + style) !== null, style)
-        }
+
+        var clockTile = findChild(mode, "desktopAddItem.clock")
+        verify(clockTile !== null)
+        mouseClick(clockTile, clockTile.width / 2, clockTile.height / 2)
+        compare(spy.count, 1)
+        var widgets = apply(mode, spy)
+        compare(widgets.length, 1)
+        compare(widgets[0].id, "clock")
+        compare(mode.selection, "clock")
+        compare(panel.visible, false)
     }
 
     function test_choosing_a_variant_places_the_widget_and_writes_the_document() {
@@ -253,22 +449,28 @@ TestCase {
         compare(widgets[0].y, 1 - 80 / 600)
     }
 
-    function test_a_corner_drag_maps_to_the_registry_size() {
-        compare(Widgets.sizeForWidth("clock", 1), "sm")
-        compare(Widgets.sizeForWidth("clock", 2000), "lg")
-        compare(Widgets.sizeForWidth("clock", Widgets.widthOf("clock", "md")), "md")
+    function test_free_resize_updates_continuous_scale_in_document() {
+        compare(Layouts.desktopConfigure(Layouts.desktopAdd([], "clock", 0.5, 0.5), "clock", { scale: 1.65 })[0].scale, 1.65)
+        compare(Layouts.desktopConfigure(Layouts.desktopAdd([], "clock", 0.5, 0.5), "clock", { scale: 0.1 })[0].scale, 0.5)
+        compare(Layouts.desktopConfigure(Layouts.desktopAdd([], "clock", 0.5, 0.5), "clock", { scale: 9 })[0].scale, 2.5)
 
-        var mode = makeMode({ active: true, layoutText: "" })
+        var start = JSON.stringify({
+            monitors: { "DP-1": { widgets: [{ id: "clock", x: 0.2, y: 0.2, style: "full" }] } }
+        })
+        var mode = makeMode({ active: true, layoutText: start })
         var spy = watch(changedSpyComponent, mode)
         wait(20)
-        mode.chooseVariant("image", "cover")
-        apply(mode, spy)
-        mode.resizeWidget("image", 2000)
+        mode.selection = "clock"
+
+        mode.setScale("clock", 1.75)
         var widgets = apply(mode, spy)
-        compare(widgets[0].size, "lg")
-        mode.resizeWidget("image", 1)
+        compare(widgets[0].scale, 1.75)
+
+        mode.resizeWidget("clock", Widgets.widthOf("clock", "md") * 1.5)
         widgets = apply(mode, spy)
-        compare(widgets[0].size, "sm")
+        verify(Math.abs(widgets[0].scale - 1.5) < 0.05)
+
+        verify(findChild(mode, "desktopEditScale") !== null)
         verify(findChild(mode, "desktopResizeHandle") !== null)
     }
 
@@ -367,5 +569,108 @@ TestCase {
         verify(done !== null)
         mouseClick(done, done.width / 2, done.height / 2)
         compare(spy.count, 2)
+    }
+
+    function test_placed_clock_renders_live_preview_and_updates_style_in_editor() {
+        var mode = makeMode({
+            active: true,
+            layoutText: "",
+            clock: ({
+                format: "12h", amPm: true, dateFormat: "iso", dateFormatCustom: "",
+                style: "overlap", analogBg: "cookie", analogHands: "material",
+                font: "", weight: "", italic: false
+            })
+        })
+        var layoutSpy = watch(changedSpyComponent, mode)
+        var prefSpy = watch(prefSpyComponent, mode)
+        wait(20)
+
+        mode.chooseVariant("clock", "overlap")
+        apply(mode, layoutSpy)
+        wait(20)
+
+        var preview = findChild(mode, "desktopEditClockPreview")
+        verify(preview !== null)
+        compare(preview.visible, true)
+        compare(preview.resolvedStyle, "overlap")
+
+        mode.setStyle("clock", "analogClassic")
+        apply(mode, layoutSpy)
+        wait(20)
+
+        compare(preview.resolvedStyle, "analogClassic")
+        var bg = findChild(mode, "desktopEditClockBg")
+        var hands = findChild(mode, "desktopEditClockHands")
+        verify(bg !== null)
+        verify(hands !== null)
+        compare(bg.visible, true)
+        compare(hands.visible, true)
+    }
+
+    function test_selected_placed_widget_shows_direct_delete_button_and_clock_controls() {
+        var mode = makeMode({
+            active: true,
+            layoutText: "",
+            clock: ({
+                format: "12h", amPm: true, dateFormat: "iso", dateFormatCustom: "",
+                style: "overlap", analogBg: "cookie", analogHands: "material",
+                font: "", weight: "", italic: false
+            })
+        })
+        var layoutSpy = watch(changedSpyComponent, mode)
+        var prefSpy = watch(prefSpyComponent, mode)
+        wait(20)
+
+        mode.addWidget("clock")
+        var widgets = apply(mode, layoutSpy)
+        wait(20)
+        compare(widgets.length, 1)
+        compare(mode.selection, "clock")
+
+        var delBtn = findChild(mode, "desktopWidgetDelete")
+        verify(delBtn !== null)
+        compare(delBtn.visible, true)
+
+        mode.setStyle("clock", "analogClassic")
+        widgets = apply(mode, layoutSpy)
+        wait(20)
+
+        var names = [
+            "desktopEditClockBg",
+            "desktopEditClockHands",
+            "desktopEditClockBgOpacity",
+            "desktopEditClockMargin",
+            "desktopEditClockShowDate",
+            "desktopEditClockShowSeconds"
+        ]
+        for (var i = 0; i < names.length; i++) {
+            var ctrl = findChild(mode, names[i])
+            verify(ctrl !== null, names[i])
+            compare(ctrl.visible, true)
+        }
+
+        mode.setClockOption("clock", {
+            analogBg: "gem",
+            analogHands: "lollipop",
+            bgOpacity: 0.4,
+            edgeMargin: 0.8,
+            showDate: false,
+            showSeconds: false
+        })
+        widgets = apply(mode, layoutSpy)
+        compare(widgets[0].analogBg, "gem")
+        compare(widgets[0].analogHands, "lollipop")
+        compare(widgets[0].bgOpacity, 0.4)
+        compare(widgets[0].edgeMargin, 0.8)
+        compare(widgets[0].showDate, false)
+        compare(widgets[0].showSeconds, false)
+        compare(prefSpy.count, 0)
+
+        var countBeforeDelete = layoutSpy.count
+        mouseClick(delBtn, delBtn.width / 2, delBtn.height / 2)
+        compare(layoutSpy.count, countBeforeDelete + 1)
+        widgets = apply(mode, layoutSpy)
+        compare(widgets.length, 0)
+        compare(mode.selection, "")
     }
 }

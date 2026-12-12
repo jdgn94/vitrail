@@ -30,12 +30,10 @@ class EditorWiringTests(unittest.TestCase):
         self.assertIn("keyboardFocus: root.focused", self.layer)
 
     def test_the_other_monitors_only_carry_the_desktop_tab(self) -> None:
-        # With the desktop shared there is one document: the monitor that
-        # opened the editor is enough. With sync off each monitor has its own,
-        # so the others show the editor too, but only while the desktop tab is
-        # up: bar, dock and panel documents are global.
+        # All detected monitors open the full-screen Studio overlay while
+        # requested so open application windows stay hidden on every display.
         self.assertIn('desktopShared: shell.prefBool("desktopSync", true)', self.shell)
-        self.assertIn('(!root.desktopShared && root.tab === "desktop")', self.layer)
+        self.assertIn("property bool active: root.requested", self.layer)
 
     def test_the_desktop_tab_keeps_the_initiating_monitor(self) -> None:
         self.assertIn("monitorName: shell.editScreen ? shell.editScreen.name : monitor.modelData.name", self.shell)

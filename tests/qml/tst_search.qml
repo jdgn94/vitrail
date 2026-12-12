@@ -44,10 +44,12 @@ TestCase {
         var expected = [
             ["appearance", ""], ["appearance", "theme"], ["appearance", "surface"],
             ["fonts", ""], ["fonts", "text"], ["fonts", "icons"], ["fonts", "cursor"],
-            ["wallpaper", ""], ["colors", ""],
+            ["wallpaper", ""],
             ["design", ""], ["design", "shape"], ["design", "surface"], ["design", "share"],
+            ["presets", ""],
             ["bar", ""], ["bar", "frame"], ["bar", "notifications"],
             ["bar", "osd"], ["bar", "widgets"], ["bar", "background"], ["bar", "capture"],
+            ["bar", "lockscreen"],
             ["windows", ""], ["windows", "border"], ["windows", "opacity"], ["windows", "layout"],
             ["monitors", ""],
             ["terminal", ""], ["terminal", "tabs"], ["terminal", "look"],
@@ -66,5 +68,15 @@ TestCase {
             })
             verify(hit !== undefined, expected[i][0] + "/" + expected[i][1])
         }
+    }
+
+    function test_colors_and_contrast_resolve_to_appearance() {
+        var colorHits = Search.matches("colors")
+        verify(colorHits.length > 0)
+        compare(colorHits[0].category, "appearance")
+
+        var contrastHits = Search.matches("contrast")
+        verify(contrastHits.length > 0)
+        compare(contrastHits[0].category, "appearance")
     }
 }

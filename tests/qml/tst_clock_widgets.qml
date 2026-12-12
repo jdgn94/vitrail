@@ -139,17 +139,6 @@ TestCase {
         compare(Dash.shownCount(""), 5)
     }
 
-    function test_moving_swaps_with_the_neighbour_and_stops_at_the_edges() {
-        compare(Dash.moveWidget('["calendar","weather","media"]', "media", -1),
-                '["calendar","media","weather"]')
-        compare(Dash.moveWidget('["calendar","media","weather"]', "calendar", 1),
-                '["media","calendar","weather"]')
-        compare(Dash.moveWidget('["calendar","weather"]', "calendar", -1),
-                '["calendar","weather"]')
-        compare(Dash.moveWidget('["calendar","weather"]', "weather", 1),
-                '["calendar","weather"]')
-    }
-
     function test_dropping_moves_a_widget_to_a_gap() {
         compare(Dash.moveTo('["calendar","weather","media"]', "calendar", 0),
                 '["calendar","weather","media"]')
@@ -172,10 +161,12 @@ TestCase {
         verify(divider.visible, "the two categories are not separated")
         var shown = findChild(page, "dashboardWidgetDrag-calendar")
         verify(shown !== null)
-        verify(shown.visible, "an active row has no drag handle")
+        verify(shown.enabled, "an active row has no drag handle")
+        compare(shown.opacity, 1)
         var hidden = findChild(page, "dashboardWidgetDrag-volume")
         verify(hidden !== null)
-        verify(!hidden.visible, "a hidden row can be dragged")
+        verify(!hidden.enabled, "a hidden row can be dragged")
+        compare(hidden.opacity, 0)
     }
 
     function test_finishing_a_drag_writes_the_new_order() {
@@ -224,17 +215,15 @@ TestCase {
         compare(Dash.shownWidgets(mockPrefs.dashboardWidgets), ["calendar", "media", "weather"])
     }
 
-    function test_the_section_moves_a_widget() {
+    function test_the_section_reorders_by_dragging_its_grip() {
         var page = make()
-        var up = findChild(page, "dashboardWidgetMoveUp-media")
-        verify(up !== null)
-        up.clicked()
-        compare(Dash.shownWidgets(mockPrefs.dashboardWidgets),
-                ["calendar", "weather", "performance", "media", "focus"])
-        var down = findChild(page, "dashboardWidgetMoveDown-media")
-        down.clicked()
-        compare(Dash.shownWidgets(mockPrefs.dashboardWidgets),
-                ["calendar", "weather", "performance", "focus", "media"])
+        var grip = findChild(page, "dashboardWidgetDrag-media")
+        var label = findChild(page, "dashboardWidgetLabel-media")
+        verify(grip !== null)
+        verify(label !== null)
+        verify(grip.x < label.x)
+        compare(findChild(page, "dashboardWidgetMoveUp-media"), null)
+        compare(findChild(page, "dashboardWidgetMoveDown-media"), null)
     }
 
     function test_the_last_shown_widget_cannot_be_hidden() {

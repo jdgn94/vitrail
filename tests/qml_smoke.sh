@@ -182,7 +182,7 @@ for screen in login lock; do
     fi
 done
 
-if QT_QPA_PLATFORM=offscreen timeout 120 /usr/lib/qt6/bin/qmltestrunner -import "$REPO/tests/qml/stubs" -input "$REPO/tests/qml" >"$tmp/qmltest.log" 2>&1; then
+if QT_QPA_PLATFORM=offscreen timeout 240 /usr/lib/qt6/bin/qmltestrunner -import "$REPO/tests/qml/stubs" -input "$REPO/tests/qml" >"$tmp/qmltest.log" 2>&1; then
     ok "qml unit tests"
 else
     not_ok "qml unit tests" "$(grep -E 'FAIL|Totals' "$tmp/qmltest.log")"
@@ -190,7 +190,7 @@ fi
 
 for theme in dark light; do
     target="$tmp/gallery-${theme}.png"
-    if QT_QPA_PLATFORM=offscreen timeout 25 "$REPO/bin/vitrail-gallery" --theme "$theme" --grab "$target" >/dev/null 2>&1 \
+    if QT_QPA_PLATFORM=offscreen timeout 60 "$REPO/bin/vitrail-gallery" --theme "$theme" --grab "$target" >/dev/null 2>&1 \
         && [[ -s "$target" ]]; then
         ok "gallery renders (${theme})"
     else

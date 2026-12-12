@@ -35,13 +35,35 @@ TestCase {
         return strings[key] === undefined ? key : strings[key]
     }
 
-    function snap(cpu, percent, rx, tx, temperature) {
+    function snap(cpu, percent, rx, tx, temperature, cpuTemp, ramTemp, gpu, gpuTemp) {
+        var temp = temperature === undefined ? 55 : temperature
         return {
             cpu: cpu, memory: { used: 4000000000, total: 16000000000, percent: percent },
-            temperature: temperature === undefined ? 55 : temperature,
+            temperature: temp,
+            cpuTemperature: cpuTemp === undefined ? temp : cpuTemp,
+            ramTemperature: ramTemp === undefined ? 38 : ramTemp,
+            gpu: gpu === undefined ? 40 : gpu,
+            gpuTemperature: gpuTemp === undefined ? 52 : gpuTemp,
             disk: { used: 300, total: 1000, free: 700, percent: 30 },
             network: { rx: 1, tx: 1 }, rate: rx === null ? null : { rx: rx, tx: tx }, at: 1, top: []
         }
+    }
+
+    function readArcText(panel, arcName) {
+        var arc = find(panel, arcName)
+        if (!arc)
+            return undefined
+        if (arc.text !== undefined)
+            return arc.text
+        if (arc.valueText !== undefined)
+            return arc.valueText
+        var valueChild = find(arc, "value")
+        if (valueChild && valueChild.text !== undefined)
+            return valueChild.text
+        var namedChild = find(panel, arcName + "Text")
+        if (namedChild && namedChild.text !== undefined)
+            return namedChild.text
+        return undefined
     }
 
     function find(item, name) {
@@ -260,6 +282,32 @@ TestCase {
         compare(button.tooltipDetail, "Cannot read the system's resources.")
     }
 
+    function test_bar_style_switches_between_bars_and_arcs_with_percentage() {
+        compare(Resources.barStyle("bars"), "bars")
+        compare(Resources.barStyle("arcs"), "arcs")
+        compare(Resources.barStyle("bogus"), "bars")
+        compare(Resources.popupStyle("graphs"), "graphs")
+        compare(Resources.popupStyle("arcs"), "arcs")
+        compare(Resources.popupStyle("bogus"), "graphs")
+
+        var button = createTemporaryObject(buttonComponent, testCase, {
+            barStyle: "arcs",
+            barMode: "both",
+            snapshot: snap(30, 50, 10, 10)
+        })
+        verify(button !== null)
+        tryVerify(function () { return find(button, "cpuArc") !== null })
+        verify(find(button, "cpuArc").visible)
+        verify(find(button, "ramArc").visible)
+        verify(!find(button, "cpuBar").visible)
+        compare(find(button, "cpuArcText").text, "30%")
+        compare(find(button, "ramArcText").text, "50%")
+
+        button.barMode = "cpu"
+        verify(find(button, "cpuArc").visible)
+        verify(!find(button, "ramArc").visible)
+    }
+
     // ---- the popup ----
 
     function test_the_popup_has_a_graph_per_metric_and_a_row_per_process() {
@@ -269,23 +317,62 @@ TestCase {
         var history = Resources.push(Resources.emptyHistory(), data, 60)
         var panel = createTemporaryObject(panelComponent, testCase, { snapshot: data, history: history })
         compare(findAll(panel, "processRow", []).length, 2)
-        verify(find(panel, "cpuGraph").hasData)
+        verify(find(panel, "diskGraph") === null)
+
+        var cpuGraph = find(panel, "cpuGraph")
+        var memoryGraph = find(panel, "memoryGraph")
+        var gpuGraph = find(panel, "gpuGraph")
+        verify(cpuGraph !== null && cpuGraph.hasData)
+        verify(memoryGraph !== null && memoryGraph.hasData)
+        verify(gpuGraph !== null && gpuGraph.hasData)
+        verify(cpuGraph.second !== null)
+        verify(memoryGraph.second !== null)
+        verify(gpuGraph.second !== null)
+        verify(cpuGraph.tone !== cpuGraph.secondTone)
+        verify(memoryGraph.tone !== memoryGraph.secondTone)
+        verify(gpuGraph.tone !== gpuGraph.secondTone)
         verify(find(panel, "networkGraph").hasData)
-        compare(find(panel, "cpuGraph").valueText, "30%")
     }
 
     function test_a_missing_metric_gets_one_calm_line() {
-        var data = snap(30, 50, null, null, null)
-        data.disk = { used: 0, total: 0, free: 0, percent: 0 }
+        var data = snap(30, 50, null, null, null, null, null, null, null)
         var history = Resources.push(Resources.emptyHistory(), data, 60)
         var panel = createTemporaryObject(panelComponent, testCase, { snapshot: data, history: history })
-        var temperature = find(panel, "temperatureGraph")
-        verify(!temperature.hasData)
-        compare(find(temperature, "missing").text, "No temperature sensor was found on this machine.")
-        verify(find(temperature, "missing").visible)
-        verify(!find(temperature, "graph").visible)
-        compare(find(find(panel, "diskGraph"), "missing").text, "The disk cannot be read.")
+        verify(find(panel, "diskGraph") === null)
+        var gpu = find(panel, "gpuGraph")
+        verify(gpu !== null)
+        verify(!gpu.hasData)
+        verify(find(gpu, "missing").visible)
+        verify(!find(gpu, "graph").visible)
         verify(!find(find(panel, "cpuGraph"), "missing").visible)
+    }
+
+    function test_popup_arcs_mode_shows_two_arcs_per_category_without_disk() {
+        var data = snap(35, 62, 100, 100, 54, 54, 39, 48, 58)
+        var history = Resources.push(Resources.emptyHistory(), data, 60)
+        var panel = createTemporaryObject(panelComponent, testCase, {
+            popupStyle: "arcs",
+            snapshot: data,
+            history: history
+        })
+        verify(panel !== null)
+        verify(find(panel, "diskGraph") === null)
+        verify(!find(panel, "cpuGraph").visible)
+
+        verify(find(panel, "cpuUsageArc").visible)
+        verify(find(panel, "cpuTempArc").visible)
+        compare(readArcText(panel, "cpuUsageArc"), "35%")
+        compare(readArcText(panel, "cpuTempArc"), "54 °C")
+
+        verify(find(panel, "memoryUsageArc").visible)
+        verify(find(panel, "memoryTempArc").visible)
+        compare(readArcText(panel, "memoryUsageArc"), "62%")
+        compare(readArcText(panel, "memoryTempArc"), "39 °C")
+
+        verify(find(panel, "gpuUsageArc").visible)
+        verify(find(panel, "gpuTempArc").visible)
+        compare(readArcText(panel, "gpuUsageArc"), "48%")
+        compare(readArcText(panel, "gpuTempArc"), "58 °C")
     }
 
     function test_an_unread_snapshot_shows_one_line_instead_of_the_graphs() {

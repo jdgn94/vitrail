@@ -28,7 +28,7 @@ NAMES = [
     "sunken",
     "negate",
     "paint",
-    "pointillism",
+    "pixelart",
     "posterize",
     "polaroid",
     "sepia",
@@ -48,7 +48,7 @@ def put(config: Path, text: str) -> None:
 
 
 class RecipeTests(unittest.TestCase):
-    def test_the_twenty_effects_are_all_there_in_order(self) -> None:
+    def test_the_effects_are_all_there_in_order(self) -> None:
         self.assertEqual(list(effects.NAMES), NAMES)
 
     def test_every_effect_is_either_a_recipe_or_a_renderer(self) -> None:
@@ -93,6 +93,17 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(effects.shown(Path("/cache"), "A/B").name, "wallpaper-effect-A_B.png")
 
 
+class ShellWallpaperCacheTests(unittest.TestCase):
+    """The bar's effect copy keeps one file name: its URL must change."""
+
+    def test_the_wallpaper_url_is_unique_across_a_shell_reload(self) -> None:
+        text = (ROOT / "bar" / "shell.qml").read_text(encoding="utf-8")
+        # A revision that starts at zero makes a reload ask for ?v=1 again,
+        # and the pixmap cache hands back the picture from before the effect.
+        self.assertIn("property string wallpaperRevision: String(Date.now())", text)
+        self.assertIn("shell.wallpaperRevision = String(Date.now())", text)
+
+
 class StyleTests(unittest.TestCase):
     """The styles that are drawn rather than handed to magick as a recipe, and
     the ones whose picture depends on the light/dark mode or the detail."""
@@ -124,6 +135,23 @@ class StyleTests(unittest.TestCase):
         self.assertIn("-negate", self.calls[0])
         effects.apply(self.source, "charcoal", target, run=self.fake_run, mode="light")
         self.assertNotIn("-negate", self.calls[-1])
+
+    def test_pixelart_turns_the_picture_into_large_blocks(self) -> None:
+        def run(argv, **_kwargs):
+            self.calls.append(argv)
+            if argv[0] == "magick" and "identify" in argv:
+                return SimpleNamespace(returncode=0, stdout="1920 1080", stderr="")
+            Path(argv[-1]).write_bytes(b"effect")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        self.assertIn("pixelart", effects.DETAILED)
+        target = self.root / "out.png"
+        effects.apply(self.source, "pixelart", target, run=run, detail="bold")
+        self.assertTrue(target.exists())
+        grid = next(command for command in self.calls if "box" in command)
+        self.assertIn("88x50!", grid)
+        self.assertIn("point", grid)
+        self.assertIn("1936x1100!", grid)
 
     def test_only_the_styles_that_depend_on_the_mode_change_with_it(self) -> None:
         self.assertIn("charcoal", effects.MODED)

@@ -1205,6 +1205,8 @@
   "bar.downloads.cancelling": "A cancelar…",
   "bar.downloads.recentOption": "Transferências recentes guardadas",
   "bar.downloads.recentOption.help": "Quantas transferências concluídas o popup mostra (0–20).",
+  "bar.downloads.seedingOption": "Mostrar o que é partilhado",
+  "bar.downloads.seedingOption.help": "Mostra no popup os torrents a partilhar (a enviar) e conta-os na barra.",
   "bar.downloads.seeding": "A partilhar",
   "bar.downloads.sharing.one": "1 torrent a partilhar",
   "bar.downloads.sharing.many": "%1 torrents a partilhar",

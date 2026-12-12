@@ -488,6 +488,35 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(calls[0], ["wpctl", "set-profile", "51", "2"])
         self.assertEqual(calls[-1], ["pactl", "set-default-sink", "alsa_output.pci-0000_03_00.1.hdmi-stereo-extra1"])
 
+    def test_switching_port_matches_the_cards_own_sink_when_two_cards_share_a_profile_suffix(self) -> None:
+        hyperx = "alsa_output.usb-HP__Inc_HyperX_Virtual_Surround_Sound_00000000-00.analog-stereo"
+        alc897 = "alsa_output.pci-0000_0d_00.6.analog-stereo"
+        dump = json.dumps(
+            [
+                node(57, 57, "Audio/Sink", hyperx, "HyperX", [1.0, 1.0], **{"device.id": 51}),
+                node(45, 45, "Audio/Sink", alc897, "ALC897 Analog", [1.0, 1.0], **{"device.id": 53}),
+            ]
+        )
+        answers = {
+            ("wpctl", "set-profile", "53", "1"): "",
+            ("pw-dump",): dump,
+            ("pactl", "list", "short", "sinks"): (
+                f"57\t{hyperx}\tPipeWire\tfloat32le 2ch 48000Hz\tSUSPENDED\n"
+                f"45\t{alc897}\tPipeWire\tfloat32le 2ch 48000Hz\tSUSPENDED\n"
+            ),
+            ("pactl", "set-default-sink", alc897): "",
+        }
+        calls = []
+
+        def run(cmd: list[str]) -> str | None:
+            calls.append(cmd)
+            return answers.get(tuple(cmd), "")
+
+        result = audio.set_output(53, 1, "output:analog-stereo+input:analog-stereo", run=run)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["sink"], alc897)
+        self.assertIn(["pactl", "set-default-sink", alc897], calls)
+
     def test_choosing_an_output_keeps_the_cards_input(self) -> None:
         # A card with a microphone offers duplex profiles; the output-only one
         # would take the microphone away, so the duplex one is chosen.

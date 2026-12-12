@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import colorsys
 import json
+import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -359,10 +362,6 @@ class ReloadTests(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SchemeSettingsTests(unittest.TestCase):
     def test_the_default_is_tonal(self) -> None:
         self.assertEqual(colors.scheme_settings({}), ("tonal", 0.0))
@@ -379,3 +378,414 @@ class SchemeSettingsTests(unittest.TestCase):
 
     def test_a_stored_scheme_is_kept(self) -> None:
         self.assertEqual(colors.scheme_settings({"colorScheme": "vibrant", "colorContrast": "0.5"}), ("vibrant", 0.5))
+
+
+class SchemePreviewsTests(unittest.TestCase):
+    def test_returns_dark_and_light_triplets_for_every_scheme(self) -> None:
+        commands: list[list[str]] = []
+        payload = {
+            "colors": {
+                "primary": role("#a8c7fa", "#1c6586"),
+                "tertiary": role("#dbbce1", "#6b5778"),
+                "primary_container": role("#004786", "#d3e3fd"),
+            }
+        }
+
+        def fake_run(command, **_kwargs):
+            commands.append(command)
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        previews = colors.scheme_previews("#336699", contrast=0.25, run=fake_run)
+        self.assertEqual(set(previews), set(colors.SCHEMES))
+        self.assertEqual(len(commands), len(colors.SCHEMES))
+        self.assertEqual(
+            commands[0],
+            [
+                "matugen",
+                "color",
+                "hex",
+                "#336699",
+                "-t",
+                "scheme-tonal-spot",
+                "-m",
+                "dark",
+                "--contrast",
+                "0.25",
+                "-j",
+                "hex",
+                "-q",
+            ],
+        )
+        for scheme in colors.SCHEMES:
+            self.assertEqual(
+                previews[scheme],
+                {
+                    "dark": ["#a8c7fa", "#dbbce1", "#004786"],
+                    "light": ["#1c6586", "#6b5778", "#d3e3fd"],
+                },
+            )
+
+    def test_falls_back_through_secondary_surface_high_and_surface(self) -> None:
+        payload_secondary = {
+            "colors": {
+                "primary": role("#111111", "#222222"),
+                "secondary": role("#333333", "#444444"),
+                "surface_container_high": role("#555555", "#666666"),
+                "surface": role("#777777", "#888888"),
+            }
+        }
+        payload_surface_only = {
+            "colors": {
+                "primary": role("#aaaaaa", "#bbbbbb"),
+                "surface": role("#cccccc", "#dddddd"),
+            }
+        }
+
+        def fake_run(command, **_kwargs):
+            scheme_flag = command[command.index("-t") + 1]
+            data = payload_secondary if scheme_flag == "scheme-tonal-spot" else payload_surface_only
+            return SimpleNamespace(returncode=0, stdout=json.dumps(data), stderr="")
+
+        previews = colors.scheme_previews("#112233", run=fake_run)
+        self.assertEqual(
+            previews["tonal"],
+            {
+                "dark": ["#111111", "#333333", "#333333"],
+                "light": ["#222222", "#444444", "#444444"],
+            },
+        )
+        self.assertEqual(
+            previews["content"],
+            {
+                "dark": ["#aaaaaa", "#cccccc", "#cccccc"],
+                "light": ["#bbbbbb", "#dddddd", "#dddddd"],
+            },
+        )
+
+    def test_skips_failed_schemes_without_raising(self) -> None:
+        payload = {
+            "colors": {
+                "primary": role("#a8c7fa", "#1c6586"),
+                "tertiary": role("#dbbce1", "#6b5778"),
+                "primary_container": role("#004786", "#d3e3fd"),
+            }
+        }
+
+        def fake_run(command, **_kwargs):
+            scheme_flag = command[command.index("-t") + 1]
+            if scheme_flag == "scheme-tonal-spot":
+                return SimpleNamespace(returncode=1, stdout="", stderr="failed")
+            if scheme_flag == "scheme-content":
+                raise OSError("missing")
+            if scheme_flag == "scheme-expressive":
+                return SimpleNamespace(returncode=0, stdout="{not json", stderr="")
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        previews = colors.scheme_previews("#112233", run=fake_run)
+        self.assertNotIn("tonal", previews)
+        self.assertNotIn("content", previews)
+        self.assertNotIn("expressive", previews)
+        self.assertEqual(len(previews), len(colors.SCHEMES) - 3)
+
+
+class WriteThemeSchemesTests(unittest.TestCase):
+    def test_writes_schemes_json_when_seed_is_passed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            result = SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+            _, written = colors.write_theme(
+                Path("/tmp/w.png"),
+                out_dir,
+                seed="#112233",
+                run=lambda *_a, **_k: result,
+            )
+            schemes_file = out_dir / "schemes.json"
+            self.assertTrue(schemes_file.is_file())
+            self.assertIn(schemes_file, written)
+            parsed = json.loads(schemes_file.read_text(encoding="utf-8"))
+            self.assertEqual(set(parsed), set(colors.SCHEMES))
+            self.assertEqual(parsed["tonal"]["dark"], ["#a8c7fa", "#282a2f", "#004786"])
+
+    def test_writes_schemes_json_when_theme_has_source_color(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            commands: list[list[str]] = []
+            payload = {
+                **THEME_JSON,
+                "colors": {**THEME_JSON["colors"], "source_color": role("#445566", "#445566")},
+            }
+
+            def fake_run(command, **_kwargs):
+                commands.append(command)
+                return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+            _, written = colors.write_theme(Path("/tmp/w.png"), out_dir, run=fake_run)
+            schemes_file = out_dir / "schemes.json"
+            self.assertTrue(schemes_file.is_file())
+            self.assertIn(schemes_file, written)
+            preview_calls = [cmd for cmd in commands if cmd[1:4] == ["color", "hex", "#445566"]]
+            self.assertEqual(len(preview_calls), len(colors.SCHEMES))
+
+    def test_skips_schemes_json_when_neither_seed_nor_source_color(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            result = SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+            _, written = colors.write_theme(
+                Path("/tmp/w.png"),
+                out_dir,
+                run=lambda *_a, **_k: result,
+            )
+            schemes_file = out_dir / "schemes.json"
+            self.assertFalse(schemes_file.exists())
+            self.assertNotIn(schemes_file, written)
+
+    def test_write_theme_extracts_schemes_from_image_even_when_seed_is_passed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            image = out_dir / "wallpaper.png"
+            image.write_bytes(b"png")
+            commands: list[list[str]] = []
+
+            def fake_run(command, **_kwargs):
+                commands.append(command)
+                if command[1] == "image":
+                    payload = {
+                        **THEME_JSON,
+                        "colors": {**THEME_JSON["colors"], "source_color": role("#778899", "#778899")},
+                    }
+                    return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+                return SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+
+            _, written = colors.write_theme(image, out_dir, seed="#ff0000", run=fake_run)
+            schemes_file = out_dir / "schemes.json"
+            self.assertTrue(schemes_file.is_file())
+            self.assertIn(schemes_file, written)
+            preview_calls = [cmd for cmd in commands if cmd[1:4] == ["color", "hex", "#778899"]]
+            self.assertEqual(len(preview_calls), len(colors.SCHEMES))
+            seed_preview_calls = [
+                cmd for cmd in commands if cmd[1:4] == ["color", "hex", "#ff0000"] and cmd[5] != "scheme-tonal-spot"
+            ]
+            self.assertEqual(seed_preview_calls, [])
+
+    def test_write_theme_calls_matugen_once_for_nested_modes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            commands: list[list[str]] = []
+
+            def fake_run(command, **_kwargs):
+                commands.append(command)
+                return SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+
+            _, written = colors.write_theme(Path("/tmp/w.png"), out_dir, run=fake_run, write_schemes=False)
+            self.assertEqual(len(commands), 1)
+            dark_summary = json.loads((out_dir / "theme-dark.json").read_text(encoding="utf-8"))
+            light_summary = json.loads((out_dir / "theme-light.json").read_text(encoding="utf-8"))
+            palette = json.loads((out_dir / "palette.json").read_text(encoding="utf-8"))
+            kitty_dark = (out_dir / "terminal" / "kitty-dark.conf").read_text(encoding="utf-8")
+            kitty_light = (out_dir / "terminal" / "kitty-light.conf").read_text(encoding="utf-8")
+            self.assertEqual(dark_summary["colors"]["primary"], "#a8c7fa")
+            self.assertEqual(light_summary["colors"]["primary"], "#1c6586")
+            self.assertEqual(palette["dark"]["primary"], "#a8c7fa")
+            self.assertEqual(palette["light"]["primary"], "#1c6586")
+            self.assertIn("\nbackground #111318\n", kitty_dark)
+            self.assertIn("\nbackground #f6fafe\n", kitty_light)
+            self.assertIn(out_dir / "palette.json", written)
+
+    def test_write_theme_skips_schemes_when_write_schemes_is_false(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            commands: list[list[str]] = []
+
+            def fake_run(command, **_kwargs):
+                commands.append(command)
+                return SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+
+            _, written = colors.write_theme(
+                Path("/tmp/w.png"),
+                out_dir,
+                seed="#112233",
+                run=fake_run,
+                write_schemes=False,
+            )
+            self.assertEqual(len(commands), 1)
+            schemes_file = out_dir / "schemes.json"
+            self.assertFalse(schemes_file.exists())
+            self.assertNotIn(schemes_file, written)
+
+    def test_write_theme_preserves_palette_inode_across_writes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            result = SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+            colors.write_theme(
+                Path("/tmp/w.png"),
+                out_dir,
+                seed="#112233",
+                run=lambda *_a, **_k: result,
+            )
+            palette_file = out_dir / "palette.json"
+            schemes_file = out_dir / "schemes.json"
+            first_palette_ino = palette_file.stat().st_ino
+            first_schemes_ino = schemes_file.stat().st_ino
+
+            colors.write_theme(
+                Path("/tmp/w.png"),
+                out_dir,
+                seed="#112233",
+                run=lambda *_a, **_k: result,
+            )
+            self.assertEqual(palette_file.stat().st_ino, first_palette_ino)
+            self.assertEqual(schemes_file.stat().st_ino, first_schemes_ino)
+
+
+class ImageSourceColorAndPreviewsTests(unittest.TestCase):
+    def test_image_source_color_returns_none_for_missing_file(self) -> None:
+        self.assertIsNone(colors.image_source_color(Path("/no/such/file.png")))
+
+    def test_image_source_color_extracts_source_color_from_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "wall.png"
+            image.write_bytes(b"png")
+            commands: list[list[str]] = []
+            payload = {
+                **THEME_JSON,
+                "colors": {**THEME_JSON["colors"], "source_color": role("#335577", "#335577")},
+            }
+
+            def fake_run(command, **_kwargs):
+                commands.append(command)
+                return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+            self.assertEqual(colors.image_source_color(image, run=fake_run), "#335577")
+            self.assertEqual(commands[0][1:3], ["image", str(image)])
+
+    def test_image_source_color_returns_none_on_error_or_missing_role(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "wall.png"
+            image.write_bytes(b"png")
+            no_source = SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+            self.assertIsNone(colors.image_source_color(image, run=lambda *_a, **_k: no_source))
+            failed = SimpleNamespace(returncode=1, stdout="", stderr="fail")
+            self.assertIsNone(colors.image_source_color(image, run=lambda *_a, **_k: failed))
+
+    def test_wallpaper_scheme_previews_uses_extracted_source_color(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "wall.png"
+            image.write_bytes(b"png")
+            commands: list[list[str]] = []
+            payload = {
+                **THEME_JSON,
+                "colors": {**THEME_JSON["colors"], "source_color": role("#224466", "#224466")},
+            }
+
+            def fake_run(command, **_kwargs):
+                commands.append(command)
+                return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+            previews = colors.wallpaper_scheme_previews(image, contrast=0.2, run=fake_run)
+            self.assertEqual(set(previews), set(colors.SCHEMES))
+            preview_calls = [cmd for cmd in commands if cmd[1:4] == ["color", "hex", "#224466"]]
+            self.assertEqual(len(preview_calls), len(colors.SCHEMES))
+
+
+def _parse_js_presets() -> list[dict]:
+    themes_js = (Path(__file__).resolve().parent.parent / "kit" / "themes.js").read_text(encoding="utf-8")
+    match = re.search(r"var\s+PRESET_THEMES\s*=\s*(\[.*?\n\])", themes_js, re.DOTALL)
+    assert match is not None, "PRESET_THEMES not found in kit/themes.js"
+    json_text = re.sub(r"(?m)^(\s*)(id|name|seed|scheme|dark|light):", r'\1"\2":', match.group(1))
+    return json.loads(json_text)
+
+
+class ResolveThemeTests(unittest.TestCase):
+    def test_preset_theme_overrides_empty_or_stale_system_color(self) -> None:
+        self.assertEqual(
+            colors.resolve_theme(
+                {"colorTheme": "catppuccin-latte", "systemColor": "", "colorScheme": "tonal", "colorContrast": "0.25"}
+            ),
+            ("#1e66f5", "fidelity", 0.25),
+        )
+        self.assertEqual(
+            colors.resolve_theme({"colorTheme": "nord", "systemColor": "#ff0000", "colorScheme": "vibrant"}),
+            ("#88c0d0", "neutral", 0.0),
+        )
+
+    def test_custom_theme_resolves_seed_scheme_and_clamped_contrast(self) -> None:
+        custom = json.dumps(
+            [
+                {"id": "c1", "name": "Ocean", "seed": "#2288cc", "scheme": "vibrant", "contrast": 2.5},
+                {"id": "c2", "name": "Bad", "seed": "#112233", "scheme": "unknown", "contrast": -0.4},
+            ]
+        )
+        self.assertEqual(
+            colors.resolve_theme({"colorTheme": "c1", "customColorThemes": custom, "systemColor": ""}),
+            ("#2288cc", "vibrant", 1.0),
+        )
+        self.assertEqual(
+            colors.resolve_theme({"colorTheme": "c2", "customColorThemes": custom}),
+            ("#112233", "tonal", -0.4),
+        )
+
+    def test_falls_back_to_system_color_or_wallpaper_when_no_theme_matches(self) -> None:
+        self.assertEqual(
+            colors.resolve_theme(
+                {"colorTheme": "", "systemColor": "#abcdef", "colorScheme": "content", "colorContrast": "-0.5"}
+            ),
+            ("#abcdef", "content", -0.5),
+        )
+        self.assertEqual(
+            colors.resolve_theme({"colorTheme": "deleted-id", "wallpaperSeed": "#123456", "colorScheme": "neutral"}),
+            ("#123456", "neutral", 0.0),
+        )
+        self.assertEqual(
+            colors.resolve_theme({"colorTheme": "", "systemColor": "", "colorScheme": "vibrant"}),
+            (None, "vibrant", 0.0),
+        )
+
+
+class PresetThemesContractTests(unittest.TestCase):
+    def test_python_and_js_preset_themes_match_exactly(self) -> None:
+        js_presets = _parse_js_presets()
+        self.assertEqual(len(js_presets), 32)
+        self.assertEqual(set(colors.PRESET_THEMES), {entry["id"] for entry in js_presets})
+        hue_faithful = {"tonal", "content", "fidelity", "vibrant", "neutral"}
+        for entry in js_presets:
+            theme_id = entry["id"]
+            self.assertIn(entry["scheme"], hue_faithful, theme_id)
+            self.assertEqual(colors.PRESET_THEMES[theme_id], (entry["seed"], entry["scheme"]), theme_id)
+
+    def test_js_preset_previews_match_real_matugen_output(self) -> None:
+        if not shutil.which("matugen"):
+            self.skipTest("matugen not installed")
+        js_presets = _parse_js_presets()
+        for entry in js_presets:
+            theme_id = entry["id"]
+            proc = subprocess.run(
+                [
+                    "matugen",
+                    "color",
+                    "hex",
+                    entry["seed"],
+                    "-t",
+                    colors.SCHEMES[entry["scheme"]],
+                    "-m",
+                    "dark",
+                    "--contrast",
+                    "0",
+                    "-j",
+                    "hex",
+                    "-q",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            raw_colors = json.loads(proc.stdout)["colors"]
+            expected_dark = [raw_colors[role]["dark"]["color"] for role in ("primary", "tertiary", "primary_container")]
+            expected_light = [
+                raw_colors[role]["light"]["color"] for role in ("primary", "tertiary", "primary_container")
+            ]
+            self.assertEqual(entry["dark"], expected_dark, f"{theme_id} dark")
+            self.assertEqual(entry["light"], expected_light, f"{theme_id} light")
+
+
+if __name__ == "__main__":
+    unittest.main()

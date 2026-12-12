@@ -1205,6 +1205,8 @@
   "bar.downloads.cancelling": "Cancelling…",
   "bar.downloads.recentOption": "Recent downloads kept",
   "bar.downloads.recentOption.help": "How many finished downloads the popup lists (0–20).",
+  "bar.downloads.seedingOption": "Show what is shared",
+  "bar.downloads.seedingOption.help": "List torrents that are seeding (uploading) in the popup and count them on the bar.",
   "bar.downloads.seeding": "Seeding",
   "bar.downloads.sharing.one": "1 torrent sharing",
   "bar.downloads.sharing.many": "%1 torrents sharing",

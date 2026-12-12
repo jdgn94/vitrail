@@ -162,6 +162,7 @@ TestCase {
         })
         verify(button.active)
         verify(button.shown)
+        compare(button.highlighted, true)
         compare(button.icon, "bedtime")
         compare(button.tone, "primary")
         compare(button.tooltip, "Do not disturb · 30 min left")
@@ -169,6 +170,7 @@ TestCase {
 
         button.dndOn = false
         verify(!button.active)
+        compare(button.highlighted, false)
         compare(button.icon, "dark_mode")
         compare(button.tone, "secondary")
         compare(button.tooltip, "Do not disturb is off")

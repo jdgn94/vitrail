@@ -17,9 +17,7 @@ REFERENCE = "en"
 
 
 def bundle_module():
-    spec = importlib.util.spec_from_file_location(
-        "i18n_bundle", ROOT / "scripts" / "i18n-bundle.py"
-    )
+    spec = importlib.util.spec_from_file_location("i18n_bundle", ROOT / "scripts" / "i18n-bundle.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -79,6 +77,11 @@ class TranslationTests(unittest.TestCase):
                 used |= set(re.findall(r'\.t\("([^"]+)"\)', path.read_text(encoding="utf-8")))
         self.assertTrue(used)
         self.assertEqual(used - set(self.languages[REFERENCE]), set())
+
+    def test_the_downloads_seeding_words_exist(self) -> None:
+        reference = self.languages[REFERENCE]
+        for key in ("bar.downloads.seedingOption", "bar.downloads.seedingOption.help"):
+            self.assertIn(key, reference)
 
 
 if __name__ == "__main__":

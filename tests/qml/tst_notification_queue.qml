@@ -16,6 +16,8 @@ TestCase {
             property string summary: "Title " + id
             property string body: "Body " + id
             property string appName: "App"
+            property string desktopEntry: ""
+            property string appIcon: ""
             property int closes: 0
             signal closed(int reason)
 
@@ -313,5 +315,39 @@ TestCase {
         // The app can still close it later; that is a dismissal like any other.
         list[0].dismiss()
         compare(queue.history.count, 2)
+    }
+
+    function test_unseen_notifications_track_and_clear_by_app_keys() {
+        var queue = createTemporaryObject(queueComponent, this, { maximum: 5 })
+        queue.push(createTemporaryObject(fake, this, {
+            id: 1, appName: "Discord", desktopEntry: "discord", appIcon: "discord", urgency: 1
+        }))
+        queue.push(createTemporaryObject(fake, this, {
+            id: 2, appName: "Discord", desktopEntry: "discord", appIcon: "discord", urgency: 2
+        }))
+        queue.push(createTemporaryObject(fake, this, {
+            id: 3, appName: "Firefox", desktopEntry: "firefox", urgency: 1
+        }))
+
+        compare(queue.unseenRows().length, 3)
+
+        var entries = Notifications.unseenEntries(queue.unseenRows(), [])
+        var discord = Notifications.countForApp(entries, ["discord"])
+        compare(discord.count, 2)
+        compare(discord.urgent, true)
+
+        var firefox = Notifications.countForApp(entries, ["firefox"])
+        compare(firefox.count, 1)
+        compare(firefox.urgent, false)
+
+        queue.markSeenForKeys(["discord"], [])
+        compare(queue.unseenRows().length, 1)
+        compare(queue.history.count, 3)
+
+        queue.dismiss(3)
+        compare(queue.unseenRows().length, 0)
+
+        queue.restore({ history: [{ appName: "Discord", summary: "Old" }] })
+        compare(queue.unseenRows().length, 0)
     }
 }

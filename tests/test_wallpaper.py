@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from test_colors import THEME_JSON
+from test_colors import THEME_JSON, role
 from vitrail import cli, media, prefs, wallpaper
 
 
@@ -179,6 +181,221 @@ class SyncPruneTests(unittest.TestCase):
         self.assertEqual(prefs["wallpaperType"], "")
 
 
+class VideoPreviewTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.videos = self.root / "videos"
+        self.videos.mkdir()
+        self.cache = self.root / "cache"
+
+    def test_a_video_gets_its_first_frame_thumbnail(self) -> None:
+        video = self.videos / "loop.webm"
+        video.write_bytes(b"video")
+        calls: list[list[str]] = []
+
+        def run(argv, **_kwargs):
+            calls.append(argv)
+            Path(argv[-1]).write_bytes(b"jpg")
+            return SimpleNamespace(returncode=0)
+
+        wallpaper.publish_video_previews(self.videos, self.cache, run)
+        target = self.cache / "previews" / "videos" / "loop.jpg"
+        self.assertTrue(target.exists())
+        self.assertIn("-ss", calls[0])
+        self.assertIn("0", calls[0])
+        self.assertIn("-frames:v", calls[0])
+
+    def test_publish_video_previews_creates_thumbnail_and_full_res_first_frame(self) -> None:
+        video = self.videos / "ocean.mp4"
+        video.write_bytes(b"video")
+        calls: list[list[str]] = []
+
+        def run(argv, **_kwargs):
+            calls.append(argv)
+            Path(argv[-1]).write_bytes(b"jpg")
+            return SimpleNamespace(returncode=0)
+
+        wallpaper.publish_video_previews(self.videos, self.cache, run)
+        thumb = self.cache / "previews" / "videos" / "ocean.jpg"
+        first = self.cache / "previews" / "videos" / "ocean-first.jpg"
+        self.assertTrue(thumb.exists())
+        self.assertTrue(first.exists())
+        thumb_call = next(c for c in calls if c[-1] == str(thumb))
+        first_call = next(c for c in calls if c[-1] == str(first))
+        self.assertIn(f"scale={wallpaper.VIDEO_PREVIEW_WIDTH}:-2", thumb_call)
+        self.assertIn("-ss", first_call)
+        self.assertIn("0", first_call)
+        self.assertIn("-frames:v", first_call)
+        self.assertFalse(any("scale=" in arg for arg in first_call))
+
+    def test_a_broken_video_leaves_no_thumbnail(self) -> None:
+        (self.videos / "bad.webm").write_bytes(b"junk")
+
+        def run(_argv, **_kwargs):
+            raise subprocess.CalledProcessError(1, "ffmpeg")
+
+        wallpaper.publish_video_previews(self.videos, self.cache, run)
+        self.assertFalse((self.cache / "previews" / "videos" / "bad.jpg").exists())
+
+
+class ImagePreviewTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.images = self.root / "images"
+        self.images.mkdir()
+        self.cache = self.root / "cache"
+
+    def test_an_image_gets_a_cached_thumbnail_and_skips_when_up_to_date(self) -> None:
+        photo = self.images / "mountain.png"
+        photo.write_bytes(b"png")
+        calls: list[list[str]] = []
+
+        def run(argv, **_kwargs):
+            calls.append(argv)
+            Path(argv[-1]).write_bytes(b"jpg")
+            return SimpleNamespace(returncode=0)
+
+        wallpaper.publish_image_previews(self.images, self.cache, run)
+        target = self.cache / "previews" / "images" / "mountain.jpg"
+        self.assertTrue(target.is_file())
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            calls[0],
+            ["magick", str(photo), "-thumbnail", "320x>", "-strip", "-quality", "82", str(target)],
+        )
+
+        # Up-to-date thumbnail (mtime >= source mtime) is skipped.
+        calls.clear()
+        src_mtime = photo.stat().st_mtime
+        os.utime(target, (src_mtime + 10, src_mtime + 10))
+        wallpaper.publish_image_previews(self.images, self.cache, run)
+        self.assertEqual(calls, [])
+
+        # Newer source mtime triggers regeneration.
+        os.utime(photo, (src_mtime + 20, src_mtime + 20))
+        wallpaper.publish_image_previews(self.images, self.cache, run)
+        self.assertEqual(len(calls), 1)
+
+    def test_a_broken_image_leaves_no_thumbnail(self) -> None:
+        (self.images / "broken.png").write_bytes(b"junk")
+
+        def run(_argv, **_kwargs):
+            raise subprocess.CalledProcessError(1, "magick")
+
+        wallpaper.publish_image_previews(self.images, self.cache, run)
+        self.assertFalse((self.cache / "previews" / "images" / "broken.jpg").exists())
+
+
+class ColorPreviewTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.folders = wallpaper.ensure_folders(self.root / "library")
+        self.cache = self.root / "cache"
+
+    def palette_run(self, calls: list[list[str]] | None = None):
+        def run(argv, **_kwargs):
+            if calls is not None:
+                calls.append(argv)
+            if argv[0] in ("ffmpeg", "magick"):
+                Path(argv[-1]).write_bytes(b"frame")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            mode = argv[argv.index("-m") + 1]
+            dark = mode == "dark"
+            payload = {
+                "is_dark_mode": dark,
+                "colors": {
+                    "primary": "#112233" if dark else "#AABBCC",
+                    "secondary": "#445566" if dark else "#CCBBAA",
+                    "tertiary": "#778899" if dark else "#998877",
+                },
+            }
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        return run
+
+    def test_every_library_picture_gets_the_system_roles(self) -> None:
+        image = self.folders["image"] / "a.png"
+        image.write_bytes(b"image")
+        video = self.folders["video"] / "loop.webm"
+        video.write_bytes(b"video")
+
+        wallpaper.publish_colors(self.folders, self.cache, self.palette_run())
+        data = json.loads((self.cache / "previews" / "colors.json").read_text(encoding="utf-8"))
+        self.assertEqual(data[str(image)]["dark"], ["#112233", "#445566", "#778899"])
+        self.assertEqual(data[str(image)]["light"], ["#AABBCC", "#CCBBAA", "#998877"])
+        self.assertEqual(data[str(video)]["dark"], ["#112233", "#445566", "#778899"])
+
+    def test_an_unchanged_picture_does_not_run_matugen_again(self) -> None:
+        (self.folders["image"] / "a.png").write_bytes(b"image")
+        calls: list[list[str]] = []
+        wallpaper.publish_colors(self.folders, self.cache, self.palette_run(calls))
+        before = len([call for call in calls if call[0] == "matugen"])
+        wallpaper.publish_colors(self.folders, self.cache, self.palette_run(calls))
+        after = len([call for call in calls if call[0] == "matugen"])
+        self.assertEqual(after, before)
+
+    def test_publish_colors_reuses_cached_source_color_when_scheme_changes(self) -> None:
+        (self.folders["image"] / "a.png").write_bytes(b"image")
+        calls: list[list[str]] = []
+        payload = {
+            **THEME_JSON,
+            "colors": {
+                **THEME_JSON["colors"],
+                "secondary": role("#445566", "#CCBBAA"),
+                "tertiary": role("#778899", "#998877"),
+                "source_color": role("#336699", "#336699"),
+            },
+        }
+
+        def nested_run(argv, **_kwargs):
+            calls.append(argv)
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+        wallpaper.publish_colors(self.folders, self.cache, nested_run, scheme="tonal")
+        matugen_initial = [c for c in calls if c[0] == "matugen"]
+        self.assertEqual(len(matugen_initial), 1)
+        self.assertEqual(matugen_initial[0][1], "image")
+
+        calls.clear()
+        wallpaper.publish_colors(self.folders, self.cache, nested_run, scheme="vibrant")
+        matugen_second = [c for c in calls if c[0] == "matugen"]
+        self.assertEqual(len(matugen_second), 1)
+        self.assertEqual(matugen_second[0][1:4], ["color", "hex", "#336699"])
+
+    def test_publish_colors_invokes_image_previews_and_keys_by_scheme_contrast_seed(self) -> None:
+        image = self.folders["image"] / "forest.png"
+        image.write_bytes(b"image")
+        calls: list[list[str]] = []
+
+        def run(argv, **_kwargs):
+            calls.append(argv)
+            if argv[0] == "magick":
+                Path(argv[-1]).write_bytes(b"thumb")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return self.palette_run()(argv, **_kwargs)
+
+        wallpaper.publish_colors(
+            self.folders,
+            self.cache,
+            run,
+            scheme="expressive",
+            contrast=0.5,
+            seed="#123456",
+        )
+        thumb = self.cache / "previews" / "images" / "forest.jpg"
+        self.assertTrue(thumb.is_file())
+        self.assertTrue(any(c[0] == "magick" and c[-1] == str(thumb) for c in calls))
+
+        data = json.loads((self.cache / "previews" / "colors.json").read_text(encoding="utf-8"))
+        self.assertTrue(data[str(image)]["key"].startswith("expressive:0.5:#123456:"))
+
+
 class ImportTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -221,6 +438,14 @@ class ImportTests(unittest.TestCase):
         (self.assets / "a.png").write_bytes(b"new")
         wallpaper.import_paths(self.folders, [self.assets], passthrough)
         self.assertEqual((self.folders["image"] / "a-2.png").read_bytes(), b"new")
+        self.assertEqual((self.folders["image"] / "a.png").read_bytes(), b"old")
+
+    def test_a_bundled_import_gets_a_unique_name(self) -> None:
+        (self.folders["image"] / "a.png").write_bytes(b"old")
+        (self.assets / "a.png").write_bytes(b"new")
+        (added,) = wallpaper.import_paths(self.folders, [self.assets], passthrough, unique=True)
+        self.assertRegex(added.name, r"^vitrail-a-[0-9a-f]{10}\.png$")
+        self.assertEqual(added.read_bytes(), b"new")
         self.assertEqual((self.folders["image"] / "a.png").read_bytes(), b"old")
 
     def test_an_imported_source_is_not_optimized_again(self) -> None:
@@ -408,7 +633,10 @@ class SystemColorApplyTests(unittest.TestCase):
         for kind in ("image", "video"):
             self.apply(kind, "systemColor=#ff0000\n")
             self.assertEqual(self.matugen()[1:4], ["color", "hex", "#ff0000"], kind)
-        self.assertFalse(any(command[0] == "ffmpeg" for command in self.commands), "no frame is needed")
+        self.assertFalse(
+            any(command[0] == "ffmpeg" and "wallpaper-frame.png" in command[-1] for command in self.commands),
+            "no palette frame is needed",
+        )
 
     def test_automatic_extracts_from_the_image_or_a_video_frame(self) -> None:
         self.apply("image")
@@ -440,6 +668,262 @@ class SystemColorApplyTests(unittest.TestCase):
         wallpaper.sync(self.config)
         self.assertEqual(prefs.read_prefs(self.config)["systemColor"], "#445566")
         self.assertNotIn("wallpaperSeed", (self.config / "wallpaper.ini").read_text(encoding="utf-8"))
+
+
+class EnsureSchemesTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.config = self.root / "vitrail"
+        self.cache = self.root / "cache"
+        self.image = self.root / "w.png"
+        self.image.write_bytes(b"png")
+        self.other = self.root / "other.png"
+        self.other.write_bytes(b"other-png")
+        self.commands: list[list[str]] = []
+
+    def run_matugen(self, command, **_kwargs):
+        self.commands.append(command)
+        payload = {
+            **THEME_JSON,
+            "colors": {
+                **THEME_JSON["colors"],
+                "source_color": {"dark": {"color": "#336699"}, "light": {"color": "#336699"}},
+            },
+        }
+        return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+    def test_writes_schemes_and_stamp_and_hits_cache_when_unchanged(self) -> None:
+        put(self.config, f"[appearance]\nwallpaper={self.image}\ncolorContrast=0\n")
+        result = wallpaper.ensure_schemes(self.config, self.cache, run=self.run_matugen)
+        schemes_path = self.cache / "generated" / "schemes.json"
+        stamp_path = self.cache / "generated" / "schemes.stamp"
+        self.assertEqual(result, schemes_path)
+        self.assertTrue(schemes_path.is_file())
+        self.assertTrue(stamp_path.is_file())
+        data = json.loads(schemes_path.read_text(encoding="utf-8"))
+        self.assertIn("tonal", data)
+        self.assertGreater(len(self.commands), 0)
+
+        self.commands.clear()
+        cached = wallpaper.ensure_schemes(self.config, self.cache, run=self.run_matugen)
+        self.assertEqual(cached, schemes_path)
+        self.assertEqual(self.commands, [])
+
+    def test_regenerates_when_contrast_or_wallpaper_changes(self) -> None:
+        put(self.config, f"[appearance]\nwallpaper={self.image}\ncolorContrast=0\n")
+        wallpaper.ensure_schemes(self.config, self.cache, run=self.run_matugen)
+        self.commands.clear()
+
+        put(self.config, "[appearance]\ncolorContrast=0.5\n")
+        wallpaper.ensure_schemes(self.config, self.cache, run=self.run_matugen)
+        self.assertGreater(len(self.commands), 0)
+
+        self.commands.clear()
+        put(self.config, f"[appearance]\nwallpaper={self.other}\n")
+        wallpaper.ensure_schemes(self.config, self.cache, run=self.run_matugen)
+        self.assertGreater(len(self.commands), 0)
+
+    def test_cli_parses_wallpaper_schemes_action(self) -> None:
+        args = cli._parser().parse_args(["wallpaper", "schemes"])
+        self.assertEqual(args.action, "schemes")
+
+    def test_apply_writes_schemes_stamp_so_ensure_schemes_hits_cache(self) -> None:
+        put(self.config, f"[appearance]\nwallpaper={self.image}\ncolorContrast=0\n")
+
+        def run_tools(command, **_kwargs):
+            if command[0] == "magick":
+                self.commands.append(command)
+                Path(command[-1]).write_bytes(b"preview")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return self.run_matugen(command)
+
+        wallpaper.apply(self.config, self.cache, run=run_tools)
+        self.assertTrue((self.cache / "generated" / "schemes.json").is_file())
+        self.assertTrue((self.cache / "generated" / "schemes.stamp").is_file())
+
+        self.commands.clear()
+        result = wallpaper.ensure_schemes(self.config, self.cache, run=self.run_matugen)
+        self.assertEqual(result, self.cache / "generated" / "schemes.json")
+        self.assertEqual(self.commands, [])
+
+    def test_changing_scheme_skips_magick_and_reuses_cached_source_color(self) -> None:
+        put(self.config, f"[appearance]\nwallpaper={self.image}\ncolorScheme=tonal\ncolorContrast=0\n")
+
+        def run_tools(command, **_kwargs):
+            if command[0] == "magick":
+                self.commands.append(command)
+                Path(command[-1]).write_bytes(b"preview")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return self.run_matugen(command)
+
+        self.assertEqual(wallpaper.apply(self.config, self.cache, run=run_tools), str(self.image))
+        self.assertTrue(any(cmd[0] == "magick" for cmd in self.commands))
+        self.assertTrue(any(cmd[0] == "matugen" and cmd[1] == "image" for cmd in self.commands))
+
+        self.commands.clear()
+        put(self.config, "[appearance]\ncolorScheme=vibrant\n")
+        self.assertEqual(wallpaper.apply(self.config, self.cache, run=run_tools), str(self.image))
+        self.assertEqual([cmd for cmd in self.commands if cmd[0] == "magick"], [])
+        matugen_calls = [cmd for cmd in self.commands if cmd[0] == "matugen"]
+        self.assertEqual(len(matugen_calls), 1)
+        self.assertEqual(matugen_calls[0][1:4], ["color", "hex", "#336699"])
+        self.assertEqual(matugen_calls[0][matugen_calls[0].index("-t") + 1], "scheme-vibrant")
+
+    def test_preset_theme_applies_even_when_system_color_is_empty(self) -> None:
+        put(
+            self.config,
+            f"[appearance]\nwallpaper={self.image}\nwallpaperEffect=blur\ncolorTheme=catppuccin-latte\nsystemColor=\ncolorScheme=tonal\n",
+        )
+        commands: list[list[str]] = []
+
+        def run_tools(command, **_kwargs):
+            commands.append(command)
+            if command[0] == "magick":
+                Path(command[-1]).write_bytes(b"preview")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return self.run_matugen(command)
+
+        applied = wallpaper.apply(self.config, self.cache, run=run_tools)
+        self.assertEqual(applied, str(self.image))
+        matugen_calls = [cmd for cmd in commands if cmd[0] == "matugen"]
+        self.assertGreaterEqual(len(matugen_calls), 1)
+        self.assertEqual(matugen_calls[0][1:4], ["color", "hex", "#1e66f5"])
+        self.assertEqual(matugen_calls[0][matugen_calls[0].index("-t") + 1], "scheme-fidelity")
+
+        stamp_fields = (self.cache / "wallpaper.applied").read_text(encoding="utf-8").strip().split("|")
+        self.assertGreater(len(stamp_fields), 4)
+        self.assertEqual(stamp_fields[4], "blur")
+
+
+class SplitDarkLightTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.config = self.root / "vitrail"
+        self.cache = self.root / "cache"
+        self.dark_a = self.root / "dark_a.png"
+        self.dark_b = self.root / "dark_b.png"
+        self.light_a = self.root / "light_a.png"
+        self.light_b = self.root / "light_b.png"
+        for path in (self.dark_a, self.dark_b, self.light_a, self.light_b):
+            path.write_bytes(b"png")
+        self.commands: list[list[str]] = []
+
+    def run_tools(self, command, **_kwargs):
+        self.commands.append(command)
+        if command[0] == "magick":
+            Path(command[-1]).write_bytes(b"preview")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(THEME_JSON), stderr="")
+
+    def test_active_wallpaper_respects_split_and_mode_with_dark_fallback(self) -> None:
+        base = {
+            "wallpaper": str(self.dark_a),
+            "wallpaperType": "image",
+            "wallpaperSelection": f"{self.dark_a}|{self.dark_b}",
+            "wallpaperLight": str(self.light_a),
+            "wallpaperLightType": "image",
+            "wallpaperLightSelection": f"{self.light_a}|{self.light_b}",
+        }
+        # Split disabled: always returns dark even in light mode.
+        self.assertEqual(
+            wallpaper.active_wallpaper({**base, "wallpaperSplit": "false"}, mode="light"),
+            (str(self.dark_a), "image", [str(self.dark_a), str(self.dark_b)], False),
+        )
+        # Split enabled + dark mode: returns dark.
+        self.assertEqual(
+            wallpaper.active_wallpaper({**base, "wallpaperSplit": "true"}, mode="dark"),
+            (str(self.dark_a), "image", [str(self.dark_a), str(self.dark_b)], False),
+        )
+        # Split enabled + light mode: returns light.
+        self.assertEqual(
+            wallpaper.active_wallpaper({**base, "wallpaperSplit": "true"}, mode="light"),
+            (str(self.light_a), "image", [str(self.light_a), str(self.light_b)], True),
+        )
+        # Split enabled + light mode with empty light wallpaper: falls back to dark.
+        empty_light = {
+            "wallpaperSplit": "true",
+            "wallpaper": str(self.dark_a),
+            "wallpaperType": "image",
+            "wallpaperSelection": str(self.dark_a),
+            "wallpaperLight": "",
+            "wallpaperLightSelection": "",
+        }
+        self.assertEqual(
+            wallpaper.active_wallpaper(empty_light, mode="light"),
+            (str(self.dark_a), "image", [str(self.dark_a)], False),
+        )
+
+    def test_apply_uses_light_or_dark_wallpaper_by_mode(self) -> None:
+        put(
+            self.config,
+            f"appearance=light\nwallpaperSplit=true\nwallpaper={self.dark_a}\nwallpaperLight={self.light_a}\n",
+        )
+        applied = wallpaper.apply(self.config, self.cache, self.run_tools)
+        self.assertEqual(applied, str(self.light_a))
+        matugen_calls = [c for c in self.commands if c[0] == "matugen"]
+        self.assertEqual(matugen_calls[0][1:3], ["image", str(self.light_a)])
+        stamp = (self.cache / "wallpaper.applied").read_text(encoding="utf-8")
+        self.assertTrue(stamp.startswith(str(self.light_a)))
+
+        self.commands.clear()
+        put(self.config, "appearance=dark\n")
+        applied_dark = wallpaper.apply(self.config, self.cache, self.run_tools)
+        self.assertEqual(applied_dark, str(self.dark_a))
+        matugen_dark = [c for c in self.commands if c[0] == "matugen"]
+        self.assertEqual(matugen_dark[0][1:3], ["image", str(self.dark_a)])
+        stamp_dark = (self.cache / "wallpaper.applied").read_text(encoding="utf-8")
+        self.assertTrue(stamp_dark.startswith(str(self.dark_a)))
+
+    def test_advance_rotates_active_mode_selection_without_touching_other(self) -> None:
+        put(
+            self.config,
+            f"appearance=light\n"
+            f"wallpaperSplit=true\n"
+            f"wallpaperOrder=sequential\n"
+            f"wallpaper={self.dark_a}\n"
+            f"wallpaperSelection={self.dark_a}|{self.dark_b}\n"
+            f"wallpaperLight={self.light_a}\n"
+            f"wallpaperLightSelection={self.light_a}|{self.light_b}\n",
+        )
+        chosen = wallpaper.advance(self.config)
+        self.assertEqual(chosen, str(self.light_b))
+        stored = prefs.read_prefs(self.config)
+        self.assertEqual(stored["wallpaperLight"], str(self.light_b))
+        self.assertEqual(stored["wallpaper"], str(self.dark_a))
+
+        put(self.config, "appearance=dark\n")
+        chosen_dark = wallpaper.advance(self.config)
+        self.assertEqual(chosen_dark, str(self.dark_b))
+        stored = prefs.read_prefs(self.config)
+        self.assertEqual(stored["wallpaper"], str(self.dark_b))
+        self.assertEqual(stored["wallpaperLight"], str(self.light_b))
+
+        put(self.config, "appearance=light\nwallpaperSplit=false\n")
+        chosen_unsplit = wallpaper.advance(self.config)
+        self.assertEqual(chosen_unsplit, str(self.dark_a))
+        stored = prefs.read_prefs(self.config)
+        self.assertEqual(stored["wallpaper"], str(self.dark_a))
+        self.assertEqual(stored["wallpaperLight"], str(self.light_b))
+
+    def test_sync_prunes_missing_files_from_light_selection(self) -> None:
+        missing = self.root / "missing.png"
+        put(
+            self.config,
+            f"wallpaperSplit=true\n"
+            f"wallpaper={self.dark_a}\n"
+            f"wallpaperSelection={self.dark_a}\n"
+            f"wallpaperLight={missing}\n"
+            f"wallpaperLightType=svg\n"
+            f"wallpaperLightSelection={missing}|{self.light_b}\n",
+        )
+        wallpaper.sync(self.config)
+        stored = prefs.read_prefs(self.config)
+        self.assertEqual(stored["wallpaperLightSelection"], str(self.light_b))
+        self.assertEqual(stored["wallpaperLight"], str(self.light_b))
+        self.assertEqual(stored["wallpaperLightType"], "")
 
 
 if __name__ == "__main__":

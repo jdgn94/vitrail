@@ -45,11 +45,10 @@ PANELS = [
     "notes",
     "clipboardbar",
     "colorpicker",
+    "modes",
 ]
 KEYS = (
     "bar.clock.widgets.help",
-    "bar.clock.moveUp",
-    "bar.clock.moveDown",
     *(f"dashboard.tab.{widget}" for widget in BUILTIN),
     *(f"bar.widget.{widget}" for widget in PANELS),
 )
@@ -174,7 +173,8 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('elementId: "clock"', text)
         self.assertIn("Dash.widgetRows(prefs.dashboardWidgets)", text)
         self.assertIn("Dash.withWidget(prefs.dashboardWidgets", text)
-        self.assertIn("Dash.moveWidget(prefs.dashboardWidgets", text)
+        self.assertIn('objectName: "dashboardWidgetDrag-" + widgetRow.modelData.key', text)
+        self.assertNotIn("dashboardWidgetMoveUp", text)
         self.assertIn("Dash.meta(widgetRow.modelData.key)", text)
 
     def test_the_settings_search_points_at_the_bar_category(self) -> None:

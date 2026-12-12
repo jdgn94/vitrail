@@ -1205,6 +1205,8 @@
   "bar.downloads.cancelling": "Annulation…",
   "bar.downloads.recentOption": "Téléchargements récents conservés",
   "bar.downloads.recentOption.help": "Combien de téléchargements terminés le popup affiche (0–20).",
+  "bar.downloads.seedingOption": "Afficher ce qui est partagé",
+  "bar.downloads.seedingOption.help": "Affiche dans le popup les torrents en partage (envoi) et les compte dans la barre.",
   "bar.downloads.seeding": "Partage",
   "bar.downloads.sharing.one": "1 torrent partagé",
   "bar.downloads.sharing.many": "%1 torrents partagés",

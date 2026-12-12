@@ -82,7 +82,19 @@ def style_defaults() -> dict[str, str]:
 class VariantContractTests(unittest.TestCase):
     def test_frame_and_bar_variants_exist(self) -> None:
         self.assertEqual(variant_names("frame"), {"full", "corners", "none"})
-        self.assertEqual(variant_names("bar"), {"docked", "floating", "islands", "floatingIslands"})
+        self.assertEqual(
+            variant_names("bar"),
+            {
+                "docked",
+                "floating",
+                "islands",
+                "floatingIslands",
+                "centeredStrip",
+                "floatingCenteredStrip",
+                "centeredIsland",
+                "floatingCenteredIsland",
+            },
+        )
 
     def test_wallpaper_has_one_fit(self) -> None:
         self.assertEqual(variant_names("wallpaper"), {"screen"})
