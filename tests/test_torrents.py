@@ -123,6 +123,44 @@ class Folder(unittest.TestCase):
         path.write_bytes(bencode(resumes))
         return state / f"{stem}.torrent"
 
+    def add_transmission(
+        self,
+        stem: str = "abc",
+        name: str = "Big Pack",
+        files=((4, ("a.bin",)), (4, ("b.bin",))),
+        piece_length: int = 4,
+        complete: bool = True,
+        pieces: bytes | None = None,
+        save: Path | None = None,
+        paused: int = 0,
+        uploaded: int = 0,
+        downloaded: int = 0,
+        seeding_time: int = 3_600,
+    ) -> tuple[Path, Path]:
+        base = self.roots.config / "transmission"
+        (base / "torrents").mkdir(parents=True, exist_ok=True)
+        (base / "resume").mkdir(parents=True, exist_ok=True)
+        info = {
+            b"name": name.encode("utf-8"),
+            b"piece length": piece_length,
+            b"files": [{b"length": length, b"path": [part.encode("utf-8") for part in path]} for length, path in files],
+        }
+        torrent_file = base / "torrents" / f"{stem}.torrent"
+        torrent_file.write_bytes(bencode({b"info": info}))
+        bitfield = pieces if pieces is not None else (b"all" if complete else b"none")
+        resume = {
+            b"destination": str(save or self.save).encode("utf-8"),
+            b"name": name.encode("utf-8"),
+            b"uploaded": uploaded,
+            b"downloaded": downloaded,
+            b"paused": paused,
+            b"seeding_time_seconds": seeding_time,
+            b"progress": {b"pieces": bitfield},
+        }
+        resume_file = base / "resume" / f"{stem}.resume"
+        resume_file.write_bytes(bencode(resume))
+        return torrent_file, resume_file
+
 
 class EntryTests(Folder):
     def test_an_incomplete_torrent_is_one_entry_with_its_progress(self) -> None:
@@ -217,6 +255,33 @@ class DelugeTests(Folder):
 
     def test_a_paused_deluge_torrent_is_not_listed(self) -> None:
         self.add_deluge(stem="abc", completed=(True, True), paused=1)
+        self.assertEqual(torrents.entries(self.roots), [])
+
+
+class TransmissionTests(Folder):
+    def test_transmission_lists_a_seed_with_its_ratio(self) -> None:
+        self.add_transmission(complete=True, uploaded=2_000, downloaded=1_000)
+        entry = torrents.entries(self.roots)[0]
+        self.assertEqual((entry["app"], entry["icon"], entry["direction"]), ("Transmission", "transmission", "up"))
+        self.assertEqual((entry["uploaded"], entry["ratio"], entry["elapsed"]), (2_000, 2.0, 3_600))
+
+    def test_transmission_reads_a_partial_piece_set(self) -> None:
+        self.add_transmission(complete=False, pieces=b"\x80")
+        entry = torrents.entries(self.roots)[0]
+        self.assertEqual(entry["direction"], "down")
+        self.assertEqual(entry["percent"], 50)
+
+    def test_a_malformed_transmission_resume_is_skipped(self) -> None:
+        self.add_transmission(complete=True)
+        (self.roots.config / "transmission" / "resume" / "abc.resume").write_bytes(b"not bencode")
+        self.assertEqual(torrents.entries(self.roots), [])
+
+    def test_transmission_save_paths_are_watched(self) -> None:
+        self.add_transmission(complete=True)
+        self.assertIn(self.save, torrents.save_paths(self.roots))
+
+    def test_a_paused_transmission_torrent_is_not_listed(self) -> None:
+        self.add_transmission(complete=True, paused=1)
         self.assertEqual(torrents.entries(self.roots), [])
 
 

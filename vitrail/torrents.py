@@ -262,10 +262,118 @@ def qbittorrent_save_paths(roots: Roots) -> list[Path]:
     return found
 
 
+def _transmission_progress(value: object, total: int, piece_length: int) -> float:
+    """Transmission's resume progress: a float (old) or a bitfield (current)."""
+    if isinstance(value, (int, float)):
+        return max(0.0, min(1.0, float(value)))
+    if not isinstance(value, dict) or total <= 0:
+        return 0.0
+    if b"pieces" in value:
+        if piece_length <= 0:
+            return 0.0
+        return _bits_fraction(value[b"pieces"], (total + piece_length - 1) // piece_length)
+    if b"blocks" in value:
+        return _bits_fraction(value[b"blocks"], (total + 16383) // 16384)
+    return 0.0
+
+
+def _bits_fraction(bits: object, count: int) -> float:
+    if bits == b"all":
+        return 1.0
+    if bits == b"none" or not isinstance(bits, bytes) or count <= 0:
+        return 0.0
+    done = 0
+    for index in range(count):
+        if index // 8 < len(bits) and bits[index // 8] & (0x80 >> (index % 8)):
+            done += 1
+    return min(1.0, done / count)
+
+
+def _transmission_resumes(folder: Path) -> tuple[dict[str, tuple[Path, dict]], dict[str, tuple[Path, dict]]]:
+    by_stem: dict[str, tuple[Path, dict]] = {}
+    by_name: dict[str, tuple[Path, dict]] = {}
+    for path in sorted(folder.glob("*.resume")):
+        try:
+            data = bdecode(path.read_bytes())
+        except (OSError, ValueError, TypeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        by_stem[path.stem] = (path, data)
+        name = _text(data.get(b"name"))
+        if name:
+            by_name.setdefault(name, (path, data))
+    return by_stem, by_name
+
+
+def transmission_entries(roots: Roots) -> list[dict]:
+    """One entry per running Transmission torrent (its resume is bencoded)."""
+    found: list[dict] = []
+    for base_name in ("transmission", "transmission-daemon"):
+        base = roots.config / base_name
+        by_stem, by_name = _transmission_resumes(base / "resume")
+        for torrent_file in sorted((base / "torrents").glob("*.torrent")):
+            try:
+                meta = bdecode(torrent_file.read_bytes())
+                info = meta.get(b"info") if isinstance(meta, dict) else None
+                if not isinstance(info, dict):
+                    continue
+                name = _text(info.get(b"name")) or torrent_file.stem
+                total = _total(info)
+                match = by_stem.get(torrent_file.stem) or by_name.get(name)
+                if match is None or total <= 0:
+                    continue
+                resume_path, resume = match
+                if _int(resume.get(b"paused")):
+                    continue
+                progress = _transmission_progress(resume.get(b"progress"), total, _int(info.get(b"piece length")))
+                direction = "up" if progress >= 1 else "down"
+                uploaded = _int(resume.get(b"uploaded"))
+                downloaded = _int(resume.get(b"downloaded"))
+                save = _path(resume.get(b"destination")) or roots.home / "Downloads"
+                final = save / name
+                found.append(
+                    {
+                        "id": hashlib.sha1(str(resume_path).encode("utf-8")).hexdigest()[:16],
+                        "name": name,
+                        "path": str(resume_path),
+                        "final": str(final),
+                        "folder": str(save),
+                        "size": total if direction == "up" else min(total, round(progress * total)),
+                        "total": total,
+                        "percent": 100 if direction == "up" else max(0, min(100, int(progress * 100))),
+                        "uploaded": uploaded if direction == "up" else 0,
+                        "ratio": uploaded / max(1, downloaded or total) if direction == "up" else 0.0,
+                        "speed": 0.0,
+                        "elapsed": _int(resume.get(b"seeding_time_seconds")) if direction == "up" else 0,
+                        "app": "Transmission",
+                        "icon": "transmission",
+                        "state": "live",
+                        "direction": direction,
+                        "finalExists": final.exists(),
+                        "torrent": True,
+                    }
+                )
+            except (OSError, ValueError, KeyError, TypeError, IndexError):
+                continue
+    return found
+
+
+def transmission_save_paths(roots: Roots) -> list[Path]:
+    found: list[Path] = []
+    for base_name in ("transmission", "transmission-daemon"):
+        by_stem, _by_name = _transmission_resumes(roots.config / base_name / "resume")
+        for _state, data in by_stem.values():
+            path = _path(data.get(b"destination"))
+            if path is not None:
+                found.append(path)
+    return found
+
+
 def entries(roots: Roots | None = None) -> list[dict]:
     """Every running torrent the known clients report."""
     roots = roots if roots is not None else Roots.discover()
-    return qbittorrent_entries(roots) + deluge_entries(roots)
+    return qbittorrent_entries(roots) + deluge_entries(roots) + transmission_entries(roots)
 
 
 def deluge_entries(roots: Roots) -> list[dict]:
@@ -316,4 +424,4 @@ def deluge_save_paths(roots: Roots) -> list[Path]:
 def save_paths(roots: Roots | None = None) -> list[Path]:
     """The folders the known clients save torrents in."""
     roots = roots if roots is not None else Roots.discover()
-    return _dedupe(qbittorrent_save_paths(roots) + deluge_save_paths(roots))
+    return _dedupe(qbittorrent_save_paths(roots) + deluge_save_paths(roots) + transmission_save_paths(roots))
