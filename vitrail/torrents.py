@@ -5,8 +5,10 @@ the file watcher cannot tell an active torrent from a finished one. Its
 `BT_backup` folder keeps, for every torrent, a `<hash>.fastresume` (the save
 path, the piece bitfield and the uploaded totals) and a `<hash>.torrent` (the
 file list and the piece length); together they say exactly how much is
-downloaded and uploaded. Reading them needs no Web UI, no network and no change
-to qBittorrent's configuration.
+downloaded and uploaded. Deluge keeps the same libtorrent resume data in
+`state/torrents.fastresume`; Transmission keeps its own bencoded `resume/`
+files. Reading them needs no Web UI, no network and no change to the clients'
+configuration.
 
 A `Roots` value carries the XDG config/data/home paths, so tests never read the
 user's own state.
@@ -21,8 +23,10 @@ from pathlib import Path
 
 from . import prefs
 
-APP = "qBittorrent"
 ICON = "qbittorrent"
+QB_PROCESS = {"qbittorrent", "qbittorrent-nox"}
+DELUGE_PROCESS = {"deluged", "deluge", "deluge-gtk"}
+TRANSMISSION_PROCESS = {"transmission-daemon", "transmission-gtk", "transmission-qt"}
 
 
 @dataclass(frozen=True)
@@ -153,15 +157,15 @@ def _resume_entry(
     state_path: Path,
     app: str,
     icon: str,
-    save_default: Path | None = None,
     seeding: bool | None = None,
 ) -> dict | None:
     """One torrent from its resume dict and .torrent info, down or up."""
-    save = _path(resume.get(b"save_path") or resume.get(b"qBt-savePath")) or save_default
-    if save is None or _int(resume.get(b"paused")):
+    save = _path(resume.get(b"save_path") or resume.get(b"qBt-savePath"))
+    if save is None or b"paused" not in resume or _int(resume.get(b"paused")):
         return None
     total = _total(info)
-    if total <= 0:
+    piece = info.get(b"piece length")
+    if total <= 0 or not isinstance(piece, int) or piece <= 0:
         return None
     done = _done(resume.get(b"pieces") or b"", info, total)
     seeding_time = _int(resume.get(b"seeding_time") or resume.get(b"seeding_time_seconds"))
@@ -189,6 +193,7 @@ def _resume_entry(
         "uploaded": uploaded if direction == "up" else 0,
         "ratio": uploaded / max(1, downloaded or total) if direction == "up" else 0.0,
         "speed": 0.0,
+        "average": bool(seeding_time),
         "elapsed": seeding_time if direction == "up" else 0,
         "app": app,
         "icon": icon,
@@ -203,7 +208,6 @@ def _resume_entry_from_files(
     fastresume: Path,
     app: str,
     icon: str,
-    save_default: Path | None = None,
 ) -> dict | None:
     resume = bdecode(fastresume.read_bytes())
     if not isinstance(resume, dict):
@@ -212,7 +216,7 @@ def _resume_entry_from_files(
     info = torrent.get(b"info") if isinstance(torrent, dict) else None
     if not isinstance(info, dict):
         return None
-    return _resume_entry(resume, info, fastresume, app, icon, save_default)
+    return _resume_entry(resume, info, fastresume, app, icon)
 
 
 def _dedupe(paths: list[Path]) -> list[Path]:
@@ -230,7 +234,7 @@ def qbittorrent_entries(roots: Roots) -> list[dict]:
     for fastresume in sorted(folder.glob("*.fastresume")):
         try:
             item = _resume_entry_from_files(fastresume, "qBittorrent", ICON)
-        except (OSError, ValueError, KeyError, TypeError, IndexError):
+        except (OSError, ValueError, KeyError, TypeError, IndexError, RecursionError):
             continue
         if item is not None:
             found.append(item)
@@ -243,7 +247,7 @@ def qbittorrent_save_paths(roots: Roots) -> list[Path]:
     for fastresume in sorted(folder.glob("*.fastresume")):
         try:
             resume = bdecode(fastresume.read_bytes())
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, RecursionError):
             continue
         if not isinstance(resume, dict):
             continue
@@ -295,7 +299,7 @@ def _transmission_resumes(folder: Path) -> tuple[dict[str, tuple[Path, dict]], d
     for path in sorted(folder.glob("*.resume")):
         try:
             data = bdecode(path.read_bytes())
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, RecursionError):
             continue
         if not isinstance(data, dict):
             continue
@@ -312,6 +316,7 @@ def transmission_entries(roots: Roots) -> list[dict]:
     for base_name in ("transmission", "transmission-daemon"):
         base = roots.config / base_name
         by_stem, by_name = _transmission_resumes(base / "resume")
+        used: set[Path] = set()
         for torrent_file in sorted((base / "torrents").glob("*.torrent")):
             try:
                 meta = bdecode(torrent_file.read_bytes())
@@ -320,13 +325,19 @@ def transmission_entries(roots: Roots) -> list[dict]:
                     continue
                 name = _text(info.get(b"name")) or torrent_file.stem
                 total = _total(info)
-                match = by_stem.get(torrent_file.stem) or by_name.get(name)
-                if match is None or total <= 0:
+                piece_length = _int(info.get(b"piece length"))
+                if total <= 0 or piece_length <= 0:
+                    continue
+                match = by_stem.get(torrent_file.stem)
+                if match is None:
+                    match = by_name.get(name)
+                if match is None or match[0] in used:
                     continue
                 resume_path, resume = match
-                if _int(resume.get(b"paused")):
+                used.add(resume_path)
+                if b"paused" not in resume or _int(resume.get(b"paused")):
                     continue
-                progress = _transmission_progress(resume.get(b"progress"), total, _int(info.get(b"piece length")))
+                progress = _transmission_progress(resume.get(b"progress"), total, piece_length)
                 direction = "up" if progress >= 1 else "down"
                 uploaded = _int(resume.get(b"uploaded"))
                 downloaded = _int(resume.get(b"downloaded"))
@@ -345,6 +356,7 @@ def transmission_entries(roots: Roots) -> list[dict]:
                         "uploaded": uploaded if direction == "up" else 0,
                         "ratio": uploaded / max(1, downloaded or total) if direction == "up" else 0.0,
                         "speed": 0.0,
+                        "average": bool(_int(resume.get(b"seeding_time_seconds"))),
                         "elapsed": _int(resume.get(b"seeding_time_seconds")) if direction == "up" else 0,
                         "app": "Transmission",
                         "icon": "transmission",
@@ -354,7 +366,7 @@ def transmission_entries(roots: Roots) -> list[dict]:
                         "torrent": True,
                     }
                 )
-            except (OSError, ValueError, KeyError, TypeError, IndexError):
+            except (OSError, ValueError, KeyError, TypeError, IndexError, RecursionError):
                 continue
     return found
 
@@ -370,10 +382,54 @@ def transmission_save_paths(roots: Roots) -> list[Path]:
     return found
 
 
-def entries(roots: Roots | None = None) -> list[dict]:
-    """Every running torrent the known clients report."""
+def running_processes() -> set[str]:
+    """The process names running now (`/proc`), for the client liveness gate."""
+    found: set[str] = set()
+    try:
+        processes = list(Path("/proc").iterdir())
+    except OSError:
+        return found
+    for process in processes:
+        if not process.name.isdigit():
+            continue
+        try:
+            argv = (process / "cmdline").read_bytes().split(b"\0")[0]
+            if argv:
+                found.add(Path(os.fsdecode(argv)).name)
+        except OSError:
+            pass
+        try:
+            found.add((process / "comm").read_text(encoding="utf-8").strip())
+        except OSError:
+            pass
+    return found
+
+
+def entries(roots: Roots | None = None, running: set[str] | None = None) -> list[dict]:
+    """Every running torrent the known clients report.
+
+    A client that is not running is not activity: its state files stay on disk,
+    so the process gate keeps a closed qBittorrent from leaving a frozen seed
+    row behind. Tests pass their own process set.
+    """
     roots = roots if roots is not None else Roots.discover()
-    return qbittorrent_entries(roots) + deluge_entries(roots) + transmission_entries(roots)
+    running = running_processes() if running is None else set(running)
+    found: list[dict] = []
+    if running & QB_PROCESS:
+        found += qbittorrent_entries(roots)
+    if running & DELUGE_PROCESS:
+        found += deluge_entries(roots)
+    if running & TRANSMISSION_PROCESS:
+        found += transmission_entries(roots)
+    kept: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for item in found:
+        key = (str(item["name"]), str(item["final"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(item)
+    return kept
 
 
 def deluge_entries(roots: Roots) -> list[dict]:
@@ -381,7 +437,7 @@ def deluge_entries(roots: Roots) -> list[dict]:
     state = roots.config / "deluge" / "state"
     try:
         resumes = bdecode((state / "torrents.fastresume").read_bytes())
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, RecursionError):
         return []
     if not isinstance(resumes, dict):
         return []
@@ -397,7 +453,7 @@ def deluge_entries(roots: Roots) -> list[dict]:
             if not isinstance(info, dict):
                 continue
             item = _resume_entry(resume, info, torrent_file, "Deluge", "deluge", seeding=True)
-        except (OSError, ValueError, KeyError, TypeError, IndexError):
+        except (OSError, ValueError, KeyError, TypeError, IndexError, RecursionError):
             continue
         if item is not None:
             found.append(item)
@@ -408,7 +464,7 @@ def deluge_save_paths(roots: Roots) -> list[Path]:
     state = roots.config / "deluge" / "state"
     try:
         resumes = bdecode((state / "torrents.fastresume").read_bytes())
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, RecursionError):
         return []
     if not isinstance(resumes, dict):
         return []

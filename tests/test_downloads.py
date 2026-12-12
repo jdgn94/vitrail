@@ -367,7 +367,14 @@ class StateTests(Folder):
         # A new Watcher per call, exactly like the one-shot CLI: nothing but the
         # cache survives between polls.
         watcher = downloads.Watcher([self.downloads], lambda: 1_000.0, lambda path: "Firefox")
-        return downloads.state(cache=self.cache, watcher=watcher, now=now, limit=limit, torrents_roots=self.torrents)
+        return downloads.state(
+            cache=self.cache,
+            watcher=watcher,
+            now=now,
+            limit=limit,
+            torrents_roots=self.torrents,
+            running={"qbittorrent"},
+        )
 
     def test_a_running_download_is_one_active_entry_with_numbers_only(self) -> None:
         (self.downloads / "big.iso.part").write_bytes(b"x" * 500)
@@ -460,7 +467,13 @@ class StateTests(Folder):
         blocked.write_text("", encoding="utf-8")
         (self.downloads / "big.iso.part").write_bytes(b"x" * 100)
         watcher = downloads.Watcher([self.downloads], lambda: 1_000.0, lambda path: "")
-        result = downloads.state(cache=blocked / "inside", watcher=watcher, now=1_000, torrents_roots=self.torrents)
+        result = downloads.state(
+            cache=blocked / "inside",
+            watcher=watcher,
+            now=1_000,
+            torrents_roots=self.torrents,
+            running={"qbittorrent"},
+        )
         self.assertEqual(result["error"], "cache")
         self.assertEqual(len(result["active"]), 1)
 

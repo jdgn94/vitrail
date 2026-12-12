@@ -117,7 +117,9 @@ function humanTime(seconds) {
 // downloader reserved one), the speed, and the elapsed time.
 function stats(item, t) {
     if (item && item.direction === "up") {
-        var up = ["↑ " + t("downloads.speed").replace("%1", humanSize(item.speed))]
+        var up = []
+        if ((Number(item.speed) || 0) > 0)
+            up.push("↑ " + t("downloads.speed.avg").replace("%1", humanSize(item.speed)))
         up.push(humanSize(item.uploaded) + " " + t("downloads.uploaded"))
         up.push(t("downloads.ratio").replace("%1", (Number(item.ratio) || 0).toFixed(2)))
         return up.join(" · ")
@@ -211,16 +213,15 @@ function title(snapshot, t, showSeeding) {
                                                     .replace("%2", humanSize(speed))
                          : t("bar.downloads.startingMany").replace("%1", down.length)
     }
-    if (speed > 0)
-        return t("bar.downloads.tooltip.both").replace("%1", down.length)
-                                              .replace("%2", seeds.length)
-                                              .replace("%3", humanSize(speed))
     return t("bar.downloads.tooltip.both.nospeed").replace("%1", down.length)
                                                    .replace("%2", seeds.length)
 }
 
-// The tooltip's second line: the file being written now.
-function detail(snapshot) {
-    var list = active(snapshot)
+// The tooltip's second line: the first visible transfer, preferring downloads.
+// Hiding seeding hides its name here too, not only from the count.
+function detail(snapshot, showSeeding) {
+    var list = downloading(snapshot)
+    if (showSeeding !== false)
+        list = list.concat(seeding(snapshot))
     return list.length > 0 ? String(list[0].name || "") : ""
 }

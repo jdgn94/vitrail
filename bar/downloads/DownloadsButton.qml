@@ -27,14 +27,13 @@ BarElementBase {
     readonly property var seeding: root.showSeeding ? Downloads.seeding(root.snapshot) : []
     readonly property var running: root.downloading.concat(root.seeding)
     readonly property int percent: Downloads.aggregate(root.snapshot)
-    readonly property real speed: Downloads.totalSpeed(root.downloading) + Downloads.totalUpload(root.seeding)
     readonly property bool indeterminate: root.downloading.length > 0 && root.percent < 0
 
     showMode: "active"
     active: root.ready && root.running.length > 0
     text: root.percent >= 0 ? root.percent + "%" : ""
     tooltip: Downloads.title(root.snapshot, root.t, root.showSeeding)
-    tooltipDetail: Downloads.detail(root.snapshot)
+    tooltipDetail: Downloads.detail(root.snapshot, root.showSeeding)
 
     content: Component {
         Item {
@@ -74,7 +73,7 @@ BarElementBase {
                 height: track.height
                 radius: height / 2
                 color: VitrailTokens.color("primary")
-                visible: root.running.length > 0
+                visible: root.downloading.length > 0
                 width: !root.active ? 0
                        : root.percent >= 0 ? track.width * root.percent / 100
                                            : track.width * 0.25

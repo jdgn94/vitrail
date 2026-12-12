@@ -64,7 +64,7 @@ class Folder(unittest.TestCase):
         piece_length: int = 4,
         completed=(True, False),
         save: Path | None = None,
-        paused: int = 0,
+        paused: int | None = 0,
         seed_status: int = 0,
         uploaded: int = 0,
         downloaded: int = 0,
@@ -80,12 +80,13 @@ class Folder(unittest.TestCase):
         resume = {
             b"save_path": str(save or self.save).encode("utf-8"),
             b"pieces": bits,
-            b"paused": paused,
             b"qBt-seedStatus": seed_status,
             b"total_uploaded": uploaded,
             b"total_downloaded": downloaded,
             b"seeding_time": seeding_time,
         }
+        if paused is not None:
+            resume[b"paused"] = paused
         path = self.backup / f"{stem}.fastresume"
         path.write_bytes(bencode(resume))
         return path
@@ -98,7 +99,7 @@ class Folder(unittest.TestCase):
         piece_length: int = 4,
         completed=(True, False),
         save: Path | None = None,
-        paused: int = 0,
+        paused: int | None = 0,
         uploaded: int = 0,
         downloaded: int = 0,
     ) -> Path:
@@ -113,10 +114,11 @@ class Folder(unittest.TestCase):
         resume = {
             b"save_path": str(save or self.save).encode("utf-8"),
             b"pieces": pieces_for(completed),
-            b"paused": paused,
             b"total_uploaded": uploaded,
             b"total_downloaded": downloaded,
         }
+        if paused is not None:
+            resume[b"paused"] = paused
         path = state / "torrents.fastresume"
         resumes = torrents.bdecode(path.read_bytes()) if path.exists() else {}
         resumes[stem.encode("utf-8")] = resume
@@ -132,7 +134,7 @@ class Folder(unittest.TestCase):
         complete: bool = True,
         pieces: bytes | None = None,
         save: Path | None = None,
-        paused: int = 0,
+        paused: int | None = 0,
         uploaded: int = 0,
         downloaded: int = 0,
         seeding_time: int = 3_600,
@@ -153,19 +155,23 @@ class Folder(unittest.TestCase):
             b"name": name.encode("utf-8"),
             b"uploaded": uploaded,
             b"downloaded": downloaded,
-            b"paused": paused,
             b"seeding_time_seconds": seeding_time,
             b"progress": {b"pieces": bitfield},
         }
+        if paused is not None:
+            resume[b"paused"] = paused
         resume_file = base / "resume" / f"{stem}.resume"
         resume_file.write_bytes(bencode(resume))
         return torrent_file, resume_file
+
+    def entries(self, running=("qbittorrent",)):
+        return torrents.entries(self.roots, running=set(running))
 
 
 class EntryTests(Folder):
     def test_an_incomplete_torrent_is_one_entry_with_its_progress(self) -> None:
         resume = self.add_torrent()
-        entry = torrents.entries(self.roots)[0]
+        entry = self.entries()[0]
         self.assertEqual(entry["name"], "Big Pack")
         self.assertEqual(entry["path"], str(resume))
         self.assertEqual(entry["folder"], str(self.save))
@@ -180,7 +186,7 @@ class EntryTests(Folder):
 
     def test_a_complete_torrent_without_seeding_status_is_not_listed(self) -> None:
         self.add_torrent(completed=(True, True))
-        self.assertEqual(torrents.entries(self.roots), [])
+        self.assertEqual(self.entries(), [])
 
     def test_a_complete_torrent_that_seeds_is_an_upload(self) -> None:
         self.add_torrent(
@@ -190,7 +196,7 @@ class EntryTests(Folder):
             downloaded=1_000,
             seeding_time=3_600,
         )
-        entry = torrents.entries(self.roots)[0]
+        entry = self.entries()[0]
         self.assertEqual(entry["direction"], "up")
         self.assertEqual(entry["percent"], 100)
         self.assertEqual(entry["uploaded"], 2_000)
@@ -199,22 +205,34 @@ class EntryTests(Folder):
 
     def test_a_complete_but_paused_torrent_is_not_listed(self) -> None:
         self.add_torrent(completed=(True, True), seed_status=1, paused=1)
-        self.assertEqual(torrents.entries(self.roots), [])
+        self.assertEqual(self.entries(), [])
 
     def test_a_torrent_with_no_downloaded_bytes_still_gets_a_ratio(self) -> None:
         self.add_torrent(
             files=((4, ("a",)), (4, ("b",))), completed=(True, True), seed_status=1, uploaded=8, downloaded=0
         )
-        self.assertEqual(torrents.entries(self.roots)[0]["ratio"], 1.0)
+        self.assertEqual(self.entries()[0]["ratio"], 1.0)
 
     def test_a_paused_torrent_is_not_listed(self) -> None:
         self.add_torrent(paused=1)
-        self.assertEqual(torrents.entries(self.roots), [])
+        self.assertEqual(self.entries(), [])
+
+    def test_a_torrent_without_a_paused_key_is_skipped(self) -> None:
+        self.add_torrent(paused=None)
+        self.assertEqual(self.entries(), [])
+
+    def test_a_torrent_is_not_listed_when_its_client_is_gone(self) -> None:
+        self.add_torrent()
+        self.assertEqual(self.entries(running=()), [])
+
+    def test_a_torrent_without_a_piece_length_is_skipped(self) -> None:
+        self.add_torrent(piece_length=0)
+        self.assertEqual(self.entries(), [])
 
     def test_a_broken_fastresume_is_skipped(self) -> None:
         self.add_torrent(stem="good")
         (self.backup / "broken.fastresume").write_bytes(b"not bencode")
-        entries = torrents.entries(self.roots)
+        entries = self.entries()
         self.assertEqual([entry["name"] for entry in entries], ["Big Pack"])
 
     def test_the_save_paths_come_from_the_fastresume_and_the_config(self) -> None:
@@ -235,11 +253,11 @@ class EntryTests(Folder):
 class DelugeTests(Folder):
     def test_deluge_lists_downloads_and_seeds(self) -> None:
         self.add_deluge(stem="abc", name="Big Pack", completed=(True, False))
-        entry = torrents.entries(self.roots)[0]
+        entry = self.entries({"deluged"})[0]
         self.assertEqual((entry["app"], entry["icon"], entry["direction"]), ("Deluge", "deluge", "down"))
 
         self.add_deluge(stem="def", name="Big Pack 2", completed=(True, True), uploaded=2_000, downloaded=1_000)
-        entries = {item["name"]: item for item in torrents.entries(self.roots)}
+        entries = {item["name"]: item for item in self.entries({"deluged"})}
         self.assertEqual(entries["Big Pack 2"]["direction"], "up")
         self.assertEqual(entries["Big Pack 2"]["ratio"], 2.0)
         self.assertEqual(entries["Big Pack"]["direction"], "down")
@@ -251,30 +269,34 @@ class DelugeTests(Folder):
     def test_a_malformed_deluge_resume_is_skipped(self) -> None:
         self.add_deluge(stem="abc", completed=(True, False))
         (self.roots.config / "deluge" / "state" / "torrents.fastresume").write_bytes(b"not bencode")
-        self.assertEqual(torrents.entries(self.roots), [])
+        self.assertEqual(self.entries({"deluged"}), [])
 
     def test_a_paused_deluge_torrent_is_not_listed(self) -> None:
         self.add_deluge(stem="abc", completed=(True, True), paused=1)
-        self.assertEqual(torrents.entries(self.roots), [])
+        self.assertEqual(self.entries({"deluged"}), [])
+
+    def test_a_deluge_torrent_without_paused_is_skipped(self) -> None:
+        self.add_deluge(stem="abc", completed=(True, False), paused=None)
+        self.assertEqual(self.entries({"deluged"}), [])
 
 
 class TransmissionTests(Folder):
     def test_transmission_lists_a_seed_with_its_ratio(self) -> None:
         self.add_transmission(complete=True, uploaded=2_000, downloaded=1_000)
-        entry = torrents.entries(self.roots)[0]
+        entry = self.entries({"transmission-daemon"})[0]
         self.assertEqual((entry["app"], entry["icon"], entry["direction"]), ("Transmission", "transmission", "up"))
         self.assertEqual((entry["uploaded"], entry["ratio"], entry["elapsed"]), (2_000, 2.0, 3_600))
 
     def test_transmission_reads_a_partial_piece_set(self) -> None:
         self.add_transmission(complete=False, pieces=b"\x80")
-        entry = torrents.entries(self.roots)[0]
+        entry = self.entries({"transmission-daemon"})[0]
         self.assertEqual(entry["direction"], "down")
         self.assertEqual(entry["percent"], 50)
 
     def test_a_malformed_transmission_resume_is_skipped(self) -> None:
         self.add_transmission(complete=True)
         (self.roots.config / "transmission" / "resume" / "abc.resume").write_bytes(b"not bencode")
-        self.assertEqual(torrents.entries(self.roots), [])
+        self.assertEqual(self.entries({"transmission-daemon"}), [])
 
     def test_transmission_save_paths_are_watched(self) -> None:
         self.add_transmission(complete=True)
@@ -282,7 +304,30 @@ class TransmissionTests(Folder):
 
     def test_a_paused_transmission_torrent_is_not_listed(self) -> None:
         self.add_transmission(complete=True, paused=1)
-        self.assertEqual(torrents.entries(self.roots), [])
+        self.assertEqual(self.entries({"transmission-daemon"}), [])
+
+    def test_a_transmission_torrent_without_paused_is_skipped(self) -> None:
+        self.add_transmission(complete=True, paused=None)
+        self.assertEqual(self.entries({"transmission-daemon"}), [])
+
+    def test_a_transmission_torrent_without_a_piece_length_is_skipped(self) -> None:
+        self.add_transmission(piece_length=0)
+        self.assertEqual(self.entries({"transmission-daemon"}), [])
+
+    def test_two_torrents_with_the_same_name_use_one_resume(self) -> None:
+        self.add_transmission(stem="abc", name="Big Pack", complete=True)
+        base = self.roots.config / "transmission"
+        (base / "torrents" / "def.torrent").write_bytes((base / "torrents" / "abc.torrent").read_bytes())
+        self.assertEqual(len(self.entries({"transmission-daemon"})), 1)
+
+    def test_the_daemon_copy_is_not_a_second_entry(self) -> None:
+        self.add_transmission(stem="abc", complete=True)
+        source = self.roots.config / "transmission"
+        target = self.roots.config / "transmission-daemon"
+        import shutil
+
+        shutil.copytree(source, target)
+        self.assertEqual(len(self.entries({"transmission-daemon"})), 1)
 
 
 class DownloadsTests(Folder):
@@ -297,35 +342,55 @@ class DownloadsTests(Folder):
         files = ((4, ("a",)), (4, ("b",)), (4, ("c",)))
         self.add_torrent(files=files, completed=(True, False, False))
         cache = self.root / "cache"
-        first = downloads.state(dirs=[], cache=cache, torrents_roots=self.roots, now=1000)
+        first = downloads.state(dirs=[], cache=cache, torrents_roots=self.roots, running={"qbittorrent"}, now=1000)
         entry = first["active"][0]
         self.assertTrue(entry["torrent"])
         self.assertEqual((entry["size"], entry["total"], entry["percent"]), (4, 12, 33))
         self.assertEqual(entry["elapsed"], 0)
 
         self.add_torrent(files=files, completed=(True, True, False))
-        second = downloads.state(dirs=[], cache=cache, torrents_roots=self.roots, now=1002)
+        second = downloads.state(dirs=[], cache=cache, torrents_roots=self.roots, running={"qbittorrent"}, now=1002)
         entry = second["active"][0]
         self.assertEqual(entry["size"], 8)
         self.assertAlmostEqual(entry["speed"], 2.0)
         self.assertEqual(entry["elapsed"], 2)
 
-    def test_a_seed_gets_its_upload_speed_from_the_previous_poll(self) -> None:
-        self.add_torrent(completed=(True, True), seed_status=1, uploaded=1_000, downloaded=500)
-        first = downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_000)["active"][0]
+    def test_a_seed_speed_is_the_average_over_its_seeding_time(self) -> None:
+        self.add_torrent(completed=(True, True), seed_status=1, uploaded=1_000, downloaded=500, seeding_time=10)
+        first = downloads.state(
+            dirs=[], cache=self.root / "cache", torrents_roots=self.roots, running={"qbittorrent"}, now=1_000
+        )["active"][0]
         self.assertEqual(first["direction"], "up")
-        self.assertEqual(first["speed"], 0)
+        self.assertTrue(first["average"])
+        self.assertEqual(first["speed"], 100.0)
 
-        self.add_torrent(completed=(True, True), seed_status=1, uploaded=3_000, downloaded=500)
-        second = downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_002)["active"][0]
-        self.assertEqual(second["speed"], 1_000)
-        self.assertEqual(second["elapsed"], 2)
+        self.add_torrent(completed=(True, True), seed_status=1, uploaded=3_000, downloaded=500, seeding_time=20)
+        second = downloads.state(
+            dirs=[], cache=self.root / "cache", torrents_roots=self.roots, running={"qbittorrent"}, now=1_002
+        )["active"][0]
+        self.assertEqual(second["speed"], 150.0)
+        self.assertEqual(second["elapsed"], 20)
+
+    def test_a_coarse_state_update_does_not_produce_a_speed_spike(self) -> None:
+        self.add_torrent(completed=(True, True), seed_status=1, uploaded=1_000, downloaded=500, seeding_time=10)
+        downloads.state(
+            dirs=[], cache=self.root / "cache", torrents_roots=self.roots, running={"qbittorrent"}, now=1_000
+        )
+        self.add_torrent(completed=(True, True), seed_status=1, uploaded=2_000, downloaded=500, seeding_time=20)
+        entry = downloads.state(
+            dirs=[], cache=self.root / "cache", torrents_roots=self.roots, running={"qbittorrent"}, now=1_002
+        )["active"][0]
+        self.assertEqual(entry["speed"], 100.0)
 
     def test_a_torrent_that_finishes_and_seeds_does_not_report_a_false_burst(self) -> None:
         self.add_torrent(completed=(True, False), seed_status=0, uploaded=0, downloaded=0)
-        downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_000)
+        downloads.state(
+            dirs=[], cache=self.root / "cache", torrents_roots=self.roots, running={"qbittorrent"}, now=1_000
+        )
         self.add_torrent(completed=(True, True), seed_status=1, uploaded=9_000, downloaded=8)
-        entry = downloads.state(dirs=[], cache=self.root / "cache", torrents_roots=self.roots, now=1_001)["active"][0]
+        entry = downloads.state(
+            dirs=[], cache=self.root / "cache", torrents_roots=self.roots, running={"qbittorrent"}, now=1_001
+        )["active"][0]
         self.assertEqual((entry["direction"], entry["speed"]), ("up", 0))
 
     def test_a_partial_file_inside_the_torrent_folder_is_not_a_second_card(self) -> None:
@@ -333,7 +398,9 @@ class DownloadsTests(Folder):
         folder = self.save / "Big Pack"
         folder.mkdir()
         (folder / "part.bin.part").write_bytes(b"x" * 100)
-        result = downloads.state(dirs=[self.save], cache=self.root / "cache", torrents_roots=self.roots, now=1000)
+        result = downloads.state(
+            dirs=[self.save], cache=self.root / "cache", torrents_roots=self.roots, running={"qbittorrent"}, now=1000
+        )
         self.assertEqual([entry.get("torrent") for entry in result["active"]], [True])
 
 

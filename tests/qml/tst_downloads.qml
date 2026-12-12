@@ -35,11 +35,12 @@ TestCase {
         "bar.downloads.seeding": "Seeding",
         "bar.downloads.sharing.one": "1 torrent sharing",
         "bar.downloads.sharing.many": "%1 torrents sharing",
-        "bar.downloads.tooltip.seeding": "%1 · %2/s",
+        "bar.downloads.tooltip.seeding": "%1 · %2/s avg",
         "bar.downloads.tooltip.both": "%1 downloading · %2 sharing · %3/s",
         "bar.downloads.tooltip.both.nospeed": "%1 downloading · %2 sharing",
         "downloads.body.of": "%1 of %2",
         "downloads.speed": "%1/s",
+        "downloads.speed.avg": "%1/s avg",
         "downloads.uploaded": "uploaded",
         "downloads.ratio": "ratio %1",
         "downloads.action.folder": "Open folder",
@@ -198,8 +199,8 @@ TestCase {
         upload.uploaded = 2000
         upload.ratio = 2
         upload.speed = 1000
-        compare(Downloads.stats(upload, t), "↑ 1.0 KB/s · 2.0 KB uploaded · ratio 2.00")
-        compare(Downloads.title(make([upload], []), t), "1 torrent sharing · 1.0 KB/s")
+        compare(Downloads.stats(upload, t), "↑ 1.0 KB/s avg · 2.0 KB uploaded · ratio 2.00")
+        compare(Downloads.title(make([upload], []), t), "1 torrent sharing · 1.0 KB/s avg")
     }
 
     function test_hiding_seeding_removes_it_from_the_button_count() {
@@ -285,6 +286,25 @@ TestCase {
         verify(!button.active)
         verify(!button.ready)
         compare(button.tooltip, "Cannot read the downloads folder.")
+    }
+
+    function test_a_seed_only_button_is_active_without_a_fake_fill() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        var button = build(buttonComponent, { snapshot: make([upload], []) })
+        verify(button.active)
+        compare(button.text, "")
+        verify(!find(button, "fill")[0].visible)
+    }
+
+    function test_hiding_seeding_hides_it_from_the_tooltip_detail() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        var button = build(buttonComponent, {
+            snapshot: make([upload, item("big.iso", 1, 2, 50)], []),
+            showSeeding: false
+        })
+        compare(button.tooltipDetail, "big.iso")
     }
 
     // --- the panel -----------------------------------------------------------
@@ -388,6 +408,14 @@ TestCase {
         var panel = build(panelComponent, { snapshot: make([torrent], []) })
         var row = find(panel, "downloadRow")[0]
         compare(find(row, "appIcon")[0].icon, "qbittorrent")
+    }
+
+    function test_a_seed_row_falls_back_to_the_upload_glyph() {
+        var upload = item("Big Pack", 8, 8, 100)
+        upload.direction = "up"
+        var panel = build(panelComponent, { snapshot: make([upload], []) })
+        var row = find(panel, "seedRow")[0]
+        compare(find(row, "appIcon")[0].fallback, "upload")
     }
 
     function test_a_finished_row_opens_the_file_it_names() {

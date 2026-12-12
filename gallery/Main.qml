@@ -378,16 +378,52 @@ Window {
 
         VitrailText {
             variant: "title"
-            text: "VitrailTabs · the underline follows the choice"
+            text: "VitrailTabs · underline (default) × pills"
         }
 
-        VitrailTabs {
-            current: "history"
-            tabs: [
-                { key: "history", label: "History" },
-                { key: "emoji", label: "Emojis" },
-                { key: "color", label: "Colours" }
-            ]
+        RowLayout {
+            spacing: VitrailTokens.gap("xl")
+
+            VitrailTabs {
+                current: "history"
+                tabs: [
+                    { key: "history", label: "History" },
+                    { key: "emoji", label: "Emojis" },
+                    { key: "color", label: "Colours" }
+                ]
+            }
+
+            VitrailTabs {
+                variant: "pills"
+                current: "wallpaper"
+                tabs: [
+                    { key: "wallpaper", icon: "palette", label: "Wallpaper", count: 5 },
+                    { key: "themes", icon: "layers", label: "Themes", count: 32 },
+                    { key: "customize", icon: "tune", label: "Customize" }
+                ]
+            }
+        }
+
+        VitrailText {
+            variant: "title"
+            text: "Section · expressive card with scalloped badge"
+        }
+
+        Section {
+            Layout.preferredWidth: 460
+            icon: "tune"
+            title: "Surface & motion"
+            badge: "LIVE"
+
+            VitrailSettingRow {
+                icon: "blur_on"
+                label: "Glass blur"
+                description: "Rounded card container with hairline border and divider"
+
+                VitrailSwitch {
+                    checked: true
+                }
+            }
         }
 
         VitrailText {
@@ -642,6 +678,29 @@ Window {
                     color: modelData.color
                     placeholder: "Hex code"
                 }
+            }
+        }
+
+        VitrailText {
+            variant: "title"
+            text: "VitrailColorSwatch · unselected × selected"
+        }
+
+        RowLayout {
+            spacing: VitrailTokens.gap("lg")
+
+            VitrailColorSwatch {
+                primaryColor: VitrailTokens.color("primary", "#a8c7fa")
+                secondaryColor: VitrailTokens.color("info", "#c4c6d0")
+                tertiaryColor: VitrailTokens.color("surfaceHigh", "#282a2f")
+                selected: false
+            }
+
+            VitrailColorSwatch {
+                primaryColor: VitrailTokens.color("primary", "#a8c7fa")
+                secondaryColor: VitrailTokens.color("info", "#c4c6d0")
+                tertiaryColor: VitrailTokens.color("surfaceHigh", "#282a2f")
+                selected: true
             }
         }
 
@@ -2397,7 +2456,7 @@ Window {
 
         VitrailText {
             variant: "title"
-            text: "DownloadsPanel · running (known and measuring) × recent × nothing"
+            text: "DownloadsPanel · running (known and measuring) × recent × seeds × nothing"
         }
 
         Row {
@@ -2446,6 +2505,30 @@ Window {
                     x: VitrailTokens.gap("md")
                     y: VitrailTokens.gap("md")
                     snapshot: ({ active: [], recent: [], updated: 1763730000 })
+                }
+            }
+
+            VitrailSurface {
+                width: downloadsSeeds.implicitWidth + 2 * VitrailTokens.gap("md")
+                height: downloadsSeeds.implicitHeight + 2 * VitrailTokens.gap("md")
+
+                DownloadsPanel {
+                    id: downloadsSeeds
+
+                    x: VitrailTokens.gap("md")
+                    y: VitrailTokens.gap("md")
+                    snapshot: ({
+                        active: [
+                            { id: "s1", name: "Big Pack", path: "/home/u/.local/share/qBittorrent/BT_backup/abc.fastresume",
+                              final: "/home/u/Torrents/Big Pack", folder: "/home/u/Torrents",
+                              size: 8000000000, total: 8000000000, percent: 100, speed: 1000,
+                              elapsed: 3600, app: "qBittorrent",
+                              uploaded: 2000000000, ratio: 0.5, direction: "up", state: "live",
+                              finalExists: true, torrent: true }
+                        ],
+                        recent: [],
+                        updated: 1763730000
+                    })
                 }
             }
         }

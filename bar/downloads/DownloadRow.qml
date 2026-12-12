@@ -51,6 +51,7 @@ Rectangle {
             DownloadIcon {
                 Layout.alignment: Qt.AlignVCenter
                 icon: String(root.download.icon || "")
+                fallback: root.uploading ? "upload" : "download"
             }
 
             VitrailText {
@@ -58,12 +59,6 @@ Rectangle {
                 variant: "label"
                 elide: Text.ElideRight
                 text: String(root.download.name || "")
-            }
-
-            VitrailIcon {
-                visible: root.uploading
-                icon: "upload"
-                tone: "primary"
             }
 
             VitrailText {

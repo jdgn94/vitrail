@@ -892,10 +892,11 @@ twice.
 
 Torrents have two paths. qBittorrent 5 writes final names and preallocates, so
 its running torrents are read from its own `BT_backup` state (the save path and
-the piece bitfield): one card per torrent with the exact progress, speed and
-elapsed time, and its save folders are watched automatically, including a
-different disk. Deluge and Transmission keep comparable local state and are
-read the same way. Clients that write a partial file first (`.part`, `.!qB`,
+the piece bitfield): one card per torrent with the progress in the client's
+last saved state, its uploaded total, share ratio and average seeding rate;
+its save folders are watched automatically, including a different disk. Deluge
+and Transmission keep comparable local state and are read the same way; a client
+that is not running is not listed, even while its state files remain. Clients that write a partial file first (`.part`, `.!qB`,
 `.!ut`) still go through the file rule, with two folder levels and the
 element's extra folders (`downloadsDirs`); grouping a multi-file torrent there
 would need its API, which is deliberately out of scope. Every row and toast

@@ -9,12 +9,13 @@ place as the file grows.
 Torrents use the same file rule when their client writes a partial file first
 (`.!qB`, `.!ut`, `.part`): two folder levels are scanned (a multi-file torrent
 lives in its own subfolder), the extra folders the element's settings add are
-watched, and qBittorrent's save folders are read from its own state.
+watched, and the torrent clients' save folders are read from their own state.
 qBittorrent 5 writes final names and preallocates, so it has no partial file to
-see; `vitrail/torrents.py` reads its `BT_backup` instead and `state` adds one
-card per running torrent with the exact progress. A client whose local state we
-cannot read still shows one card per partial file; exact progress there needs
-its API, which is deliberately out of scope.
+see; `vitrail/torrents.py` reads its `BT_backup` (and Deluge's/Transmission's
+state) instead and `state` adds one card per running torrent with the progress
+the client last saved. A client whose local state we cannot read still shows
+one card per partial file; exact progress there needs its API, which is
+deliberately out of scope.
 
 What it can and cannot show: a downloader does not publish its total, so the
 percentage is there only when the file was reserved at its final size (the
@@ -585,6 +586,7 @@ def state(
     now: float | None = None,
     limit: int = RECENT_MAX,
     torrents_roots: torrents.Roots | None = None,
+    running: set[str] | None = None,
 ) -> dict:
     """One snapshot for the bar element: `{"active", "recent", "updated"}`.
 
@@ -592,8 +594,10 @@ def state(
     are remembered in the cache: when each download started (elapsed), its last
     size and time (speed), and the finished ones (recent). `limit` caps that
     history; the settings window asks for a smaller slice of the same list.
-    qBittorrent's running torrents come from its own local state, one entry
-    each, with the exact progress its piece bitfield gives.
+    qBittorrent, Deluge and Transmission's running torrents come from their own
+    local state, one entry each, with the progress their piece bitfield gives.
+    An upload's rate is the average over its seeding time: the clients write
+    their state coarsely, so a live rate is not available read-only.
     """
     path = state_cache_file(cache)
     stored = load_state(path)
@@ -612,27 +616,29 @@ def state(
         if isinstance(record, dict) and isinstance(record.get("path"), str):
             previous[record["path"]] = record
 
-    running = torrents.entries(torrents_roots)
+    torrent_entries = torrents.entries(torrents_roots, running=running)
     # A torrent's own files are not separate downloads: its card already names
     # the whole torrent, so the file entries under its folder are left out.
-    roots = [Path(entry["final"]) for entry in running if Path(entry["final"]).is_dir()]
+    roots = [Path(entry["final"]) for entry in torrent_entries if Path(entry["final"]).is_dir()]
 
     active: list[dict] = []
     kept: list[dict] = []
-    for entry in running:
+    for entry in torrent_entries:
         before = previous.get(entry["path"])
         direction = entry.get("direction", "down")
         same = before is not None and before.get("direction", "down") == direction
         first = _number(before.get("first"), now) if same else now
+        entry["elapsed"] = round(max(_number(entry.get("elapsed")), now - first), 1)
         speed = 0.0
-        if same:
+        if direction == "up":
+            uploaded = _number(entry.get("uploaded"))
+            if entry.get("average") and uploaded > 0 and entry["elapsed"] > 0:
+                speed = uploaded / entry["elapsed"]
+        elif same:
             span = now - _number(before.get("at"), now)
             if span > 0:
-                counter = "uploaded" if direction == "up" else "size"
-                current = _number(entry.get(counter))
-                speed = max(0.0, (current - _number(before.get(counter), current)) / span)
+                speed = max(0.0, (entry["size"] - _number(before.get("size"), entry["size"])) / span)
         entry["speed"] = round(speed, 1)
-        entry["elapsed"] = round(max(_number(entry.get("elapsed")), now - first), 1)
         active.append(entry)
         kept.append(
             {
@@ -679,7 +685,7 @@ def state(
         if isinstance(record, dict) and isinstance(record.get("id"), str) and isinstance(record.get("path"), str)
     ]
     seen = {record["id"] for record in recent}
-    live = {str(item.path) for item in watcher.live.values()} | {entry["path"] for entry in running}
+    live = {str(item.path) for item in watcher.live.values()} | {entry["path"] for entry in torrent_entries}
     for partial, before in previous.items():
         if partial in live or before.get("direction") == "up":
             continue

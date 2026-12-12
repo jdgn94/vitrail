@@ -144,8 +144,8 @@ carries the same app icon.
 
 A torrent that keeps sharing after it finishes takes the same row under a
 **Seeding** header: the track is hidden, the name gets a Material `upload`
-glyph, and the line reads `↑ speed · uploaded · ratio`. An upload has no Cancel
-(deleting one file is not cancelling a torrent) and no percentage; the
+glyph, and the line reads `↑ average rate · uploaded · ratio`. An upload has no
+Cancel (deleting one file is not cancelling a torrent) and no percentage; the
 `downloadsShowSeeding` switch hides the whole group.
 
 ## VitrailColorPicker (`kit/composed`, built from `kit/base`)
