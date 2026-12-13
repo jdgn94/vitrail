@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "../widgets"
@@ -44,18 +45,15 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.pomodoro")
-            }
+        PopupHeader {
+            icon: "timer"
+            title: root.t("bar.widget.pomodoro")
+            badge: root.face && root.face.active ? root.t("bar.pomodoro.phase." + root.face.phase) : ""
+            tone: root.face && root.face.active
+                  ? (root.face.phase === "rest" ? "info" : "primary")
+                  : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -63,16 +61,29 @@ Item {
             }
         }
 
-        DashboardFocus {
-            objectName: "pomodoroFocus"
-
+        Rectangle {
             Layout.fillWidth: true
-            engine: root.engine
-            kind: "pomodoro"
-            strings: root.strings
-            now: root.engine ? root.engine.now : 0
-            size: "md"
-            variant: "plain"
+            implicitHeight: pomodoroFocus.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+            DashboardFocus {
+                id: pomodoroFocus
+
+                objectName: "pomodoroFocus"
+
+                anchors.fill: parent
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                engine: root.engine
+                kind: "pomodoro"
+                strings: root.strings
+                now: root.engine ? root.engine.now : 0
+                size: "md"
+                variant: "plain"
+            }
         }
 
         VitrailText {

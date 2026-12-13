@@ -34,7 +34,8 @@ VitrailButton {
     property string tooltipDetail: root.tip.text
 
     variant: root.opened || root.tip.muted ? "tonal" : "plain"
-    tone: root.tip.muted ? "secondary" : (root.opened ? "primary" : "secondary")
+    tone: root.opened || root.tip.muted ? "primary" : "secondary"
+    size: "sm"
     icon: root.tip.muted ? "notifications_off" : "notifications"
 
     // The button's own area takes the left click; this one only the right.
@@ -47,9 +48,11 @@ VitrailButton {
 
     // Never wider than the bell: past nine, the count reads "9+".
     VitrailBadge {
+        size: "sm"
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: VitrailTokens.gap("xs")
+        anchors.rightMargin: -2
+        anchors.topMargin: -2
         text: Tooltip.badge(root.count)
     }
 

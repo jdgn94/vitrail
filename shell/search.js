@@ -13,12 +13,12 @@
 
 var index = [
     // Look
-    { category: "appearance", tab: "", key: "nav.appearance", label: "Appearance",
-      terms: ["look", "category"] },
+    { category: "appearance", tab: "", key: "nav.appearance", label: "Colors & themes",
+      terms: ["appearance", "colors", "themes", "palette", "scheme", "contrast", "system color", "wallpaper", "lock screen", "light mode", "custom", "look", "category"] },
     { category: "appearance", tab: "theme", key: "section.theme", label: "Theme",
-      terms: ["mode", "dark", "light", "auto"] },
+      terms: ["mode", "dark", "light", "auto", "color scheme", "themes", "custom", "wallpaper colors"] },
     { category: "appearance", tab: "surface", key: "section.surface", label: "Surface",
-      terms: ["glass", "solid", "opacity", "blur"] },
+      terms: ["glass", "solid", "opacity", "blur", "customize"] },
 
     { category: "fonts", tab: "", key: "section.fonts", label: "Fonts & icons",
       terms: ["fonts", "icons", "type", "typography"] },
@@ -31,9 +31,8 @@ var index = [
 
     { category: "wallpaper", tab: "", key: "section.wallpaper", label: "Wallpaper",
       terms: ["background", "image", "picture"] },
-
-    { category: "colors", tab: "", key: "section.colors", label: "Colors",
-      terms: ["palette", "scheme", "contrast", "color"] },
+    { category: "wallpaper", tab: "", key: "wallpaper.split", label: "Separate wallpapers for dark and light",
+      terms: ["dark", "light", "mode", "split", "day", "night", "wallpaper"] },
 
     { category: "design", tab: "", key: "section.design", label: "Design",
       terms: ["shape", "surface", "share"] },
@@ -43,6 +42,18 @@ var index = [
       terms: ["glass", "solid"] },
     { category: "design", tab: "share", key: "design.section.share", label: "Share",
       terms: ["export", "config", "share"] },
+
+    { category: "presets", tab: "", key: "section.presets", label: "Presets",
+      terms: ["look", "theme", "saved", "appearance"] },
+
+    { category: "modes", tab: "", key: "section.modes", label: "Modes",
+      terms: ["system modes", "profile", "gaming", "work", "music", "night", "cinema", "auto"] },
+    { category: "modes", tab: "", key: "modes.triggers.games", label: "Detect games automatically",
+      terms: ["modes", "gaming", "steam", "lutris", "heroic", "gamescope", "fullscreen"] },
+    { category: "modes", tab: "", key: "modes.triggers.schedule", label: "Time schedule",
+      terms: ["modes", "schedule", "hours", "night", "work", "time"] },
+    { category: "modes", tab: "", key: "modes.actions.pauseWallpaper", label: "Pause video & wallpaper rotation",
+      terms: ["modes", "wallpaper", "pause", "dnd", "night light", "visualiser", "automation"] },
 
     // Desktop
     { category: "bar", tab: "", key: "section.bar", label: "Bar",
@@ -59,6 +70,10 @@ var index = [
       terms: ["visualiser", "visualizer", "audio"] },
     { category: "bar", tab: "capture", key: "bar.section.capture", label: "Capture",
       terms: ["screenshot", "recording", "capture"] },
+    { category: "bar", tab: "lockscreen", key: "bar.section.lockscreen", label: "Lock screen",
+      terms: ["lock", "lockscreen", "blur", "dim", "privacy", "wallpaper", "video"] },
+    { category: "bar", tab: "lockscreen", key: "bar.aod.section", label: "Always-On Display",
+      terms: ["aod", "always on", "standby", "brightness", "lockscreen", "privacy"] },
 
     { category: "windows", tab: "", key: "section.windows", label: "Windows",
       terms: ["window", "tiling"] },

@@ -7,6 +7,10 @@
 # legacy `hyprctl keyword` path is kept as a fallback.
 set -euo pipefail
 
+# Qt Settings flushes colors.ini and wallpaper.ini milliseconds apart; let
+# both settle before reading so systemd PathChanged never sees a half-written state.
+sleep 0.05
+
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/vitrail"
 LANG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/environment.d"
 
@@ -224,9 +228,21 @@ printf 'Language: %s (%s, next session)\n' "$language" "$locale"
 # The bar draws the wallpaper; the palette follows it (a video lends one
 # frame), and only a new wallpaper or seed extracts again. Then light or dark,
 # with that palette, reaches GTK, Qt and Hyprland.
-vitrail_cli wallpaper sync || true
-vitrail_cli wallpaper apply || true
-vitrail_cli theme apply --mode "$system_mode" || true
+wallpaper_import="$(read_ini wallpaperImport '')"
+wallpaper_remove="$(read_ini wallpaperRemove '')"
+if [[ -n "$wallpaper_import" || -n "$wallpaper_remove" ]]; then
+    vitrail_cli wallpaper sync || true
+    vitrail_cli wallpaper apply || true
+    vitrail_cli theme apply --mode "$system_mode" || true
+    mkdir -p -- "$cache_dir"
+    printf '%s\n' "$(date +%s%N)" >"$cache_dir/color-applied.stamp"
+else
+    vitrail_cli wallpaper apply || true
+    vitrail_cli theme apply --mode "$system_mode" || true
+    mkdir -p -- "$cache_dir"
+    printf '%s\n' "$(date +%s%N)" >"$cache_dir/color-applied.stamp"
+    vitrail_cli wallpaper sync || true
+fi
 
 # Fonts, icon packs and cursor (fonts.ini). A value that is not installed is
 # refused inside the module, so nothing unvalidated reaches fontconfig.

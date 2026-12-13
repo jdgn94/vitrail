@@ -15,6 +15,10 @@ var ranges = {
     panel: { min: 240, max: 720, step: 8, value: 384 },
     // Notifications on screen at once; the rest wait their turn.
     notifications: { min: 1, max: 10, step: 1, value: 5 },
+    // The workspace pills: the least numbers a block shows (a block never
+    // exceeds ten) and the total navigable range, in steps of ten.
+    workspacesMin: { min: 5, max: 10, step: 1, value: 5 },
+    workspacesMax: { min: 10, max: 1000, step: 10, value: 50 },
     // The OSD: how long a media key keeps its slider up, how far past the
     // frame its hot zone reaches, and the percent a key or wheel notch moves.
     osdKey: { min: 500, max: 5000, step: 250, value: 2000 },
@@ -62,7 +66,11 @@ var ranges = {
     // slider snaps to the step, from a flick to a slow ten-second dissolve.
     transition: { min: 200, max: 10000, step: 100, value: 1600 },
     // The pointer's size in pixels.
-    cursor: { min: 16, max: 64, step: 2, value: 24 }
+    cursor: { min: 16, max: 64, step: 2, value: 24 },
+    // The lock screen and Always-On Display (AOD) sliders.
+    lockscreenBlur: { min: 0, max: 12, step: 1, value: 6 },
+    lockscreenDim: { min: 0, max: 0.85, step: 0.05, value: 0.30 },
+    aodBrightness: { min: 0.25, max: 1.0, step: 0.05, value: 0.70 }
 }
 
 // Typography is a scale over the base size the user picks.
@@ -127,6 +135,12 @@ var icon = {
     scale: 0.6,
     badge: "primary",
     ink: "accentForeground"
+}
+
+// Corner badges on small bar icons: scaled down from the `label` size so a
+// count pill hugs the corner instead of dwarfing the button.
+var badge = {
+    sm: { scale: 0.75, padY: 1, padX: "xs", minFont: 8 }
 }
 
 // Motion travels with the variant, not with the component.
@@ -240,6 +254,64 @@ var colorPicker = {
     dialog: 320
 }
 
+// Colour scheme swatches and Appearance hero layout.
+var swatch = {
+    diameter: 48,
+    ring: 2.5,
+    ringGap: 3,
+    tileWidth: 96,
+    tileHeight: 88,
+    namedTileHeight: 94,
+    heroHeight: 188,
+    badge: 38,
+    headerBadge: 42,
+    dot: 15,
+    modePill: 38,
+    filterPill: 32
+}
+
+// Cohesive settings cards, scalloped badges and pill tabs.
+var card = {
+    radiusFactor: 1.15,
+    fillAlpha: 0.05,
+    badgeAlpha: 0.22,
+    pillFillAlpha: 0.22,
+    pillHoverAlpha: 0.06,
+    dashAlpha: 0.22,
+    sectionBadge: 36,
+    headerBadge: 40,
+    railBadge: 30
+}
+
+// Unified M3E bar popup geometry, badges, borders and compact list rows.
+var popup = {
+    headerBadge: 28,
+    headerIcon: 16,
+    cardBadge: 28,
+    cardIcon: 16,
+    cardPadY: 8,
+    cardRadiusFactor: 0.85,
+    cardGap: 6,
+    rowGap: 3,
+    rowRadiusOuter: 12,
+    rowRadiusInner: 4,
+    rowBadge: 28,
+    rowIcon: 16,
+    rowHeight: 40,
+    dividerAlpha: 0.10,
+    cardFillAlpha: 0.055,
+    cardHoverAlpha: 0.10,
+    cardActiveAlpha: 0.14,
+    cardActiveHoverAlpha: 0.19,
+    cardBorderAlpha: 0.11,
+    cardHoverBorderAlpha: 0.22,
+    cardActiveBorderAlpha: 0.34,
+    badgeAlpha: 0.18,
+    badgeInactiveAlpha: 0.08,
+    pillHeight: 22,
+    pillPadX: 8
+}
+
 // The OSD of volume, microphone and brightness (bar/osd). `size` is the
 // slider's, `length` how long each is, `hot` how far the invisible hot zone
 // reaches past the frame border, `hide` and `extension` the pointer's grace
@@ -280,7 +352,14 @@ var monitorCanvas = {
 // The in-place desktop editor: the right-click menu's width, the palette's
 // height, the card heights per registry size and the resize handle.
 var desktopEdit = {
-    menu: 232,
+    menu: 284,
+    menuPad: 8,
+    menuRadius: 20,
+    menuRow: { height: 48, gap: 3, radiusOuter: 14, radiusInner: 4, badge: 32, icon: 17 },
+    // The wallpaper carousel above the menu's rows: wide active hero + slimmer peeking tiles.
+    strip: { height: 112, activeWidth: 142, tile: 76, gap: 6, radius: 14 },
+    // How many preset rows the menu shows before it scrolls.
+    presetList: { height: 300 },
     cardSm: 64,
     cardMd: 84,
     cardLg: 104,

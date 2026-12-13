@@ -30,6 +30,8 @@ Item {
     property string showMode: "always"
     // Whether the element has something to say; the element binds it.
     property bool active: true
+    // Visual active-toggle emphasis on the button, separate from `active`.
+    property bool highlighted: false
     // This element's popup is the open one.
     property bool opened: false
     // Replaces the button as the element's face. The root keeps its size from
@@ -59,9 +61,10 @@ Item {
 
         anchors.fill: parent
         visible: root.content === null
-        variant: root.opened ? "tonal" : "plain"
+        variant: root.opened || root.highlighted ? "tonal" : "plain"
         tone: root.tone
         size: root.size
+        padX: "xs"
         icon: root.icon
         text: root.text
         onClicked: root.clicked()

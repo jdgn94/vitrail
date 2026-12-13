@@ -14,7 +14,7 @@ import "pages"
 Window {
     id: app
 
-    width: 1000
+    width: 1040
     height: 680
     minimumWidth: 760
     minimumHeight: 540
@@ -46,7 +46,8 @@ Window {
     property double paletteHoldUntil: 0
     property string palettePending: ""
     property bool paletteSeen: false
-    readonly property string paletteWallpaper: prefs.wallpaper
+    readonly property string paletteWallpaper: !app.dark && prefs.wallpaperSplit && prefs.wallpaperLight
+                                               ? prefs.wallpaperLight : prefs.wallpaper
     readonly property string paletteEffect: prefs.wallpaperEffect
     onPaletteWallpaperChanged: app.armPaletteHold()
     onPaletteEffectChanged: app.armEffectHold()
@@ -126,11 +127,12 @@ Window {
 
     // Grouped from what the user sees most to how the system behaves.
     readonly property var categories: [
-        { key: "appearance", group: "look", glyph: "contrast", label: app.t("nav.appearance"), badge: app.t("badge.live") },
+        { key: "appearance", group: "look", glyph: "palette", label: app.t("nav.appearance"), badge: app.t("badge.live") },
         { key: "fonts", group: "look", glyph: "font_download", label: app.t("section.fonts"), badge: app.t("badge.live") },
         { key: "wallpaper", group: "look", glyph: "wallpaper", label: app.t("section.wallpaper"), badge: app.t("badge.live") },
-        { key: "colors", group: "look", glyph: "palette", label: app.t("section.colors"), badge: "" },
         { key: "design", group: "look", glyph: "design_services", label: app.t("section.design"), badge: app.t("badge.live") },
+        { key: "presets", group: "look", glyph: "auto_awesome", label: app.t("section.presets"), badge: app.t("badge.live") },
+        { key: "modes", group: "look", glyph: "bolt", label: app.t("section.modes"), badge: app.t("badge.live") },
         { key: "bar", group: "desktop", glyph: "toolbar", label: app.t("section.bar"), badge: app.t("badge.live") },
         { key: "windows", group: "desktop", glyph: "view_quilt", label: app.t("section.windows"), badge: app.t("badge.live") },
         { key: "monitors", group: "desktop", glyph: "monitor", label: app.t("section.monitors"), badge: app.t("badge.live") },
@@ -209,7 +211,7 @@ Window {
         if (!app.paletteSeen)
             return
         var spec = WallpaperTransition.spec(
-            prefs.wallpaper || "",
+            app.paletteWallpaper || "",
             prefs.wallpaperTransition || "random",
             Number(prefs.wallpaperTransitionTime) || VitrailTokens.ranges.transition.value)
         app.paletteHoldUntil = spec.kind === "none" ? 0 : Date.now() + spec.duration + 300
@@ -324,7 +326,7 @@ Window {
     Timer {
         id: paletteTimer
 
-        interval: 1200
+        interval: 250
         repeat: true
         running: app.paletteFile !== "" && app.visible
         onTriggered: app.reloadPalette()
@@ -563,6 +565,8 @@ Window {
                     Layout.fillHeight: true
                     radius: prefs.radius
                     color: Qt.rgba(palette.surfaceHigh.r, palette.surfaceHigh.g, palette.surfaceHigh.b, 0.55)
+                    border.width: 1
+                    border.color: palette.outline
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -573,10 +577,22 @@ Window {
                             Layout.fillWidth: true
                             spacing: VitrailTokens.gap("sm")
 
-                            VitrailIcon {
-                                icon: app.currentCategory.glyph
-                                color: palette.primary
-                                pixelSize: 26
+                            Item {
+                                Layout.preferredWidth: VitrailTokens.card.headerBadge
+                                Layout.preferredHeight: VitrailTokens.card.headerBadge
+
+                                VitrailShape {
+                                    anchors.fill: parent
+                                    kind: "cookie9"
+                                    fill: VitrailTokens.solid("primary", VitrailTokens.card.badgeAlpha, palette.surfaceHigh)
+                                }
+
+                                VitrailIcon {
+                                    anchors.centerIn: parent
+                                    icon: app.currentCategory.glyph
+                                    color: palette.primary
+                                    pixelSize: 20
+                                }
                             }
 
                             Text {
@@ -593,6 +609,8 @@ Window {
                                 implicitHeight: 20
                                 radius: height / 2
                                 color: Qt.rgba(palette.primary.r, palette.primary.g, palette.primary.b, 0.18)
+                                border.width: 1
+                                border.color: Qt.rgba(palette.primary.r, palette.primary.g, palette.primary.b, 0.30)
 
                                 Text {
                                     id: badgeText
@@ -619,6 +637,18 @@ Window {
                                         palette: app.theme
                                         prefs: app.store
                                         strings: app.strings
+                                        configDir: app.configDir
+                                        cacheDir: app.cacheDir
+                                        dark: app.dark
+                                        onRefreshPalette: app.reloadPalette()
+                                        onOpenCategory: function (key) {
+                                            app.jumpTab = ""
+                                            app.category = key
+                                        }
+                                        onOpenWallpaperLight: {
+                                            app.jumpTab = "light"
+                                            app.category = "wallpaper"
+                                        }
                                     }
                                 }
 
@@ -698,7 +728,28 @@ Window {
                                 }
 
                                 LazyPage {
+                                    shown: app.category === "presets"
+
+                                    PresetsPage {
+                                        palette: app.theme
+                                        prefs: app.store
+                                        strings: app.strings
+                                    }
+                                }
+
+                                LazyPage {
+                                    shown: app.category === "modes"
+
+                                    ModesPage {
+                                        palette: app.theme
+                                        prefs: app.store
+                                        strings: app.strings
+                                    }
+                                }
+
+                                LazyPage {
                                     shown: app.category === "wallpaper"
+                                    jumpTab: app.category === "wallpaper" ? app.jumpTab : ""
 
                                     WallpaperPage {
                                         palette: app.theme
@@ -798,16 +849,6 @@ Window {
                                         palette: app.theme
                                         prefs: app.store
                                         plugins: app.plugins
-                                        strings: app.strings
-                                    }
-                                }
-
-                                LazyPage {
-                                    shown: app.category === "colors"
-
-                                    ColorsPage {
-                                        palette: app.theme
-                                        prefs: app.store
                                         strings: app.strings
                                     }
                                 }

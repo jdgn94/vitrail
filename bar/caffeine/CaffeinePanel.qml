@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "caffeine.js" as Caffeine
@@ -36,18 +37,15 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.caffeine")
-            }
+        PopupHeader {
+            icon: "coffee"
+            title: root.t("bar.widget.caffeine")
+            badge: root.state.on
+                   ? (root.state.timed ? Caffeine.durationText(root.state.minutes, root.t) : root.t("bar.caffeine.untilOff"))
+                   : ""
+            tone: root.state.on ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -55,53 +53,74 @@ Item {
             }
         }
 
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
+            implicitHeight: controlsCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-            VitrailText {
-                objectName: "caffeineState"
+            ColumnLayout {
+                id: controlsCol
 
-                Layout.fillWidth: true
-                variant: "body"
-                wrapMode: Text.WordWrap
-                text: Caffeine.summary(root.caffeineOn, root.until, root.now, root.t)
-            }
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
 
-            VitrailSwitch {
-                objectName: "caffeineSwitch"
-
-                checked: root.state.on
-                foreground: VitrailTokens.color("foreground")
-                accent: VitrailTokens.color("primary")
-                onToggled: root.toggleRequested()
-            }
-        }
-
-        VitrailText {
-            Layout.fillWidth: true
-            variant: "label"
-            text: root.t("bar.caffeine.duration")
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("xs")
-
-            Repeater {
-                model: Caffeine.DURATIONS
-
-                delegate: VitrailButton {
-                    required property int modelData
-
-                    objectName: "duration-" + modelData
-
+                RowLayout {
                     Layout.fillWidth: true
-                    variant: root.defaultMinutes === modelData ? "tonal" : "plain"
-                    tone: "secondary"
-                    size: "sm"
-                    text: Caffeine.durationLabel(modelData, root.t)
-                    onClicked: root.durationRequested(modelData)
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailText {
+                        objectName: "caffeineState"
+
+                        Layout.fillWidth: true
+                        variant: "body"
+                        wrapMode: Text.WordWrap
+                        text: Caffeine.summary(root.caffeineOn, root.until, root.now, root.t)
+                    }
+
+                    VitrailSwitch {
+                        objectName: "caffeineSwitch"
+
+                        checked: root.state.on
+                        foreground: VitrailTokens.color("foreground")
+                        accent: VitrailTokens.color("primary")
+                        onToggled: root.toggleRequested()
+                    }
+                }
+
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    opacity: 0.72
+                    text: root.t("bar.caffeine.duration")
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: VitrailTokens.gap("xs")
+
+                    Repeater {
+                        model: Caffeine.DURATIONS
+
+                        delegate: VitrailButton {
+                            required property int modelData
+
+                            objectName: "duration-" + modelData
+
+                            Layout.fillWidth: true
+                            variant: root.defaultMinutes === modelData ? "tonal" : "plain"
+                            tone: "secondary"
+                            size: "sm"
+                            text: Caffeine.durationLabel(modelData, root.t)
+                            onClicked: root.durationRequested(modelData)
+                        }
+                    }
                 }
             }
         }
@@ -111,6 +130,7 @@ Item {
 
             Layout.fillWidth: true
             variant: "label"
+            opacity: 0.72
             wrapMode: Text.WordWrap
             text: root.t("bar.caffeine.state") + ": " + Caffeine.detail(root.inhibiting, root.t)
         }

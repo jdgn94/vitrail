@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "volume.js" as Volume
@@ -102,18 +103,17 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.volume")
-            }
+        PopupHeader {
+            icon: Volume.icon(root.snapshot)
+            title: root.t("bar.widget.volume")
+            badge: root.ready && root.sink
+                   ? (root.sink.muted
+                      ? root.t("bar.volume.mutedAt").replace("%1", Math.round(root.sink.volume))
+                      : Math.round(root.sink.volume) + "%")
+                   : ""
+            tone: root.ready && root.sink && !root.sink.muted ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -133,26 +133,43 @@ Item {
             text: root.t("bar.volume.unreadable")
         }
 
-        VolumeRow {
-            objectName: "master"
-
+        Rectangle {
             Layout.fillWidth: true
             visible: root.ready
-            size: "md"
-            name: root.sink ? root.sink.description : ""
-            glyph: "speaker"
-            muteGlyph: Volume.icon(root.snapshot)
-            volume: root.sink ? root.sink.volume : 0
-            muted: root.sink ? root.sink.muted : false
-            wheelStep: root.step
-            onVolumeRequested: function (value) { root.audioAction(Volume.volumeArgs("sink", value)) }
-            onMuteRequested: root.audioAction(Volume.muteArgs("sink"))
+            implicitHeight: master.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+            VolumeRow {
+                id: master
+
+                objectName: "master"
+
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                visible: root.ready
+                size: "md"
+                name: root.sink ? root.sink.description : ""
+                glyph: "speaker"
+                muteGlyph: Volume.icon(root.snapshot)
+                volume: root.sink ? root.sink.volume : 0
+                muted: root.sink ? root.sink.muted : false
+                wheelStep: root.step
+                onVolumeRequested: function (value) { root.audioAction(Volume.volumeArgs("sink", value)) }
+                onMuteRequested: root.audioAction(Volume.muteArgs("sink"))
+            }
         }
 
         VitrailText {
             Layout.fillWidth: true
             visible: root.ready
             variant: "label"
+            opacity: 0.72
             text: root.t("bar.volume.apps")
         }
 
@@ -162,6 +179,7 @@ Item {
             Layout.fillWidth: true
             visible: root.ready && root.streamIds.length === 0
             variant: "body"
+            opacity: 0.72
             text: root.t("bar.volume.noApps")
         }
 
@@ -180,105 +198,143 @@ Item {
                 id: rows
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.streamIds
 
-                    delegate: VolumeRow {
-                        id: line
+                    delegate: Rectangle {
+                        id: streamCard
 
                         required property string modelData
-                        readonly property var stream: root.streamById(line.modelData)
-
-                        objectName: "stream"
+                        readonly property var stream: root.streamById(streamCard.modelData)
 
                         Layout.fillWidth: true
-                        name: line.stream.app || ""
-                        iconSource: line.stream.icon ? root.iconPath(line.stream.icon) : ""
-                        glyph: "apps"
-                        muteGlyph: line.stream.muted ? "volume_off" : "volume_up"
-                        volume: line.stream.volume || 0
-                        muted: !!line.stream.muted
-                        wheelStep: root.step
-                        options: root.sinkOptions
-                        current: Volume.streamSink(line.stream)
-                        outputLabel: root.t("bar.volume.sendTo")
-                        onOutputOpened: root.refreshDeviceLists()
-                        onVolumeRequested: function (value) { root.audioAction(Volume.volumeArgs(line.stream.id, value)) }
-                        onMuteRequested: root.audioAction(Volume.muteArgs(line.stream.id))
-                        onOutputRequested: function (key) {
-                            var name = Volume.sinkName(root.snapshot, key)
-                            if (name !== "")
-                                root.audioAction(Volume.moveArgs(line.stream, name))
+                        implicitHeight: line.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                        radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                        color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                        border.width: 1
+                        border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+                        VolumeRow {
+                            id: line
+
+                            objectName: "stream"
+
+                            anchors.fill: parent
+                            anchors.leftMargin: VitrailTokens.gap("md")
+                            anchors.rightMargin: VitrailTokens.gap("md")
+                            anchors.topMargin: VitrailTokens.popup.cardPadY
+                            anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                            name: streamCard.stream.app || ""
+                            iconSource: streamCard.stream.icon ? root.iconPath(streamCard.stream.icon) : ""
+                            glyph: "apps"
+                            muteGlyph: streamCard.stream.muted ? "volume_off" : "volume_up"
+                            volume: streamCard.stream.volume || 0
+                            muted: !!streamCard.stream.muted
+                            wheelStep: root.step
+                            options: root.sinkOptions
+                            current: Volume.streamSink(streamCard.stream)
+                            outputLabel: root.t("bar.volume.sendTo")
+                            onOutputOpened: root.refreshDeviceLists()
+                            onVolumeRequested: function (value) { root.audioAction(Volume.volumeArgs(streamCard.stream.id, value)) }
+                            onMuteRequested: root.audioAction(Volume.muteArgs(streamCard.stream.id))
+                            onOutputRequested: function (key) {
+                                var name = Volume.sinkName(root.snapshot, key)
+                                if (name !== "")
+                                    root.audioAction(Volume.moveArgs(streamCard.stream, name))
+                            }
                         }
                     }
                 }
             }
         }
 
-        VitrailSelect {
-            id: outputSelect
-
-            objectName: "outputDevice"
-
+        Rectangle {
             Layout.fillWidth: true
-            visible: root.ready && root.outputOptions.length > 0
-            label: root.t("bar.volume.output")
-            options: root.outputOptions
-            current: root.activeOutput ? Volume.outputKey(root.activeOutput)
-                                       : (root.sink ? String(root.sink.id) : "")
-            onExpandedChanged: if (outputSelect.expanded) root.refreshDeviceLists()
-            onSelected: function (key) {
-                var entry = Volume.outputByKey(root.snapshot, key)
-                if (entry && entry.kind === "route") {
-                    // A port of the card: switch it, and its sink becomes the
-                    // default (vitrail.audio output).
-                    root.audioAction(["output", String(entry.device), String(entry.profile),
-                                      String(entry.profileName)])
-                    return
+            visible: root.ready && (root.outputOptions.length > 0 || root.sourceOptions.length > 0 || root.source !== null)
+            implicitHeight: devicesCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+            ColumnLayout {
+                id: devicesCol
+
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
+
+                VitrailSelect {
+                    id: outputSelect
+
+                    objectName: "outputDevice"
+
+                    Layout.fillWidth: true
+                    visible: root.ready && root.outputOptions.length > 0
+                    label: root.t("bar.volume.output")
+                    options: root.outputOptions
+                    current: root.activeOutput ? Volume.outputKey(root.activeOutput)
+                                               : (root.sink ? String(root.sink.id) : "")
+                    onExpandedChanged: if (outputSelect.expanded) root.refreshDeviceLists()
+                    onSelected: function (key) {
+                        var entry = Volume.outputByKey(root.snapshot, key)
+                        if (entry && entry.kind === "route") {
+                            // A port of the card: switch it, and its sink becomes the
+                            // default (vitrail.audio output).
+                            root.audioAction(["output", String(entry.device), String(entry.profile),
+                                              String(entry.profileName)])
+                            return
+                        }
+                        root.audioAction(Volume.defaultArgs(entry ? String(entry.sink) : key))
+                    }
                 }
-                root.audioAction(Volume.defaultArgs(entry ? String(entry.sink) : key))
-            }
-        }
 
-        VitrailSelect {
-            id: inputSelect
+                VitrailSelect {
+                    id: inputSelect
 
-            objectName: "inputDevice"
+                    objectName: "inputDevice"
 
-            Layout.fillWidth: true
-            visible: root.ready && root.sourceOptions.length > 0
-            label: root.t("bar.volume.input")
-            options: root.sourceOptions
-            current: root.source ? String(root.source.id) : ""
-            onExpandedChanged: if (inputSelect.expanded) root.refreshDeviceLists()
-            onSelected: function (key) { root.audioAction(Volume.defaultArgs(key)) }
-        }
+                    Layout.fillWidth: true
+                    visible: root.ready && root.sourceOptions.length > 0
+                    label: root.t("bar.volume.input")
+                    options: root.sourceOptions
+                    current: root.source ? String(root.source.id) : ""
+                    onExpandedChanged: if (inputSelect.expanded) root.refreshDeviceLists()
+                    onSelected: function (key) { root.audioAction(Volume.defaultArgs(key)) }
+                }
 
-        RowLayout {
-            objectName: "micRow"
+                RowLayout {
+                    objectName: "micRow"
 
-            Layout.fillWidth: true
-            visible: root.ready && root.source !== null
-            spacing: VitrailTokens.gap("sm")
+                    Layout.fillWidth: true
+                    visible: root.ready && root.source !== null
+                    spacing: VitrailTokens.gap("sm")
 
-            VitrailIcon {
-                icon: Volume.micIcon(root.snapshot)
-            }
+                    VitrailIcon {
+                        pixelSize: VitrailTokens.popup.cardIcon
+                        icon: Volume.micIcon(root.snapshot)
+                        tone: root.source && root.source.muted ? "error" : "muted"
+                    }
 
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "body"
-                elide: Text.ElideRight
-                text: root.t("bar.volume.muteMic")
-            }
+                    VitrailText {
+                        Layout.fillWidth: true
+                        variant: "body"
+                        elide: Text.ElideRight
+                        text: root.t("bar.volume.muteMic")
+                    }
 
-            VitrailSwitch {
-                objectName: "micMute"
+                    VitrailSwitch {
+                        objectName: "micMute"
 
-                checked: root.source ? root.source.muted : false
-                onToggled: root.audioAction(Volume.muteArgs("source"))
+                        checked: root.source ? root.source.muted : false
+                        onToggled: root.audioAction(Volume.muteArgs("source"))
+                    }
+                }
             }
         }
     }

@@ -4,6 +4,7 @@
 
 BarElementSection 1.0 BarElementSection.qml
 DisksBootList 1.0 DisksBootList.qml
+WorkspacesSettings 1.0 WorkspacesSettings.qml
 BrightnessSettings 1.0 BrightnessSettings.qml
 CaffeineSettings 1.0 CaffeineSettings.qml
 ClipboardBarSettings 1.0 ClipboardBarSettings.qml
@@ -15,6 +16,7 @@ DndSettings 1.0 DndSettings.qml
 DownloadsSettings 1.0 DownloadsSettings.qml
 HealthSettings 1.0 HealthSettings.qml
 MarketSettings 1.0 MarketSettings.qml
+ModesSettings 1.0 ModesSettings.qml
 NetUsageSettings 1.0 NetUsageSettings.qml
 NotesSettings 1.0 NotesSettings.qml
 PeripheralsSettings 1.0 PeripheralsSettings.qml

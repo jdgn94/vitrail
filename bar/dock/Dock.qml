@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import "../kit"
 import "dock.js" as Dock
 
@@ -11,6 +12,12 @@ Item {
 
     property var pinned: []
     property var windows: []
+    property var widgets: []
+    property var alerts: []
+    property bool notify: true
+    property date now: new Date()
+    property string language: "en"
+    property var clock: ({ format: "24h", amPm: true, dateFormat: "long", dateFormatCustom: "", style: "full", analogBg: "circle", analogHands: "classic", font: "", weight: "", italic: false })
     property string edge: "bottom"
     property bool attached: true
     // Docked into the screen frame (like the bar): the frame draws the band,
@@ -34,8 +41,14 @@ Item {
     readonly property var look: VitrailStyle.resolve("dock", root.attached ? "attached" : "floating")
     readonly property var metrics: VitrailTokens.dock
     readonly property bool vertical: Dock.vertical(root.edge)
-    readonly property var items: Dock.model(root.pinned, root.windows)
+    readonly property var items: Dock.model(root.pinned, root.windows, root.alerts)
     readonly property int count: root.items.length
+    readonly property var startWidgets: Dock.widgetsAt(root.widgets, "start")
+    readonly property var endWidgets: Dock.widgetsAt(root.widgets, "end")
+    readonly property bool hasStartClock: Dock.hasWidget(root.startWidgets, "clock")
+    readonly property bool hasEndClock: Dock.hasWidget(root.endWidgets, "clock")
+    readonly property int widgetCount: root.startWidgets.length + root.endWidgets.length
+    readonly property bool hasContent: root.count > 0 || root.widgetCount > 0
     readonly property bool shown: Dock.shown(root.autohide, root.revealed, root.forceShown || root.dragging)
     property real progress: root.shown ? 1 : 0
     readonly property real pad: VitrailTokens.gap(root.metrics.pad)
@@ -54,8 +67,8 @@ Item {
     signal reordered(string text)
     signal hovered(var item, bool on)
 
-    implicitWidth: root.contentWidth + 2 * root.pad
-    implicitHeight: root.contentHeight + 2 * root.pad
+    implicitWidth: (root.hasContent ? dockStrip.implicitWidth : root.cell) + 2 * root.pad
+    implicitHeight: (root.hasContent ? dockStrip.implicitHeight : root.cell) + 2 * root.pad
 
     Behavior on progress {
         NumberAnimation { duration: VitrailTokens.duration(root.look.motion); easing.type: Easing.OutCubic }
@@ -89,55 +102,119 @@ Item {
         opacityLevel: root.opacityLevel
     }
 
-    Grid {
-        id: grid
+    GridLayout {
+        id: dockStrip
 
         x: root.pad
         y: root.pad
-        columns: root.vertical ? 1 : Math.max(1, root.count)
-        rows: root.vertical ? Math.max(1, root.count) : 1
-        flow: root.vertical ? Grid.TopToBottom : Grid.LeftToRight
-        rowSpacing: root.gap
+        columns: root.vertical ? 1 : 5
+        rows: root.vertical ? 5 : 1
         columnSpacing: root.gap
+        rowSpacing: root.gap
 
-        Repeater {
-            model: root.items
+        DockClock {
+            id: startClock
 
-            delegate: DockApp {
-                id: tile
+            objectName: "dockClockStart"
+            visible: root.hasStartClock
+            Layout.alignment: Qt.AlignCenter
+            now: root.now
+            language: root.language
+            clock: root.clock
+            cellSize: root.cell
+            vertical: root.vertical
+            tooltipOriginX: root.tooltipOriginX
+            tooltipOriginY: root.tooltipOriginY
+            onHoverChanged: function (on) { root.hovered(startClock, on) }
+        }
 
-                required property var modelData
-                required property int index
+        Rectangle {
+            objectName: "dockStartDivider"
+            visible: root.hasStartClock && root.count > 0
+            Layout.alignment: Qt.AlignCenter
+            implicitWidth: root.vertical ? Math.round(root.cell * 0.6) : 1
+            implicitHeight: root.vertical ? 1 : Math.round(root.cell * 0.6)
+            color: VitrailTokens.solid("foreground", 0.18)
+        }
 
-                objectName: "dockItem." + modelData.key
-                app: modelData
-                slot: index
-                iconSize: root.metrics.icon
-                iconSource: root.iconProvider && modelData.icon ? root.iconProvider(modelData.icon) : ""
-                tooltipOriginX: root.tooltipOriginX
-                tooltipOriginY: root.tooltipOriginY
-                cellSize: root.cell
-                step: root.cell + root.gap
-                count: root.count
-                edge: root.edge
-                magnify: root.magnify
-                magnifyRange: root.magnifyRange
-                magnifyScale: root.magnifyScale
-                hoveredIndex: root.hoveredIndex
-                pinned: modelData.kind === "pinned"
-                strings: root.strings
-                onClicked: root.activate(modelData, tile)
-                onHoverChanged: function (on) {
-                    if (on)
-                        root.hoveredIndex = tile.index
-                    else if (root.hoveredIndex === tile.index)
-                        root.hoveredIndex = -1
-                    root.hovered(tile, on)
+        Grid {
+            id: grid
+
+            visible: root.count > 0
+            Layout.alignment: Qt.AlignCenter
+            Layout.preferredWidth: root.contentWidth
+            Layout.preferredHeight: root.contentHeight
+            columns: root.vertical ? 1 : Math.max(1, root.count)
+            rows: root.vertical ? Math.max(1, root.count) : 1
+            flow: root.vertical ? Grid.TopToBottom : Grid.LeftToRight
+            rowSpacing: root.gap
+            columnSpacing: root.gap
+
+            Repeater {
+                model: root.items
+
+                delegate: DockApp {
+                    id: tile
+
+                    required property var modelData
+                    required property int index
+
+                    objectName: "dockItem." + modelData.key
+                    app: modelData
+                    slot: index
+                    iconSize: root.metrics.icon
+                    iconSource: root.iconProvider && modelData.icon ? root.iconProvider(modelData.icon) : ""
+                    tooltipOriginX: root.tooltipOriginX
+                    tooltipOriginY: root.tooltipOriginY
+                    cellSize: root.cell
+                    step: root.cell + root.gap
+                    count: root.count
+                    edge: root.edge
+                    magnify: root.magnify
+                    magnifyRange: root.magnifyRange
+                    magnifyScale: root.magnifyScale
+                    hoveredIndex: root.hoveredIndex
+                    pinned: modelData.kind === "pinned"
+                    notify: root.notify
+                    strings: root.strings
+                    onClicked: root.activate(modelData, tile)
+                    onHoverChanged: function (on) {
+                        if (on)
+                            root.hoveredIndex = tile.index
+                        else if (root.hoveredIndex === tile.index)
+                            root.hoveredIndex = -1
+                        root.hovered(tile, on)
+                    }
+                    onDragStarted: root.dragging = true
+                    onDragEnded: root.dragging = false
+                    onDragFinished: function (from, to) { root.movePinned(from, to) }
                 }
-                onDragStarted: root.dragging = true
-                onDragEnded: root.dragging = false
-                onDragFinished: function (from, to) { root.movePinned(from, to) }
             }
+        }
+
+        Rectangle {
+            objectName: "dockEndDivider"
+            visible: root.hasEndClock && (root.count > 0 || root.hasStartClock)
+            Layout.alignment: Qt.AlignCenter
+            implicitWidth: root.vertical ? Math.round(root.cell * 0.6) : 1
+            implicitHeight: root.vertical ? 1 : Math.round(root.cell * 0.6)
+            color: VitrailTokens.solid("foreground", 0.18)
+        }
+
+        DockClock {
+            id: endClock
+
+            objectName: "dockClockEnd"
+            visible: root.hasEndClock
+            Layout.alignment: Qt.AlignCenter
+            now: root.now
+            language: root.language
+            clock: root.clock
+            cellSize: root.cell
+            vertical: root.vertical
+            tooltipOriginX: root.tooltipOriginX
+            tooltipOriginY: root.tooltipOriginY
+            onHoverChanged: function (on) { root.hovered(endClock, on) }
         }
     }
 }

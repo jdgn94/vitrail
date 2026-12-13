@@ -26,6 +26,7 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "output", icon: "speaker", label: page.t("sound.tab.output") },
                 { key: "input", icon: "mic", label: page.t("sound.tab.input") }

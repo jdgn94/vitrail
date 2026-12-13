@@ -10,6 +10,18 @@ Código en `bar-foundation`. Verificar con el bar corriendo:
 
 - [ ] Con "Solo cuando está activo" el botón sigue visible mientras haya datos; ejecutar `chmod a-w ~/.cache/vitrail` y esperar un minuto tras caducar la caché (5 min): el botón desaparece; restaurar permisos y reaparece.
 
+## Workspaces en bloques (2026-12-05)
+
+Código en `bar/workspaces`. Con la barra corriendo y varias ventanas en workspaces distintos:
+
+- [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje de Workspaces: aparecen "Mínimo visible", "Espacios navegables", "Flechas entre bloques", "Espacio vacío", "Espacio con una aplicación" y "Sistema de numeración"; no aparece "Solo cuando está activo".
+- [ ] Con el mínimo en 5 y los workspaces 1, 2 y 8 ocupados, el bloque 1 muestra 1–8 (3–7 vacíos); el 9 y el 10 no aparecen.
+- [ ] La flecha siguiente pasa a 11–15; desde el último bloque (41–50 con 50 navegables) la flecha siguiente vuelve al primero, y la anterior desde el primero va al último.
+- [ ] Cambiar de workspace con el teclado (por ejemplo a 12) hace que la barra muestre el bloque 11–20 y resalte el 12; con las flechas ocultas el bloque sigue al workspace activo.
+- [ ] "Espacio vacío: Nada" deja cada slot vacío como un punto pequeño (gris si está vacío, de acento si tiene app); "Con una aplicación: Número" cambia el icono por el número; "Nada" deja el punto en lugar del icono.
+- [ ] "Sistema de numeración: Japonés" escribe 一, 二… y 十一; "Romano" escribe I, II…; un workspace con nombre propio conserva su nombre.
+- [ ] Un slot vacío se puede clicar: Hyprland cambia a ese workspace (y lo crea si no existía).
+
 ## Volume bar element (2026-11-21)
 
 Código en `bar-volume-ui`. Con la barra corriendo, una aplicación reproduciendo sonido (un vídeo o `mpv`) y una segunda salida (auriculares, HDMI o USB):

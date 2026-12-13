@@ -37,8 +37,8 @@ QtObject {
     property string muted: ""
     property string urgent: ""
 
-    // { nid, summary, body, appName, icon, image, arrived, expired,
-    //   conversation, urgent, acted } rows.
+    // { nid, summary, body, appName, desktopEntry, icon, image, arrived,
+    //   expired, conversation, urgent, acted, seen } rows.
     property ListModel history: ListModel {}
     // { nid } rows; `byId` resolves the live notifications.
     property ListModel shown: ListModel {}
@@ -52,6 +52,8 @@ QtObject {
     property var stats: ({})
     // Bumped whenever what the store keeps changes (the shell writes it).
     property int revision: 0
+    // Bumped whenever the unseen notification set may have changed.
+    property int alertRevision: 0
 
     // A card was snoozed: the shell remembers it and wakes it at `until`.
     signal snoozed(var row, real until)
@@ -70,6 +72,7 @@ QtObject {
             summary: notification.summary || "",
             body: notification.body || "",
             appName: app,
+            desktopEntry: notification.desktopEntry || "",
             // The icon the card resolves: the app's own, else its entry, and a
             // notification image as the last resort.
             icon: notification.appIcon || notification.desktopEntry || "",
@@ -78,12 +81,14 @@ QtObject {
             expired: false,
             conversation: Notifications.conversation(notification),
             urgent: isUrgent,
-            acted: false
+            acted: false,
+            seen: false
         })
         while (root.history.count > root.limit)
             root.history.remove(root.history.count - 1)
         root.count(app, 0)
         root.revision++
+        root.alertRevision++
         if (root.panelOpen || Notifications.muted(app, root.muted)
                 || (root.dnd && !(isUrgent && root.urgentBypass)))
             return
@@ -102,15 +107,18 @@ QtObject {
         if (at >= 0)
             root.waiting.splice(at, 1)
         root.removeFrom(root.shown, id)
+        var historyChanged = false
         if (ranOut) {
             root.markExpired(id)
         } else {
             var row = root.row(id)
-            root.removeFrom(root.history, id)
+            historyChanged = root.removeFrom(root.history, id)
             if (row)
                 root.count(row.appName, 1)
         }
         root.revision++
+        if (historyChanged)
+            root.alertRevision++
         root.pump()
     }
 
@@ -158,8 +166,10 @@ QtObject {
         if (at >= 0)
             root.waiting.splice(at, 1)
         root.removeFrom(root.shown, id)
-        root.removeFrom(root.history, id)
+        var historyChanged = root.removeFrom(root.history, id)
         root.revision++
+        if (historyChanged)
+            root.alertRevision++
         root.pump()
     }
 
@@ -190,8 +200,9 @@ QtObject {
             if (row.nid === id)
                 return {
                     nid: row.nid, summary: row.summary, body: row.body, appName: row.appName,
-                    icon: row.icon, image: row.image, arrived: row.arrived, expired: row.expired,
-                    conversation: row.conversation, urgent: row.urgent, acted: row.acted
+                    desktopEntry: row.desktopEntry || "", icon: row.icon, image: row.image,
+                    arrived: row.arrived, expired: row.expired, conversation: row.conversation,
+                    urgent: row.urgent, acted: row.acted
                 }
         }
         return null
@@ -208,6 +219,7 @@ QtObject {
             root.history.setProperty(i, "acted", true)
             root.count(row.appName, 1)
             root.revision++
+            root.alertRevision++
             return
         }
     }
@@ -243,7 +255,8 @@ QtObject {
             var row = root.history.get(i)
             rows.push({
                 arrived: row.arrived, summary: row.summary, body: row.body, appName: row.appName,
-                icon: row.icon, image: Notifications.persistedImage(row.image), conversation: row.conversation,
+                desktopEntry: row.desktopEntry || "", icon: row.icon,
+                image: Notifications.persistedImage(row.image), conversation: row.conversation,
                 urgent: row.urgent, acted: row.acted
             })
         }
@@ -261,26 +274,101 @@ QtObject {
                 summary: row.summary || "",
                 body: row.body || "",
                 appName: row.appName || "",
+                desktopEntry: row.desktopEntry || "",
                 icon: row.icon || "",
                 image: Notifications.persistedImage(row.image),
                 arrived: row.arrived || Date.now(),
                 expired: true,
                 conversation: row.conversation || "",
                 urgent: row.urgent === true,
-                acted: row.acted === true
+                acted: row.acted === true,
+                seen: true
             })
         }
         root.stats = (document && document.stats) || ({})
         root.revision++
+        root.alertRevision++
+    }
+
+    function unseenRows() {
+        var rows = []
+        for (var i = 0; i < root.history.count; i++) {
+            var row = root.history.get(i)
+            if (row.seen === true || row.acted === true)
+                continue
+            rows.push({
+                nid: row.nid,
+                appName: row.appName || "",
+                desktopEntry: row.desktopEntry || "",
+                icon: row.icon || "",
+                urgent: row.urgent === true
+            })
+        }
+        return rows
+    }
+
+    function markSeenForKeys(candidates, desktopEntries) {
+        if (!candidates || !candidates.length)
+            return
+        var targetKeys = []
+        var base = {}
+        var seen = {}
+        for (var i = 0; i < candidates.length; i++) {
+            var key = Notifications.appKey(candidates[i])
+            if (key !== "" && !seen[key]) {
+                seen[key] = true
+                base[key] = true
+                targetKeys.push(key)
+            }
+        }
+        if (targetKeys.length === 0)
+            return
+        if (desktopEntries && desktopEntries.length) {
+            for (var j = 0; j < desktopEntries.length; j++) {
+                var entry = desktopEntries[j]
+                if (!entry)
+                    continue
+                var matches = base[Notifications.appKey(entry.id)]
+                    || base[Notifications.appKey(entry.startupClass)]
+                    || base[Notifications.appKey(entry.name)]
+                    || (Notifications.isIconName(entry.icon) && base[Notifications.appKey(entry.icon)])
+                if (!matches)
+                    continue
+                var fields = [entry.id, entry.startupClass, entry.name]
+                if (Notifications.isIconName(entry.icon))
+                    fields.push(entry.icon)
+                for (var f = 0; f < fields.length; f++) {
+                    var ek = Notifications.appKey(fields[f])
+                    if (ek !== "" && !seen[ek]) {
+                        seen[ek] = true
+                        targetKeys.push(ek)
+                    }
+                }
+            }
+        }
+        var changed = false
+        for (var r = 0; r < root.history.count; r++) {
+            var row = root.history.get(r)
+            if (row.seen === true)
+                continue
+            var rowKeys = Notifications.rowKeys(row, desktopEntries)
+            if (Notifications.matchesAny(rowKeys, targetKeys)) {
+                root.history.setProperty(r, "seen", true)
+                changed = true
+            }
+        }
+        if (changed)
+            root.alertRevision++
     }
 
     function removeFrom(model, id) {
         for (var i = 0; i < model.count; i++) {
             if (model.get(i).nid === id) {
                 model.remove(i)
-                return
+                return true
             }
         }
+        return false
     }
 
     function pump() {

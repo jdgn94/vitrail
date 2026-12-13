@@ -554,4 +554,181 @@ TestCase {
         compare(mode.canRedo, false)
         verify(layoutSpy.count >= 6)
     }
+
+    function test_right_drawer_is_vertically_centered_with_desktop_preview() {
+        var mode = makeMode()
+        var topBar = findChild(mode, "studioTopBar")
+        var desktopFrame = findChild(mode, "studioDesktopFrame")
+        var tools = [
+            { key: "style", drawer: findChild(mode, "studioStyleDrawer") },
+            { key: "bar", drawer: findChild(mode, "studioBarDrawer") },
+            { key: "widgets", drawer: findChild(mode, "studioWidgetsDrawer") },
+            { key: "dock", drawer: findChild(mode, "studioDockDrawer") }
+        ]
+
+        for (var i = 0; i < tools.length; i++) {
+            var spec = tools[i]
+            verify(spec.drawer !== null)
+            clickItem(findChild(topBar, "studioTool-" + spec.key))
+            tryVerify(function () {
+                var pos = desktopFrame.mapToItem(mode, 0, 0)
+                var dCenter = spec.drawer.y + spec.drawer.height / 2
+                var fCenter = pos.y + desktopFrame.height / 2
+                return spec.drawer.visible && spec.drawer.opacity === 1
+                       && pos.x + desktopFrame.width <= spec.drawer.x
+                       && Math.abs(dCenter - fCenter) <= 8
+            }, 1500)
+
+            var frameGlobal = desktopFrame.mapToItem(mode, 0, 0)
+            var drawerCenterY = spec.drawer.y + spec.drawer.height / 2
+            var desktopCenterY = frameGlobal.y + desktopFrame.height / 2
+            verify(Math.abs(drawerCenterY - desktopCenterY) <= 8,
+                   spec.key + " drawerCenterY=" + drawerCenterY + " desktopCenterY=" + desktopCenterY)
+            verify(spec.drawer.y >= topBar.y + topBar.height,
+                   spec.key + " drawer overlaps topBar")
+            verify(frameGlobal.x + desktopFrame.width <= spec.drawer.x,
+                   spec.key + " desktopFrame overlaps drawer")
+            verify(desktopFrame.x + desktopFrame.width <= spec.drawer.x)
+        }
+    }
+
+    function test_widgets_can_be_freely_resized_width_and_height_independently() {
+        var mode = makeMode({ layoutText: "" })
+        var layoutSpy = watch(mode, "layoutChanged")
+
+        mode.addWidget("weather")
+        waitForRendering(mode)
+        mode.selectWidget("weather")
+
+        var desktopFrame = findChild(mode, "studioDesktopFrame")
+        var widgetsDrawer = findChild(mode, "studioWidgetsDrawer")
+        var placedCard = findChild(mode, "desktopEditWidget.weather")
+        verify(desktopFrame !== null)
+        verify(widgetsDrawer !== null)
+        verify(placedCard !== null)
+
+        tryVerify(function () {
+            var pos = desktopFrame.mapToItem(mode, 0, 0)
+            return widgetsDrawer.visible && widgetsDrawer.opacity === 1
+                   && pos.x + desktopFrame.width <= widgetsDrawer.x
+        }, 1500)
+        wait(250)
+        waitForRendering(mode)
+
+        var handleBR = findChild(placedCard, "desktopResizeHandle")
+        var handleR = findChild(placedCard, "desktopResizeRight")
+        var handleB = findChild(placedCard, "desktopResizeBottom")
+        var handleL = findChild(placedCard, "desktopResizeLeft")
+        var handleT = findChild(placedCard, "desktopResizeTop")
+        verify(handleBR !== null && handleBR.visible)
+        verify(handleR !== null && handleR.visible)
+        verify(handleB !== null && handleB.visible)
+        verify(handleL !== null && handleL.visible)
+        verify(handleT !== null && handleT.visible)
+
+        var defaultRatio = placedCard.width / Math.max(1, placedCard.height)
+
+        mode.setDimensions("weather", 420, 260)
+        waitForRendering(mode)
+
+        var expectedW = Math.min(desktopFrame.width, Math.max(48, Math.round(420 * desktopFrame.desktopScale)))
+        var expectedH = Math.min(desktopFrame.height, Math.max(40, Math.round(260 * desktopFrame.desktopScale)))
+        compare(placedCard.width, expectedW)
+        compare(placedCard.height, expectedH)
+        verify(Math.abs((placedCard.width / placedCard.height) - (420 / 260)) < 0.05)
+
+        var docWidgets = Layouts.effective(
+            layoutSpy.signalArguments[layoutSpy.count - 1][1],
+            "DP-1", null, "desktop", mode.sync).widgets
+        compare(docWidgets[0].w, 420)
+        compare(docWidgets[0].h, 260)
+
+        // Tall & narrow independent aspect ratio (different from uniform scale)
+        mode.setDimensions("weather", 200, 400)
+        waitForRendering(mode)
+        expectedW = Math.min(desktopFrame.width, Math.max(48, Math.round(200 * desktopFrame.desktopScale)))
+        expectedH = Math.min(desktopFrame.height, Math.max(40, Math.round(400 * desktopFrame.desktopScale)))
+        compare(placedCard.width, expectedW)
+        compare(placedCard.height, expectedH)
+        verify(placedCard.height > placedCard.width)
+        verify(Math.abs((placedCard.width / placedCard.height) - defaultRatio) > 0.2)
+
+        // Atomic position + free dimensions
+        mode.setFreeGeometry("weather", 80, 60, 180, 110, desktopFrame.width, desktopFrame.height)
+        waitForRendering(mode)
+        var afterFree = Layouts.effective(
+            layoutSpy.signalArguments[layoutSpy.count - 1][1],
+            "DP-1", null, "desktop", mode.sync).widgets
+        compare(afterFree[0].w, Math.round(180 / Math.max(0.1, desktopFrame.desktopScale)))
+        compare(afterFree[0].h, Math.round(110 / Math.max(0.1, desktopFrame.desktopScale)))
+        verify(Math.abs(afterFree[0].x - (80 / desktopFrame.width)) < 0.01)
+        verify(Math.abs(afterFree[0].y - (60 / desktopFrame.height)) < 0.01)
+    }
+
+    function test_right_drawer_emerges_from_behind_desktop_preview_and_sits_close() {
+        var sizes = [
+            { width: 1240, height: 780 },
+            { width: 1600, height: 900 }
+        ]
+        for (var s = 0; s < sizes.length; s++) {
+            var mode = makeMode(sizes[s])
+            var topBar = findChild(mode, "studioTopBar")
+            var workspaceArea = findChild(mode, "studioWorkspaceArea")
+            var desktopFrame = findChild(mode, "studioDesktopFrame")
+            verify(topBar !== null)
+            verify(workspaceArea !== null)
+            verify(desktopFrame !== null)
+
+            var drawers = [
+                findChild(mode, "studioWidgetsDrawer"),
+                findChild(mode, "studioBarDrawer"),
+                findChild(mode, "studioDockDrawer"),
+                findChild(mode, "studioStyleDrawer"),
+                findChild(mode, "studioNotifOsdDrawer")
+            ]
+
+            var closedFrameGlobal = desktopFrame.mapToItem(mode, 0, 0)
+            for (var d = 0; d < drawers.length; d++) {
+                var drawerItem = drawers[d]
+                verify(drawerItem !== null)
+                verify(drawerItem.z < workspaceArea.z,
+                       drawerItem.objectName + " z=" + drawerItem.z + " must be < workspaceArea.z=" + workspaceArea.z)
+                verify(drawerItem.x >= closedFrameGlobal.x,
+                       drawerItem.objectName + " closed x=" + drawerItem.x + " < frameGlobal.x=" + closedFrameGlobal.x)
+                verify(drawerItem.x + drawerItem.width <= closedFrameGlobal.x + desktopFrame.width,
+                       drawerItem.objectName + " closed right edge exceeds frameGlobal right")
+            }
+
+            var tools = [
+                { key: "dock", drawer: findChild(mode, "studioDockDrawer") },
+                { key: "style", drawer: findChild(mode, "studioStyleDrawer") }
+            ]
+            for (var t = 0; t < tools.length; t++) {
+                var spec = tools[t]
+                clickItem(findChild(topBar, "studioTool-" + spec.key))
+                tryVerify(function () {
+                    return spec.drawer.slideProgress === 1 && spec.drawer.visible && spec.drawer.opacity === 1
+                }, 1500)
+                waitForRendering(mode)
+
+                var frameGlobal = desktopFrame.mapToItem(mode, 0, 0)
+                var gapToPreview = spec.drawer.x - (frameGlobal.x + desktopFrame.width)
+                verify(Math.abs(gapToPreview - VitrailTokens.gap("md")) <= 2,
+                       sizes[s].width + " " + spec.key + " gapToPreview=" + gapToPreview)
+
+                var leftMargin = frameGlobal.x - workspaceArea.x
+                var rightEdgeLimit = mode.width - mode.rightReservedWidth - VitrailTokens.gap("md")
+                var rightMargin = rightEdgeLimit - (spec.drawer.x + spec.drawer.width)
+                verify(Math.abs(leftMargin - rightMargin) <= 4,
+                       sizes[s].width + " " + spec.key + " leftMargin=" + leftMargin + " rightMargin=" + rightMargin)
+
+                verify(spec.drawer.y >= topBar.y + topBar.height,
+                       spec.key + " overlaps topBar")
+                verify(spec.drawer.x >= frameGlobal.x + desktopFrame.width,
+                       spec.key + " overlaps desktopFrame")
+                verify(spec.drawer.x + spec.drawer.width <= mode.width - mode.rightReservedWidth,
+                       spec.key + " overlaps right edge strips")
+            }
+        }
+    }
 }

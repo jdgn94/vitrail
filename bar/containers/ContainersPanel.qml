@@ -35,8 +35,8 @@ Item {
     readonly property var rows: Containers.ordered(root.snapshot, root.pinned)
     readonly property string engineError: root.ready && root.engine !== ""
                                             && root.snapshot.error ? String(root.snapshot.error) : ""
-    // About four cards fit before the list starts to scroll.
-    readonly property real listMax: VitrailTokens.size("display") * 16
+    // About three cards fit before the list starts to scroll.
+    readonly property real listMax: VitrailTokens.size("display") * 10
 
     function t(key) {
         var value = root.strings[key]
@@ -51,25 +51,24 @@ Item {
         return health === "" ? label : label + " · " + root.t(health)
     }
 
-    implicitWidth: VitrailTokens.size("display") * 25
+    implicitWidth: 380
     implicitHeight: body.implicitHeight
 
     ColumnLayout {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.containers")
-            }
+        PopupHeader {
+            icon: "deployed_code"
+            title: root.t("bar.widget.containers")
+            subtitle: root.engine !== "" ? root.engine : ""
+            badge: root.ready && root.engine !== "" && root.rows.length > 0
+                   ? String(Containers.count(root.snapshot)) + "/" + String(root.rows.length)
+                   : ""
+            tone: root.ready && root.engine !== "" && Containers.count(root.snapshot) > 0
+                  ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -123,7 +122,7 @@ Item {
                 id: cards
 
                 width: list.width
-                spacing: VitrailTokens.gap("sm")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.rows

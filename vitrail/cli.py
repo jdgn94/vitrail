@@ -73,8 +73,14 @@ def _parser() -> argparse.ArgumentParser:
     style_actions.add_parser("show", help="print the current style")
 
     paper = sub.add_parser("wallpaper", help="theme the wallpaper or rotate to the next one")
-    paper.add_argument("action", choices=("apply", "next", "sync", "import", "show", "stop", "status", "pick"))
+    paper.add_argument(
+        "action",
+        choices=("apply", "next", "sync", "import", "show", "stop", "status", "pick", "schemes"),
+    )
     paper.add_argument("paths", nargs="*", help="import: files or folders to add; pick: the wallpaper to show")
+    paper.add_argument(
+        "--unique", action="store_true", help="import: name bundled copies after their content (vitrail-<slug>-<hash>)"
+    )
     paper.add_argument("--force", action="store_true", help="apply: extract even if unchanged")
 
     mode = sub.add_parser("theme", help="apply light or dark to GTK, Qt and Hyprland")
@@ -219,15 +225,27 @@ def _config_home() -> Path:
 
 def _wallpaper(args: argparse.Namespace) -> int:
     settings = prefs.config_dir()
+    cache = colors.cache_dir()
     if args.action == "sync":
-        imported, removed = wallpaper.sync(settings)
+        imported, removed = wallpaper.sync(settings, cache=cache)
         _say(f"Wallpapers: {len(imported)} imported, {len(removed)} removed")
         return 0
     if args.action == "import":
-        folders = wallpaper.ensure_folders(wallpaper.library(prefs.read_prefs(settings), settings))
-        added = wallpaper.import_paths(folders, [Path(path).expanduser() for path in args.paths], say=_say)
+        stored = prefs.read_prefs(settings)
+        folders = wallpaper.ensure_folders(wallpaper.library(stored, settings))
+        added = wallpaper.import_paths(
+            folders, [Path(path).expanduser() for path in args.paths], say=_say, unique=args.unique
+        )
         for path in added:
             _say(f"  {path}")
+        scheme, contrast = colors.scheme_settings(stored)
+        wallpaper.publish_colors(
+            folders,
+            cache,
+            scheme=scheme,
+            contrast=contrast,
+            seed=wallpaper.palette_seed(wallpaper.system_color(stored)),
+        )
         _say(f"Wallpapers: {len(added)} imported")
         return 0
     if args.action == "next":
@@ -244,7 +262,6 @@ def _wallpaper(args: argparse.Namespace) -> int:
             return 1
         _say(f"Wallpaper: {chosen}")
         return 0
-    cache = colors.cache_dir()
     if args.action == "show":
         chosen = prefs.read_prefs(settings)
         path = chosen.get("wallpaper", "")
@@ -274,6 +291,9 @@ def _wallpaper(args: argparse.Namespace) -> int:
     if args.action == "status":
         state = wallpaperd.read_state(cache)
         _say(json.dumps(state) if state else "Wallpaper: nothing displayed")
+        return 0
+    if args.action == "schemes":
+        wallpaper.ensure_schemes(settings, cache)
         return 0
     try:
         themed = wallpaper.apply(settings, colors.cache_dir(), force=args.force, say=_say)

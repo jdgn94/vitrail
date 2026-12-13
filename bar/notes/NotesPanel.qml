@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "notesbar.js" as NotesBar
@@ -46,18 +47,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.notes")
-            }
+        PopupHeader {
+            icon: "edit_note"
+            title: root.t("bar.widget.notes")
+            badge: root.count > 0 ? String(root.count) : ""
+            tone: root.count > 0 ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -87,12 +83,12 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("xs")
+            spacing: VitrailTokens.popup.cardGap
 
             Repeater {
                 model: root.shown
 
-                delegate: RowLayout {
+                delegate: Rectangle {
                     id: row
 
                     required property var modelData
@@ -101,24 +97,39 @@ Item {
                     objectName: "notesRow"
 
                     Layout.fillWidth: true
-                    spacing: VitrailTokens.gap("xs")
+                    implicitHeight: noteContent.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                    radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                    color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                    border.width: 1
+                    border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-                    VitrailButton {
-                        objectName: "notesOpen" + row.index
+                    RowLayout {
+                        id: noteContent
 
-                        Layout.fillWidth: true
-                        variant: "text"
-                        icon: "edit_note"
-                        text: NotesBar.title(row.modelData.text)
-                        onClicked: root.noteOpenRequested()
-                    }
+                        anchors.fill: parent
+                        anchors.leftMargin: VitrailTokens.gap("sm")
+                        anchors.rightMargin: VitrailTokens.gap("md")
+                        anchors.topMargin: VitrailTokens.popup.cardPadY
+                        anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                        spacing: VitrailTokens.gap("xs")
 
-                    VitrailText {
-                        objectName: "notesAge" + row.index
+                        VitrailButton {
+                            objectName: "notesOpen" + row.index
 
-                        variant: "label"
-                        opacity: 0.7
-                        text: NotesBar.ageText(row.modelData.at, root.now, root.strings)
+                            Layout.fillWidth: true
+                            variant: "text"
+                            icon: "edit_note"
+                            text: NotesBar.title(row.modelData.text)
+                            onClicked: root.noteOpenRequested()
+                        }
+
+                        VitrailText {
+                            objectName: "notesAge" + row.index
+
+                            variant: "label"
+                            opacity: 0.7
+                            text: NotesBar.ageText(row.modelData.at, root.now, root.strings)
+                        }
                     }
                 }
             }

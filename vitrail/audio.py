@@ -569,6 +569,31 @@ def move_stream(stream: int, sink: str, *, run: Runner = run_text) -> dict:
     return {"ok": True, "action": "move-stream", "stream": stream, "sink": str(sink)}
 
 
+def _sink_for_device(dump_text: str, device: int, suffix: str) -> str | None:
+    """Return the sink `node.name` owned by `device` matching `suffix`, or None."""
+    try:
+        data = json.loads(dump_text)
+    except ValueError:
+        return None
+    if not isinstance(data, list):
+        return None
+    target = int(device)
+    fallback: str | None = None
+    for obj in data:
+        if not isinstance(obj, dict):
+            continue
+        props = _props(obj)
+        device_id = props.get("device.id")
+        if props.get("media.class") != SINK_CLASS or isinstance(device_id, bool) or device_id != target:
+            continue
+        node_name = str(props.get("node.name") or "")
+        if node_name == suffix or node_name.endswith("." + suffix):
+            return node_name
+        if fallback is None and node_name.endswith(suffix):
+            fallback = node_name
+    return fallback
+
+
 def set_output(device: int, profile: int, name: str, *, run: Runner = run_text) -> dict:
     """Switch a card's output port (`wpctl set-profile`) and make the sink it
     exposes the default one. `name` is the profile's name
@@ -577,13 +602,27 @@ def set_output(device: int, profile: int, name: str, *, run: Runner = run_text) 
         return _unsupported("set-output", "wpctl", "wireplumber")
     suffix = _profile_suffix(name)
     for _attempt in range(10):
-        listing = run(["pactl", "list", "short", "sinks"]) or ""
-        for line in listing.splitlines():
-            fields = line.split("\t")
-            if len(fields) >= 2 and fields[1].endswith(suffix):
-                if run(["pactl", "set-default-sink", fields[1]]) is None:
-                    return _unsupported("set-output", "pactl", "libpulse")
-                return {"ok": True, "action": "set-output", "device": int(device), "profile": name, "sink": fields[1]}
+        sink: str | None = None
+        dump = run(["pw-dump"])
+        valid_dump = False
+        if dump is not None:
+            try:
+                valid_dump = isinstance(json.loads(dump), list)
+            except ValueError:
+                valid_dump = False
+        if valid_dump and dump is not None:
+            sink = _sink_for_device(dump, int(device), suffix)
+        else:
+            listing = run(["pactl", "list", "short", "sinks"]) or ""
+            for line in listing.splitlines():
+                fields = line.split("\t")
+                if len(fields) >= 2 and fields[1].endswith(suffix):
+                    sink = fields[1]
+                    break
+        if sink is not None:
+            if run(["pactl", "set-default-sink", sink]) is None:
+                return _unsupported("set-output", "pactl", "libpulse")
+            return {"ok": True, "action": "set-output", "device": int(device), "profile": name, "sink": sink}
         time.sleep(0.1)
     return {
         "ok": False,

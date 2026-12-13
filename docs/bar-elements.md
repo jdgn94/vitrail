@@ -119,7 +119,7 @@ element's data reader on while its tab is on screen, even when the element is
 not in the bar. The list and its order are `dashboardWidgets` in `bar.ini`;
 empty means the dashboard's own five. The settings list
 keeps the widgets that are on first, a divider, then the ones that are off; a
-shown row reorders by dragging its grip (the arrows stay as the keyboard path).
+shown row reorders by dragging its grip.
 
 ## The Bar category (Settings)
 

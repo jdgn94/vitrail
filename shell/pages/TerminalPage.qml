@@ -26,6 +26,7 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "tabs", icon: "tab", label: page.t("terminal.section.tabs") },
                 { key: "look", icon: "terminal", label: page.t("terminal.section.look") }

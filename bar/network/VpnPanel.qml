@@ -67,73 +67,20 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
         // --- status ----------------------------------------------------------
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            Rectangle {
-                implicitWidth: VitrailTokens.size("display") + VitrailTokens.gap("sm")
-                implicitHeight: implicitWidth
-                radius: width / 2
-                color: VitrailTokens.solid("primary", root.activeVpn ? 0.18 : 0.06)
-
-                Behavior on color { ColorAnimation { duration: VitrailTokens.duration("base") } }
-
-                VitrailIcon {
-                    anchors.centerIn: parent
-                    icon: "shield_lock"
-                    color: root.activeVpn ? VitrailTokens.color("primary") : VitrailTokens.color("muted")
-                }
+        PopupHeader {
+            icon: "shield_lock"
+            title: root.t("network.vpn")
+            subtitle: {
+                var status = root.activeVpn
+                             ? root.t("network.vpnActive") + " " + Vpn.title(root.activeVpn.name)
+                             : root.t("network.vpnInactive")
+                return root.metrics !== "" ? status + " · " + root.metrics : status
             }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                VitrailText {
-                    variant: "subtitle"
-                    text: root.t("network.vpn")
-                }
-
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "content"
-                    elide: Text.ElideRight
-                    text: root.activeVpn
-                          ? root.t("network.vpnActive") + " " + Vpn.title(root.activeVpn.name)
-                          : root.t("network.vpnInactive")
-                }
-
-                VitrailText {
-                    Layout.fillWidth: true
-                    visible: root.metrics !== ""
-                    variant: "label"
-                    elide: Text.ElideRight
-                    text: root.metrics
-                }
-            }
-
-            // The provider of the tunnel that is up.
-            Rectangle {
-                visible: root.activeVpn !== null && Vpn.provider(root.activeVpn) !== ""
-                implicitWidth: badge.implicitWidth + 2 * VitrailTokens.gap("sm")
-                implicitHeight: badge.implicitHeight + VitrailTokens.gap("xs")
-                radius: height / 2
-                color: VitrailTokens.solid("primary", 0.18)
-
-                VitrailText {
-                    id: badge
-
-                    anchors.centerIn: parent
-                    variant: "label"
-                    text: root.activeVpn ? Vpn.provider(root.activeVpn) : ""
-                    color: VitrailTokens.color("primary")
-                    opacity: 1
-                }
-            }
+            badge: root.activeVpn !== null ? Vpn.provider(root.activeVpn) : ""
+            tone: root.activeVpn ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -144,12 +91,12 @@ Item {
         // --- connections -----------------------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("xs")
+            spacing: VitrailTokens.popup.cardGap
 
             Scroller {
                 visible: root.connections.length > 0
                 visibleRows: 12
-                spacing: VitrailTokens.gap("sm")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.connections

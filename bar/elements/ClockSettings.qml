@@ -112,25 +112,38 @@ BarElementSection {
                 Layout.fillWidth: true
                 implicitHeight: rowRow.implicitHeight
 
-                VitrailSettingRow {
+                RowLayout {
                     id: rowRow
 
                     width: rowBox.width
-                    icon: widgetRow.spec.icon
-                    label: clockSection.t(widgetRow.spec.labelKey)
-                    foreground: colors.foreground
-                    muted: colors.muted
+                    spacing: VitrailTokens.gap("xs")
 
                     // Only a shown widget has an order to drag: the hidden ones
                     // are appended in the registry's order until they come on.
+                    // The grip comes first, beside the glyph and the name, as in
+                    // every other row; the space stays on the hidden rows so
+                    // their names line up.
                     BarDragHandle {
                         objectName: "dashboardWidgetDrag-" + widgetRow.modelData.key
                         Layout.alignment: Qt.AlignVCenter
-                        visible: widgetRow.modelData.shown === true
+                        opacity: widgetRow.modelData.shown === true ? 1 : 0
                         enabled: widgetRow.modelData.shown === true
                         onStarted: clockSection.startDrag(widgetRow.modelData.key, widgetRow.index)
                         onMoved: function (sceneX, sceneY) { clockSection.moveDrag(sceneY) }
                         onFinished: clockSection.finishDrag()
+                    }
+
+                    VitrailIcon {
+                        icon: widgetRow.spec.icon
+                        size: "sm"
+                    }
+
+                    VitrailText {
+                        objectName: "dashboardWidgetLabel-" + widgetRow.modelData.key
+                        Layout.fillWidth: true
+                        variant: "body"
+                        elide: Text.ElideRight
+                        text: clockSection.t(widgetRow.spec.labelKey)
                     }
 
                     VitrailSwitch {
@@ -147,28 +160,6 @@ BarElementSection {
                                 Dash.withWidget(prefs.dashboardWidgets,
                                                 widgetRow.modelData.key, value)
                         }
-                    }
-
-                    VitrailButton {
-                        objectName: "dashboardWidgetMoveUp-" + widgetRow.modelData.key
-                        variant: "text"
-                        size: "sm"
-                        text: clockSection.t("bar.clock.moveUp")
-                        enabled: widgetRow.modelData.canUp === true
-                        onClicked: prefs.dashboardWidgets =
-                            Dash.moveWidget(prefs.dashboardWidgets,
-                                            widgetRow.modelData.key, -1)
-                    }
-
-                    VitrailButton {
-                        objectName: "dashboardWidgetMoveDown-" + widgetRow.modelData.key
-                        variant: "text"
-                        size: "sm"
-                        text: clockSection.t("bar.clock.moveDown")
-                        enabled: widgetRow.modelData.canDown === true
-                        onClicked: prefs.dashboardWidgets =
-                            Dash.moveWidget(prefs.dashboardWidgets,
-                                            widgetRow.modelData.key, 1)
                     }
                 }
 

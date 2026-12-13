@@ -21,6 +21,10 @@ Section {
     // The block sits under the element's row in the editor, which already
     // names it: no second heading there.
     property bool titled: true
+    // The "only while active" row applies to the elements that carry an
+    // active state (bar/widgets.js). The workspaces are always live, so their
+    // block hides it.
+    property bool showMode: true
 
     // A block may send the user to the page that owns a shared setting (the
     // Do Not Disturb apps live on Bar → Notifications).
@@ -40,6 +44,7 @@ Section {
 
     VitrailSettingRow {
         Layout.fillWidth: true
+        visible: section.showMode
         label: section.t("bar.elements.showMode")
         foreground: section.colors.foreground
         muted: section.colors.muted

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "market.js" as Market
@@ -55,24 +56,19 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.market")
-            }
+        PopupHeader {
+            icon: "monitoring"
+            title: root.t("bar.widget.market")
+            tone: root.list.length > 0 ? "primary" : "muted"
 
             VitrailText {
                 objectName: "updated"
 
                 Layout.alignment: Qt.AlignVCenter
                 variant: "label"
+                opacity: 0.72
                 elide: Text.ElideRight
                 text: root.updated
             }
@@ -151,12 +147,12 @@ Item {
                 id: rows
 
                 width: scroller.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.list
 
-                    delegate: RowLayout {
+                    delegate: Rectangle {
                         id: priceRow
 
                         required property var modelData
@@ -166,69 +162,84 @@ Item {
                         objectName: "priceRow"
 
                         Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("md")
+                        implicitHeight: priceContent.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                        radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                        color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                        border.width: 1
+                        border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("xs")
+                        RowLayout {
+                            id: priceContent
 
-                            VitrailText {
+                            anchors.fill: parent
+                            anchors.leftMargin: VitrailTokens.gap("md")
+                            anchors.rightMargin: VitrailTokens.gap("md")
+                            anchors.topMargin: VitrailTokens.popup.cardPadY
+                            anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                            spacing: VitrailTokens.gap("md")
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                variant: "body"
-                                elide: Text.ElideRight
-                                text: Market.rowTitle(priceRow.modelData)
-                            }
-
-                            VitrailText {
-                                Layout.fillWidth: true
-                                visible: text !== ""
-                                variant: "label"
-                                opacity: 0.7
-                                elide: Text.ElideRight
-                                text: Market.symbolOf(priceRow.price)
-                            }
-                        }
-
-                        MarketSparkline {
-                            Layout.preferredWidth: VitrailTokens.size("display") * 3
-                            Layout.preferredHeight: VitrailTokens.size("title")
-                            values: priceRow.price && Array.isArray(priceRow.price.sparkline)
-                                    ? priceRow.price.sparkline : []
-                            tone: priceRow.price ? Market.colorToken(priceRow.price.change24hPercent) : "muted"
-                        }
-
-                        ColumnLayout {
-                            spacing: VitrailTokens.gap("xs")
-
-                            VitrailText {
-                                Layout.alignment: Qt.AlignRight
-                                variant: "body"
-                                font.weight: Font.DemiBold
-                                text: priceRow.price
-                                      ? Market.formatPrice(priceRow.price.price, root.currency) : "—"
-                            }
-
-                            RowLayout {
-                                Layout.alignment: Qt.AlignRight
                                 spacing: VitrailTokens.gap("xs")
 
-                                VitrailIcon {
-                                    icon: priceRow.price ? Market.arrow(priceRow.price.change24hPercent) : "remove"
-                                    tone: priceRow.price ? Market.colorToken(priceRow.price.change24hPercent) : "muted"
-                                    size: "sm"
-                                    container: false
+                                VitrailText {
+                                    Layout.fillWidth: true
+                                    variant: "body"
+                                    elide: Text.ElideRight
+                                    text: Market.rowTitle(priceRow.modelData)
                                 }
 
                                 VitrailText {
-                                    objectName: priceRow.price ? "change" : "notFound"
-
+                                    Layout.fillWidth: true
+                                    visible: text !== ""
                                     variant: "label"
-                                    color: VitrailTokens.color(priceRow.price
-                                                               ? Market.colorToken(priceRow.price.change24hPercent)
-                                                               : "muted")
+                                    opacity: 0.7
+                                    elide: Text.ElideRight
+                                    text: Market.symbolOf(priceRow.price)
+                                }
+                            }
+
+                            MarketSparkline {
+                                Layout.preferredWidth: VitrailTokens.size("display") * 3
+                                Layout.preferredHeight: VitrailTokens.size("title")
+                                values: priceRow.price && Array.isArray(priceRow.price.sparkline)
+                                        ? priceRow.price.sparkline : []
+                                tone: priceRow.price ? Market.colorToken(priceRow.price.change24hPercent) : "muted"
+                            }
+
+                            ColumnLayout {
+                                spacing: VitrailTokens.gap("xs")
+
+                                VitrailText {
+                                    Layout.alignment: Qt.AlignRight
+                                    variant: "body"
+                                    font.weight: Font.DemiBold
                                     text: priceRow.price
-                                          ? Market.changeText(priceRow.price.change24hPercent)
-                                          : root.t("bar.market.notFound")
+                                          ? Market.formatPrice(priceRow.price.price, root.currency) : "—"
+                                }
+
+                                RowLayout {
+                                    Layout.alignment: Qt.AlignRight
+                                    spacing: VitrailTokens.gap("xs")
+
+                                    VitrailIcon {
+                                        icon: priceRow.price ? Market.arrow(priceRow.price.change24hPercent) : "remove"
+                                        tone: priceRow.price ? Market.colorToken(priceRow.price.change24hPercent) : "muted"
+                                        size: "sm"
+                                        container: false
+                                    }
+
+                                    VitrailText {
+                                        objectName: priceRow.price ? "change" : "notFound"
+
+                                        variant: "label"
+                                        color: VitrailTokens.color(priceRow.price
+                                                                   ? Market.colorToken(priceRow.price.change24hPercent)
+                                                                   : "muted")
+                                        text: priceRow.price
+                                              ? Market.changeText(priceRow.price.change24hPercent)
+                                              : root.t("bar.market.notFound")
+                                    }
                                 }
                             }
                         }

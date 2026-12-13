@@ -41,6 +41,8 @@ layer contract.
      export, options, dialogs, window.
    - `references/desktop.md` — desktop widgets: registry entries, layer,
      points, editor canvas and how to add one.
+   - `references/modes.md` — system modes: `kit/modes.js` engine, `bar/shell.qml`
+     live evaluator + IPC `modes`, and `shell/pages/ModesPage.qml`.
 2. Geometry goes in `kit/frame.js` (pure, tested in `tests/qml/tst_frame.qml`);
    QML only binds to it. Write the test first.
 3. Literal values only in `kit/tokens.js`; new looks become a variant in
@@ -50,6 +52,7 @@ layer contract.
 
 ## Pitfalls & Gotchas
 
+- **Alignment and zero overlaps (`AGENTS.md`):** align siblings to shared margins, baselines, and grids; clamp sizes/positions inside safe bounds; shift canvases smoothly when side drawers open; and guard against collisions or clipping before shipping.
 - Overlapping two translucent fills leaves a darker seam and the frame's glass
   edge still crosses the join. Anything that must look fused with the frame is
   drawn **inside the frame's own path** (see the popup tab), not on top of it.

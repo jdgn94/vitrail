@@ -31,6 +31,10 @@ Scope {
     property string clockWidgetStyle: "full"
     property string clockAnalogBg: "circle"
     property string clockAnalogHands: "classic"
+    property real clockBgOpacity: 1
+    property real clockAnalogMargin: 0.5
+    property bool clockShowDate: true
+    property bool clockShowSeconds: true
     property string clockFont: ""
     property string clockWeight: ""
     property bool clockItalic: false
@@ -115,7 +119,16 @@ Scope {
                     height: window.height
                     widgetId: window.modelData.id
                     size: window.modelData.size
+                    widgetScale: window.modelData.scale !== undefined ? window.modelData.scale : 1
+                    customWidth: window.modelData.w || 0
+                    customHeight: window.modelData.h || 0
                     style: window.modelData.style
+                    analogBg: window.modelData.analogBg || ""
+                    analogHands: window.modelData.analogHands || ""
+                    bgOpacity: window.modelData.bgOpacity !== undefined ? window.modelData.bgOpacity : -1
+                    edgeMargin: window.modelData.edgeMargin !== undefined ? window.modelData.edgeMargin : -1
+                    showDate: window.modelData.showDate !== undefined ? window.modelData.showDate : null
+                    showSeconds: window.modelData.showSeconds !== undefined ? window.modelData.showSeconds : null
                     fontFamily: window.modelData.font
                     fontWeight: window.modelData.weight
                     italic: window.modelData.italic
@@ -129,6 +142,10 @@ Scope {
                     clockWidgetStyle: root.clockWidgetStyle
                     clockAnalogBg: root.clockAnalogBg
                     clockAnalogHands: root.clockAnalogHands
+                    clockBgOpacity: root.clockBgOpacity
+                    clockAnalogMargin: root.clockAnalogMargin
+                    clockShowDate: root.clockShowDate
+                    clockShowSeconds: root.clockShowSeconds
                     clockFont: root.clockFont
                     clockWeight: root.clockWeight
                     clockItalic: root.clockItalic

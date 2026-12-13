@@ -10,4 +10,4 @@ if command -v python3 >/dev/null 2>&1; then
     palette="$(python3 "${HERE}/../scripts/palette-json.py" 2>/dev/null || printf '{}')"
 fi
 
-exec qml6 "${HERE}/../gallery/Main.qml" -- --palette "$palette" "$@"
+exec qml6 -I "${HERE}/../tests/qml/stubs" "${HERE}/../gallery/Main.qml" -- --palette "$palette" "$@"

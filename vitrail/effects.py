@@ -51,28 +51,27 @@ RECIPES: dict[str, list[str]] = {
     "zoomed": ["-gravity", "center", "-crop", "80%x80%+0+0", "+repage", "-resize", "125%"],
 }
 # The effects whose picture changes with the light/dark mode.
-MODED = ("charcoal", "dots", "pointillism", "ascii")
+MODED = ("charcoal", "dots", "ascii")
 # The effects whose picture changes with the detail setting.
-DETAILED = ("dots", "pointillism", "ascii")
+DETAILED = ("dots", "pixelart", "ascii")
 DETAILS = ("fine", "normal", "bold")
 # The canvas the drawn styles sit on: the theme's ground, cream or black.
 CANVAS = {"light": "#f5efe4", "dark": "#0b0b0c"}
 # A dot is this fraction of the picture's width; more dots, less detail.
 DOT_CELL = {"fine": 10 / 1920, "normal": 16 / 1920, "bold": 24 / 1920}
-# Pointillism packs many more, much smaller dabs so the picture stays sharp.
-POINT_CELL = {"fine": 6 / 1920, "normal": 9 / 1920, "bold": 13 / 1920}
-# Pure pigments, not a grey blend: the dabs carry a little more colour.
-POINT_SATURATION = 115
+# A pixel is this fraction of the picture's width: large square blocks, grown
+# back with hard edges.
+PIXEL_CELL = {"fine": 8 / 1920, "normal": 14 / 1920, "bold": 22 / 1920}
 # How many characters span the picture, so the size stays the same on any screen.
 ASCII_COLUMNS = {"fine": 260, "normal": 180, "bold": 120}
 # A preview is a tile a tenth of the screen wide: at the picture's own scale a
 # dot would be a quarter of a pixel and a character a smudge. The thumbnail
-# pulls back to this many dots or characters across, so the picker shows the
-# style instead of noise.
+# pulls back to this many dots, pixels or characters across, so the picker shows
+# the style instead of noise.
 PREVIEW_ACROSS = 14
 # Bumped whenever an effect is added or a drawn style changes: the stamp names
 # it, so the next apply rewrites the copies the settings window has on disk.
-VERSION = 4
+VERSION = 5
 # Dark to light, the glyph for each cell's brightness.
 RAMP = " .:-=+*#%@"
 
@@ -290,11 +289,49 @@ def _draw_dots(source: Path, target: Path, width: int | None, mode: str, detail:
     _dotted(source, target, width, mode, detail, run, DOT_CELL, gap=1, saturation=100)
 
 
-def _draw_pointillism(source: Path, target: Path, width: int | None, mode: str, detail: str, run: Run) -> None:
-    """Pointillism as the painters did it: many small, close dabs of colour
-    that the eye blends, so the picture stays sharp. Each dab is one pigment,
-    taken from a single pixel — never an average of its neighbours."""
-    _dotted(source, target, width, mode, detail, run, POINT_CELL, gap=0.5, saturation=POINT_SATURATION, pure=True)
+def _draw_pixelart(source: Path, target: Path, width: int | None, mode: str, detail: str, run: Run) -> None:
+    """The picture as large square pixels: a small grid takes each block's
+    colour, then grows back with hard edges, so it reads as pixel art."""
+    with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+        temp = Path(folder)
+        picture, wide, high = _scaled(source, width, temp, run)
+        if width is None:
+            cell = max(1, round(wide * PIXEL_CELL[detail_of(detail)]))
+        else:
+            cell = max(1, round(wide / PREVIEW_ACROSS))
+        # Whole cells, rounded up: the grid covers the picture, and the crop
+        # below takes back the overhang, so a pixel never straddles two cells.
+        columns, rows = max(1, math.ceil(wide / cell)), max(1, math.ceil(high / cell))
+        grid_w, grid_h = columns * cell, rows * cell
+        pixels = temp / "pixels.png"
+        run(
+            [
+                "magick",
+                str(picture),
+                "-filter",
+                "box",
+                "-resize",
+                f"{columns}x{rows}!",
+                "-filter",
+                "point",
+                "-resize",
+                f"{grid_w}x{grid_h}!",
+                str(pixels),
+            ]
+        )
+        # The picture keeps its own size: the whole cells overflow by under one.
+        run(
+            [
+                "magick",
+                str(pixels),
+                "-gravity",
+                "northwest",
+                "-crop",
+                f"{wide}x{high}+0+0",
+                "+repage",
+                str(target),
+            ]
+        )
 
 
 def _grid(dump: str, columns: int, rows: int) -> dict[tuple[int, int], tuple[str, int, int, int]]:
@@ -363,10 +400,11 @@ def _svg(
     return "".join(parts)
 
 
-# The two styles that are drawn, not filtered: a dot grid and a character grid.
+# The styles that are drawn, not filtered: a dot grid, a pixel grid and a
+# character grid.
 STYLED: dict[str, Callable[[Path, Path, int | None, str, str, Run], None]] = {
     "dots": _draw_dots,
-    "pointillism": _draw_pointillism,
+    "pixelart": _draw_pixelart,
     "ascii": _draw_ascii,
 }
 # Every effect, in the order the settings window lists them.
@@ -383,7 +421,7 @@ NAMES = (
     "sunken",
     "negate",
     "paint",
-    "pointillism",
+    "pixelart",
     "posterize",
     "polaroid",
     "sepia",

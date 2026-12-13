@@ -33,7 +33,10 @@ screen is not part of this surface yet.
 - `bar/desktop/DesktopEditMode.qml` + `DesktopEditLayer.qml` — the in-place
   editor (an Item for the tests, a Wayland overlay for the shell).
 - `bar/desktop/DesktopMenu.qml` + `DesktopMenuLayer.qml` — the right-click menu
-  (**Edit**) and `DesktopClickCatcher.qml` for the wallpaper's secondary button.
+  (wallpaper strip, colors, presets, **Edit**, **Settings**) and
+  `DesktopClickCatcher.qml` for the wallpaper's secondary button.
+  `DesktopWallpaperTile.qml` draws one queued picture (a video shows its
+  published first frame).
 - `bar/desktop/policy.js` — the fullscreen/editor policy the shell follows:
   the notification panel and toasts leave with a fullscreen window or the
   editor; the OSD never does; the bar's window stays alive for the OSD even
@@ -53,6 +56,42 @@ and are clamped by `sanitize`:
 An empty document draws nothing. Each monitor has its own list; one widget per
 id, unknown ids and duplicates dropped, size/style checked against the
 registry.
+
+## Right-click menu
+
+The outer shell (`VitrailSurface` at `desktopEdit.menuRadius` with a 1 px
+`outline` hairline border and `desktopEdit.menuPad` inner padding) starts with
+the rotation queue as a horizontal carousel (`desktopEdit.strip`): the active
+wallpaper (`wallpaper`, or `wallpaperLight` when `wallpaperSplit` is active in
+light mode) renders as a wider hero tile (`strip.activeWidth`) with a
+bottom-left circular check badge, while inactive neighbours peek beside it at
+`strip.tile` width (`strip.height` tall, `strip.radius` corners). Images load
+from `cache/previews/images/<stem>.jpg` first and fall back to the original
+file on error; videos show `cache/previews/videos/<stem>.jpg`. Arrows and the
+wheel scroll the strip, ending with a full-height rounded **+** tile that opens
+Settings → Wallpaper. A click picks that picture with the usual transition and
+palette pass, then closes the menu.
+
+Below the carousel (separated by `desktopEdit.menuPad`), **Colors & themes**,
+**Presets**, **Edit layout** and **Settings** (Súper + coma) sit as a grouped
+stack of tonal row cards (`desktopEdit.menuRow`) with `gap` (3 px) micro-gaps,
+`radiusOuter` on the group's outer corners and `radiusInner` on the inner
+seams, plus a circular left icon badge (`badge`, `icon`). The **Colors &
+themes** and **Presets** sub-pages use the same grouped geometry: a top-rounded
+back row (`radiusOuter` top, `radiusInner` bottom) above either a bottom-rounded
+tonal controls card or a scrollable stack of tonal preset rows ending in the
+bottom-rounded **Save current look** row/form. Changing a color keeps the menu
+open with the new value shown optimistically while the preference file catches
+up; applying a preset or opening the editor/settings closes it.
+
+The layer takes keyboard focus while open: Escape closes the menu (or returns
+from a sub-page) and a saved look can be named in its field. The panel is
+`VitrailTokens.desktopEdit.menu` wide; the carousel, grouped row, and preset
+list scroll height are tokens too.
+
+Presets are the shared document of `kit/presets.js`: factory looks plus the
+user's saved ones, each a set of preference keys. The settings window's
+**Presets** page edits the same `appearance.ini` `lookPresets` array.
 
 ## In-place editor
 

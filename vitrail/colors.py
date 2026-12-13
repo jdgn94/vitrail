@@ -33,6 +33,41 @@ SCHEMES = {
 }
 MODES = ("dark", "light", "smart")
 
+PRESET_THEMES: dict[str, tuple[str, str]] = {
+    "catppuccin-mocha": ("#89b4fa", "tonal"),
+    "catppuccin-macchiato": ("#c6a0f6", "tonal"),
+    "catppuccin-frappe": ("#81c8be", "content"),
+    "catppuccin-latte": ("#1e66f5", "fidelity"),
+    "nord": ("#88c0d0", "neutral"),
+    "nord-frost": ("#5e81ac", "tonal"),
+    "gruvbox": ("#d79921", "fidelity"),
+    "gruvbox-material": ("#e78a4e", "tonal"),
+    "rose-pine": ("#ebbcba", "tonal"),
+    "rose-pine-moon": ("#ea9a97", "fidelity"),
+    "tokyo-night": ("#7aa2f7", "vibrant"),
+    "tokyo-storm": ("#2ac3de", "vibrant"),
+    "dracula": ("#bd93f9", "vibrant"),
+    "everforest": ("#83a568", "tonal"),
+    "kanagawa": ("#7e9cd8", "content"),
+    "kanagawa-dragon": ("#8ba4b0", "neutral"),
+    "solarized": ("#268bd2", "fidelity"),
+    "one-dark": ("#61afef", "tonal"),
+    "ayu-mirage": ("#ffcc66", "content"),
+    "monokai": ("#a6e22e", "fidelity"),
+    "material-ocean": ("#3f51b5", "tonal"),
+    "horizon": ("#e95678", "fidelity"),
+    "oxocarbon": ("#ee5396", "vibrant"),
+    "flexoki": ("#da702c", "content"),
+    "poimandres": ("#5de4c7", "tonal"),
+    "vesper": ("#ffc799", "neutral"),
+    "nightfox": ("#719cd6", "fidelity"),
+    "decay": ("#70a5eb", "content"),
+    "eldritch": ("#37f499", "vibrant"),
+    "synthwave": ("#ff7edb", "vibrant"),
+    "cobalt": ("#ffc600", "vibrant"),
+    "palenight": ("#c792ea", "tonal"),
+}
+
 
 def scheme_settings(values: dict) -> tuple[str, float]:
     """The scheme and contrast stored in the preferences, with safe fallbacks."""
@@ -44,6 +79,50 @@ def scheme_settings(values: dict) -> tuple[str, float]:
     except (TypeError, ValueError):
         contrast = 0.0
     return scheme, max(-1.0, min(1.0, contrast))
+
+
+def resolve_theme(values: Mapping[str, object]) -> tuple[str | None, str, float]:
+    """Resolve active (seed, scheme, contrast) from preferences.
+
+    Preset and custom themes take precedence over `systemColor`/`wallpaperSeed`
+    so a partial INI flush never drops the active theme's seed or scheme.
+    """
+    scheme, contrast = scheme_settings(dict(values))
+    theme_id = str(values.get("colorTheme") or "").strip()
+    if theme_id in PRESET_THEMES:
+        seed, preset_scheme = PRESET_THEMES[theme_id]
+        return seed, preset_scheme, contrast
+    if theme_id:
+        raw_custom = values.get("customColorThemes")
+        custom_list: object = []
+        if isinstance(raw_custom, list):
+            custom_list = raw_custom
+        elif isinstance(raw_custom, str) and raw_custom.strip():
+            try:
+                custom_list = json.loads(raw_custom)
+            except ValueError:
+                custom_list = []
+        if isinstance(custom_list, list):
+            for entry in custom_list:
+                if not isinstance(entry, Mapping):
+                    continue
+                if str(entry.get("id") or "") != theme_id:
+                    continue
+                c_seed = str(entry.get("seed") or "").strip()
+                raw_scheme = str(entry.get("scheme") or "tonal")
+                c_scheme = raw_scheme if raw_scheme in SCHEMES else "tonal"
+                raw_contrast = entry.get("contrast")
+                if raw_contrast is None:
+                    c_contrast = contrast
+                else:
+                    try:
+                        c_contrast = max(-1.0, min(1.0, float(raw_contrast)))
+                    except (TypeError, ValueError):
+                        c_contrast = contrast
+                if c_seed:
+                    return c_seed, c_scheme, c_contrast
+    fixed = str(values.get("systemColor") or values.get("wallpaperSeed") or "").strip()
+    return fixed or None, scheme, contrast
 
 
 PREFERS = (
@@ -481,6 +560,94 @@ def reload_commands(
     return commands
 
 
+PREVIEW_ROLES = ("primary", "tertiary", "primary_container")
+PREVIEW_FALLBACKS = ("secondary", "surface_container_high", "surface")
+
+
+def _preview_role(raw_colors: Mapping[str, object], role_name: str, mode: str) -> str:
+    for candidate in (role_name, *PREVIEW_FALLBACKS):
+        if candidate in raw_colors:
+            return _flatten(raw_colors[candidate], mode)
+    raise KeyError(role_name)
+
+
+def image_source_color(
+    image: Path,
+    prefer: str = "saturation",
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> str | None:
+    """Extract matugen's dark-mode source_color hex from an image file."""
+    if not image.is_file():
+        return None
+    try:
+        theme = generate(image, scheme="tonal", mode="dark", contrast=0.0, prefer=prefer, run=run)
+        raw_colors = theme.raw.get("colors", {})
+        return _flatten(raw_colors["source_color"], "dark") if "source_color" in raw_colors else None
+    except (ColorExtractionError, KeyError, ValueError, TypeError):
+        return None
+
+
+def scheme_previews(
+    seed: str,
+    contrast: float = 0.0,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> dict[str, dict[str, list[str]]]:
+    """Dark and light [primary, tertiary, primary_container] previews per scheme."""
+    if not seed:
+        return {}
+    previews: dict[str, dict[str, list[str]]] = {}
+    for scheme, matugen_scheme in SCHEMES.items():
+        command = [
+            "matugen",
+            "color",
+            "hex",
+            seed,
+            "-t",
+            matugen_scheme,
+            "-m",
+            "dark",
+            "--contrast",
+            f"{contrast:g}",
+            "-j",
+            "hex",
+            "-q",
+        ]
+        try:
+            result = run(command, capture_output=True, text=True)
+            if result.returncode != 0:
+                continue
+            raw_colors = json.loads(result.stdout).get("colors")
+            if not isinstance(raw_colors, Mapping):
+                continue
+            previews[scheme] = {
+                mode: [_preview_role(raw_colors, role_name, mode) for role_name in PREVIEW_ROLES]
+                for mode in ("dark", "light")
+            }
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            continue
+    return previews
+
+
+def wallpaper_scheme_previews(
+    image: Path,
+    contrast: float = 0.0,
+    prefer: str = "saturation",
+    source_color: str | None = None,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> dict[str, dict[str, list[str]]]:
+    """Extract all 10 scheme previews directly from a wallpaper image."""
+    seed = source_color or image_source_color(image, prefer=prefer, run=run)
+    return scheme_previews(seed, contrast=contrast, run=run) if seed else {}
+
+
+def _has_both_modes(raw: Mapping[str, object]) -> bool:
+    """Whether `raw` holds nested per-mode dicts with both dark and light."""
+    raw_colors = raw.get("colors")
+    if not isinstance(raw_colors, Mapping) or not raw_colors:
+        return False
+    return all(isinstance(entry, dict) and "dark" in entry and "light" in entry for entry in raw_colors.values())
+
+
 def write_theme(
     image: Path,
     out_dir: Path,
@@ -490,14 +657,19 @@ def write_theme(
     prefer: str = "saturation",
     seed: str | None = None,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    write_schemes: bool = True,
 ) -> tuple[Theme, list[Path]]:
     """Every theme file for one source, in `mode`, plus both modes' summaries
     and terminal palettes, so light and dark can switch without extracting."""
     theme = generate(image, scheme, mode, contrast, prefer, run, seed)
     written = write_outputs(theme, out_dir)
+    both_modes = _has_both_modes(theme.raw)
     palettes: dict[str, dict[str, str]] = {}
     for variant_mode in ("dark", "light"):
-        variant = generate(image, scheme, variant_mode, contrast, prefer, run, seed)
+        if both_modes:
+            variant = Theme(raw={**theme.raw, "is_dark_mode": variant_mode == "dark"})
+        else:
+            variant = generate(image, scheme, variant_mode, contrast, prefer, run, seed)
         written.append(write_summary(variant, out_dir / f"theme-{variant_mode}.json"))
         palettes[variant_mode] = variant.colors
         kitty = out_dir / "terminal" / f"kitty-{variant_mode}.conf"
@@ -505,9 +677,23 @@ def write_theme(
         kitty.write_text(render_kitty(variant, glass_tokens(variant)), encoding="utf-8")
         written.append(kitty)
     # One small file for the QML entry points: both modes' colours, written
-    # with the theme files so the bar reads it instead of spawning Python.
+    # in place so Quickshell's FileView { watchChanges: true } keeps its inode.
     palette = out_dir / "palette.json"
     palette.parent.mkdir(parents=True, exist_ok=True)
     palette.write_text(json.dumps(palettes, separators=(",", ":")) + "\n", encoding="utf-8")
     written.append(palette)
+    if write_schemes:
+        raw_colors = theme.raw.get("colors", {})
+        if seed is None:
+            preview_seed = _flatten(raw_colors["source_color"], "dark") if "source_color" in raw_colors else None
+        else:
+            preview_seed = image_source_color(image, prefer=prefer, run=run) if image.is_file() else seed
+        if preview_seed:
+            previews = scheme_previews(preview_seed, contrast, run)
+            if previews:
+                schemes_path = out_dir / "schemes.json"
+                schemes_path.parent.mkdir(parents=True, exist_ok=True)
+                # Write in place so FileView { watchChanges: true } keeps its inode.
+                schemes_path.write_text(json.dumps(previews, separators=(",", ":")) + "\n", encoding="utf-8")
+                written.append(schemes_path)
     return theme, written

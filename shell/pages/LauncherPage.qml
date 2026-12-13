@@ -54,6 +54,7 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "general", icon: "apps", label: page.t("launcher.section.general") },
                 { key: "web", icon: "language", label: page.t("launcher.section.web") }

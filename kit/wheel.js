@@ -2,10 +2,11 @@
 // tests/qml/tst_slider.qml.
 .pragma library
 
-// Notches turned by one wheel event. A touchpad reports pixels (preferred when
-// present); a wheel reports angle units, 120 to a notch.
+// Notches turned by one wheel event. Angle units (120 per notch) win when
+// present, because Wayland sends both angleDelta and pixelDelta for a mouse
+// wheel; pixel-only events (touchpads) fall back to pixels / perNotch.
 function notches(angle, pixels, notch, perNotch) {
-    return pixels !== 0 ? pixels / perNotch : angle / notch
+    return angle !== 0 ? angle / notch : pixels / perNotch
 }
 
 // The value after `turned` notches of `perNotch` units each: whole multiples

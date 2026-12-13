@@ -26,6 +26,11 @@ GridLayout {
     property bool italic: false
     property string analogBackground: "circle"
     property string analogHands: "classic"
+    property real backgroundOpacity: 1
+    property real edgeMargin: 0.5
+    property bool showDate: true
+    property bool showSeconds: true
+    property real dialDiameter: 0
     property string clockName: "dashboardClock"
     property string dateName: "dashboardClockDate"
 
@@ -35,7 +40,9 @@ GridLayout {
     readonly property string layout: root.look.layout || "full"
     readonly property bool isBasic: !root.analog && (root.layout === "full" || root.layout === "compact" || root.layout === "minimal" || root.layout === "stacked")
     readonly property bool stacked: root.isBasic && root.look.stacked === true
-    readonly property bool withDate: root.compactAnalog && root.analog ? true : root.look.date === true
+    readonly property bool withDate: root.showDate && (root.compactAnalog && root.analog ? true : root.look.date === true)
+    readonly property real resolvedBgOpacity: Clock.clampOpacity(root.backgroundOpacity, 1)
+    readonly property real resolvedEdgeMargin: Clock.clampMargin(root.edgeMargin, 0.5)
     readonly property var parts: Clock.timeParts(root.now, root.timeFormat, root.showAmPm)
     readonly property var sizeLook: ({
         sm: { time: "title", date: "label" },
@@ -58,7 +65,7 @@ GridLayout {
         now: root.now
         variant: root.resolvedStyle
         size: root.size
-        diameter: root.compactAnalog ? VitrailTokens.clock.dashboardDial : 0
+        diameter: root.compactAnalog ? VitrailTokens.clock.dashboardDial : root.dialDiameter
         timeFormat: root.timeFormat
         showAmPm: root.showAmPm
         fontFamily: root.fontFamily
@@ -66,6 +73,9 @@ GridLayout {
         italic: root.italic
         analogBackground: root.analogBackground
         analogHands: root.analogHands
+        backgroundOpacity: root.resolvedBgOpacity
+        edgeMargin: root.resolvedEdgeMargin
+        showSeconds: root.showSeconds
     }
 
     // Basic digital layouts: full, compact, minimal, stacked
@@ -226,6 +236,7 @@ GridLayout {
         implicitHeight: pillCol.implicitHeight + 2 * (root.compactAnalog ? VitrailTokens.clock.pill.compactPadY : VitrailTokens.clock.pill.padY)
         radius: height / 2
         tint: VitrailTokens.solid("primary", VitrailTokens.clock.filledOpacity)
+        opacityLevel: VitrailTokens.opacity * root.resolvedBgOpacity
 
         ColumnLayout {
             id: pillCol
@@ -266,6 +277,7 @@ GridLayout {
                                  ovalCol.implicitHeight + 2 * (root.compactAnalog ? VitrailTokens.clock.oval.compactPadY : VitrailTokens.clock.oval.padY))
         radius: width / 2
         tint: VitrailTokens.solid("primary", VitrailTokens.clock.filledOpacity)
+        opacityLevel: VitrailTokens.opacity * root.resolvedBgOpacity
 
         ColumnLayout {
             id: ovalCol
@@ -425,6 +437,7 @@ GridLayout {
         implicitHeight: cardCol.implicitHeight + 2 * (root.compactAnalog ? VitrailTokens.clock.card.compactPadY : VitrailTokens.clock.card.padY)
         radius: VitrailTokens.radius
         tint: VitrailTokens.color("surfaceHigh", VitrailTokens.color("surface", "transparent"))
+        opacityLevel: VitrailTokens.opacity * root.resolvedBgOpacity
 
         ColumnLayout {
             id: cardCol

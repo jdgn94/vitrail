@@ -24,6 +24,7 @@ BarElementBase {
     readonly property int level: Volume.level(root.snapshot)
 
     active: true
+    highlighted: root.ready && root.muted
     icon: Volume.icon(root.snapshot)
     tone: root.ready && root.muted ? "error" : "secondary"
     text: root.ready && root.showPercent && !root.muted ? root.level + "%" : ""

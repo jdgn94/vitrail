@@ -38,7 +38,7 @@ VitrailButton {
     }
 
     visible: root.shown
-    variant: root.opened ? "tonal" : "plain"
+    variant: root.opened || (root.info.powered && root.info.connected > 0) ? "tonal" : "plain"
     tone: root.info.powered && root.info.connected > 0 ? "primary" : "secondary"
     size: "sm"
     icon: root.info.powered ? "bluetooth" : "bluetooth_disabled"
@@ -49,9 +49,11 @@ VitrailButton {
     }
 
     VitrailBadge {
+        size: "sm"
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: VitrailTokens.gap("xs")
+        anchors.rightMargin: -2
+        anchors.topMargin: -2
         tone: "primary"
         text: root.info.badge
     }

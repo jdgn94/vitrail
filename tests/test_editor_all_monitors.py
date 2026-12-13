@@ -48,6 +48,13 @@ class EditorWiringTests(unittest.TestCase):
         self.assertIn("property string monitorName:", self.layer)
         self.assertIn("screen: monitor.modelData", self.shell)
 
+    def test_the_editor_layer_does_not_shadow_panelwindow_screen(self) -> None:
+        # PanelWindow already owns `screen`; redeclaring `property var screen`
+        # shadows it so `screen: monitor.modelData` in bar/shell.qml never sets
+        # the real Wayland output and secondary monitors stay blank.
+        self.assertNotIn("property var screen", self.layer)
+        self.assertIn("screen: monitor.modelData", self.shell)
+
     def test_the_global_documents_reach_every_editor(self) -> None:
         for marker in (
             "barLayout: shell.barEditLayout",

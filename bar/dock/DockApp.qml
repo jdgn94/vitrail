@@ -1,6 +1,7 @@
 import QtQuick
 import "../kit"
 import "../kit/base"
+import "../notifications/tooltip.js" as Tooltip
 import "dock.js" as Dock
 
 // One app in the dock: its icon, the window indicator, and the pointer's
@@ -22,6 +23,7 @@ Item {
     property real magnifyScale: VitrailTokens.dock.magnify.scale
     property int hoveredIndex: -1
     property bool pinned: false
+    property bool notify: true
     property var strings: ({})
     // What the pointer reads (see references/tooltips.md).
     property string tooltip: root.app && root.app.name ? root.app.name : ""
@@ -41,6 +43,17 @@ Item {
                                                { range: root.magnifyRange, scale: root.magnifyScale })
     property bool dragging: false
     property int dropAt: root.slot
+    readonly property int notifCount: root.notify && root.app ? Math.max(0, Number(root.app.notifications) || 0) : 0
+    readonly property bool hasAttention: root.notify && root.app ? (root.notifCount > 0 || root.app.attention === true) : false
+    readonly property bool hasUrgent: root.notify && root.app ? root.app.urgent === true : false
+    property real pulse: 0.28
+
+    SequentialAnimation on pulse {
+        running: root.hasAttention
+        loops: Animation.Infinite
+        NumberAnimation { to: 0.38; duration: VitrailTokens.duration("slow") * 2; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 0.14; duration: VitrailTokens.duration("slow") * 2; easing.type: Easing.InOutSine }
+    }
 
     signal clicked()
     signal hoverChanged(bool on)
@@ -69,8 +82,10 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: VitrailTokens.radius * 0.6
-        color: VitrailTokens.color("primary", "#a8c7fa")
-        opacity: root.app && root.app.active ? 0.24 : (root.hovered ? 0.14 : 0)
+        color: root.hasAttention && root.hasUrgent ? VitrailTokens.color("error", "#ba1a1a")
+                                                  : VitrailTokens.color("primary", "#a8c7fa")
+        opacity: root.hasAttention ? Math.max(root.app && root.app.active ? 0.24 : 0, root.pulse)
+                                   : (root.app && root.app.active ? 0.24 : (root.hovered ? 0.14 : 0))
 
         Behavior on opacity { NumberAnimation { duration: VitrailTokens.duration("fast") } }
     }
@@ -126,6 +141,15 @@ Item {
                                     : (root.height - height) / 2
 
         Behavior on opacity { NumberAnimation { duration: VitrailTokens.duration("fast") } }
+    }
+
+    VitrailBadge {
+        objectName: "dockBadge"
+        z: 3
+        anchors.top: parent.top
+        anchors.right: parent.right
+        tone: root.hasUrgent ? "error" : "primary"
+        text: Tooltip.badge(root.notifCount)
     }
 
     HoverHandler {

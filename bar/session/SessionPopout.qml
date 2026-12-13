@@ -19,9 +19,9 @@ ColumnLayout {
         return value === undefined ? key : value
     }
 
-    readonly property int rowWidth: 220
+    readonly property int rowWidth: 232
 
-    spacing: 2
+    spacing: VitrailTokens.popup.rowGap
 
     Repeater {
         id: rows
@@ -34,10 +34,19 @@ ColumnLayout {
             required property var modelData
             required property int index
 
-            readonly property color ink: VitrailTokens.color(row.modelData.tone === "error" ? "error" : "foreground")
+            readonly property bool danger: row.modelData.tone === "error"
+            readonly property string role: row.danger ? "error" : "foreground"
+            readonly property color ink: VitrailTokens.color(row.role)
+            readonly property real rTop: row.index === 0
+                                         ? VitrailTokens.popup.rowRadiusOuter
+                                         : VitrailTokens.popup.rowRadiusInner
+            readonly property real rBot: row.index === rows.count - 1
+                                         ? VitrailTokens.popup.rowRadiusOuter
+                                         : VitrailTokens.popup.rowRadiusInner
 
+            Layout.fillWidth: true
             Layout.preferredWidth: root.rowWidth
-            implicitHeight: line.implicitHeight + 2 * VitrailTokens.gap("xs")
+            implicitHeight: VitrailTokens.popup.rowHeight
 
             // Keyboard: Tab reaches a row, the arrows move through the list,
             // Enter or Space runs the action.
@@ -49,30 +58,46 @@ ColumnLayout {
 
             Rectangle {
                 anchors.fill: parent
-                radius: height / 2
-                color: row.ink
-                opacity: hover.hovered ? 0.1 : 0
+                topLeftRadius: row.rTop
+                topRightRadius: row.rTop
+                bottomLeftRadius: row.rBot
+                bottomRightRadius: row.rBot
+                color: VitrailTokens.solid(row.role, hover.hovered
+                                                     ? (row.danger ? 0.18 : 0.11)
+                                                     : (row.danger ? 0.08 : 0.055))
+                border.width: 1
+                border.color: VitrailTokens.solid(row.role, hover.hovered ? 0.28 : 0.10)
 
-                Behavior on opacity { NumberAnimation { duration: VitrailTokens.duration("fast") } }
+                Behavior on color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
+                Behavior on border.color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
             }
 
             RowLayout {
                 id: line
 
-                anchors.verticalCenter: parent.verticalCenter
-                x: VitrailTokens.gap("sm")
-                width: parent.width - 2 * VitrailTokens.gap("sm")
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("sm")
+                anchors.rightMargin: VitrailTokens.gap("sm")
                 spacing: VitrailTokens.gap("sm")
 
-                VitrailIcon {
-                    pixelSize: VitrailTokens.size("body") + 2
-                    icon: row.modelData.icon
-                    color: row.ink
+                Rectangle {
+                    Layout.preferredWidth: VitrailTokens.popup.rowBadge
+                    Layout.preferredHeight: VitrailTokens.popup.rowBadge
+                    radius: width / 2
+                    color: VitrailTokens.solid(row.danger ? "error" : "primary", 0.14)
+
+                    VitrailIcon {
+                        anchors.centerIn: parent
+                        pixelSize: VitrailTokens.popup.rowIcon
+                        icon: row.modelData.icon
+                        tone: row.danger ? "error" : "primary"
+                    }
                 }
 
                 VitrailText {
                     Layout.fillWidth: true
                     variant: "body"
+                    font.weight: Font.DemiBold
                     elide: Text.ElideRight
                     text: root.t(row.modelData.label)
                     color: row.ink
@@ -92,7 +117,10 @@ ColumnLayout {
             // Where the keyboard is.
             Rectangle {
                 anchors.fill: parent
-                radius: height / 2
+                topLeftRadius: row.rTop
+                topRightRadius: row.rTop
+                bottomLeftRadius: row.rBot
+                bottomRightRadius: row.rBot
                 color: "transparent"
                 border.width: row.activeFocus ? 2 : 0
                 border.color: row.ink

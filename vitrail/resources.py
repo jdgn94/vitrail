@@ -28,6 +28,7 @@ outlives a reboot.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import signal
@@ -39,6 +40,11 @@ from pathlib import Path
 
 PROC = Path("/proc")
 THERMAL = Path("/sys/class/thermal")
+HWMON = Path("/sys/class/hwmon")
+DRM = Path("/sys/class/drm")
+CPU_HWMON = ("k10temp", "coretemp", "zenpower", "zenergy", "cpu_thermal", "acpitz")
+RAM_HWMON = ("spd5118", "jc42", "ddr5", "dimm")
+GPU_HWMON = ("amdgpu", "nouveau", "radeon", "xe", "i915", "nvidia")
 SAMPLE_SECONDS = 0.2
 # Loopback traffic says nothing about the machine's network.
 EXCLUDED_INTERFACES = {"lo"}
@@ -138,6 +144,92 @@ def temperature(folder: Path = THERMAL) -> float | None:
         if hottest is None or celsius > hottest:
             hottest = celsius
     return round(hottest, 1) if hottest is not None else None
+
+
+def _read_temp_input(path: Path) -> float | None:
+    """Read one hwmon `temp*_input` file (millidegrees °C); None when unreadable or <= 0."""
+    try:
+        val = int(path.read_text(encoding="utf-8", errors="replace").strip())
+    except (OSError, ValueError):
+        return None
+    return round(val / 1000, 1) if val > 0 else None
+
+
+def _hwmon_device_temp(device: Path, preferred_labels: tuple[str, ...]) -> float | None:
+    """Pick the preferred labeled temperature from a hwmon device, or the first valid one."""
+    try:
+        inputs = sorted(device.glob("temp*_input"))
+    except OSError:
+        return None
+    by_label: dict[str, float] = {}
+    first_valid: float | None = None
+    for path in inputs:
+        temp = _read_temp_input(path)
+        if temp is None:
+            continue
+        if first_valid is None:
+            first_valid = temp
+        label_name = path.name[: -len("_input")] + "_label"
+        label = _read(device / label_name).strip().lower()
+        if label and label not in by_label:
+            by_label[label] = temp
+    for wanted in preferred_labels:
+        if wanted in by_label:
+            return by_label[wanted]
+    return first_valid
+
+
+def hwmon_temperatures(hwmon: Path = HWMON) -> dict[str, float | None]:
+    """Read CPU, RAM, and GPU temperatures in °C from `/sys/class/hwmon`."""
+    cpu_by_driver: dict[str, float] = {}
+    gpu_by_driver: dict[str, float] = {}
+    ram_temps: list[float] = []
+    try:
+        devices = sorted(hwmon.glob("hwmon*"))
+    except OSError:
+        devices = []
+    for device in devices:
+        name = _read(device / "name").strip().lower()
+        if not name:
+            continue
+        if name in CPU_HWMON and name not in cpu_by_driver:
+            temp = _hwmon_device_temp(device, ("tctl", "tdie", "package id 0", "core 0"))
+            if temp is not None:
+                cpu_by_driver[name] = temp
+        if name in RAM_HWMON:
+            temp = _hwmon_device_temp(device, ())
+            if temp is not None:
+                ram_temps.append(temp)
+        if name in GPU_HWMON and name not in gpu_by_driver:
+            temp = _hwmon_device_temp(device, ("edge", "junction"))
+            if temp is not None:
+                gpu_by_driver[name] = temp
+    return {
+        "cpu": next((cpu_by_driver[drv] for drv in CPU_HWMON if drv in cpu_by_driver), None),
+        "ram": max(ram_temps) if ram_temps else None,
+        "gpu": next((gpu_by_driver[drv] for drv in GPU_HWMON if drv in gpu_by_driver), None),
+    }
+
+
+def gpu_percent(drm: Path = DRM) -> float | None:
+    """First readable GPU busy percentage (0.0-100.0) from `/sys/class/drm/card*`."""
+    try:
+        cards = sorted(drm.glob("card*"))
+    except OSError:
+        return None
+    for card in cards:
+        for candidate in (card / "device" / "gpu_busy_percent", card / "gt" / "gt0" / "busy_percent"):
+            text = _read(candidate).strip()
+            if not text:
+                continue
+            try:
+                value = float(text)
+            except ValueError:
+                continue
+            if not math.isfinite(value):
+                continue
+            return round(min(max(value, 0.0), 100.0), 1)
+    return None
 
 
 def parse_disk(usage: DiskUsage = shutil.disk_usage, path: str = "/") -> dict:
@@ -365,6 +457,8 @@ def tick(
     clock: Callable[[], float] = time.time,
     proc: Path = PROC,
     thermal: Path = THERMAL,
+    hwmon: Path = HWMON,
+    drm: Path = DRM,
     disk: str = "/",
     usage: DiskUsage = shutil.disk_usage,
     page_size: int | None = None,
@@ -381,7 +475,7 @@ def tick(
     now = clock()
     previous = _load_cache(path, now)
     seconds = now - previous["at"] if previous else 0.0
-    data = state(previous, proc=proc, thermal=thermal, disk=disk, usage=usage)
+    data = state(previous, proc=proc, thermal=thermal, hwmon=hwmon, drm=drm, disk=disk, usage=usage)
     ticks = data.pop("cpuTicks")
     data["at"] = round(now, 3)
     data["rate"] = network_rate(previous.get("network") if previous else None, data["network"], seconds)
@@ -414,6 +508,8 @@ def state(
     *,
     proc: Path = PROC,
     thermal: Path = THERMAL,
+    hwmon: Path = HWMON,
+    drm: Path = DRM,
     disk: str = "/",
     usage: DiskUsage = shutil.disk_usage,
 ) -> dict:
@@ -421,11 +517,17 @@ def state(
     so the CPU can be a percentage; without it the first reading has none."""
     ticks = cpu_times(_read(proc / "stat"))
     before = previous.get("cpuTicks") if isinstance(previous, dict) else previous
+    temps = hwmon_temperatures(hwmon)
+    cpu_temp = temps["cpu"] if temps["cpu"] is not None else temperature(thermal)
     return {
         "cpu": cpu_percent(before, ticks),
         "cpuTicks": ticks,
         "memory": parse_meminfo(_read(proc / "meminfo")),
-        "temperature": temperature(thermal),
+        "temperature": cpu_temp,
+        "cpuTemperature": cpu_temp,
+        "ramTemperature": temps["ram"],
+        "gpu": gpu_percent(drm),
+        "gpuTemperature": temps["gpu"],
         "network": parse_network(_read(proc / "net" / "dev")),
         "disk": parse_disk(usage, disk),
     }

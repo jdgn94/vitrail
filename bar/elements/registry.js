@@ -7,6 +7,7 @@
 .pragma library
 
 var FILES = {
+    "workspaces": "WorkspacesSettings.qml",
     "volume": "VolumeSettings.qml",
     "updates": "UpdatesSettings.qml",
     "disks": "DisksSettings.qml",
@@ -26,7 +27,8 @@ var FILES = {
     "pomodoro": "PomodoroSettings.qml",
     "notes": "NotesSettings.qml",
     "clipboardbar": "ClipboardBarSettings.qml",
-    "colorpicker": "ColorPickerSettings.qml"
+    "colorpicker": "ColorPickerSettings.qml",
+    "modes": "ModesSettings.qml"
 }
 
 // The block's file, relative to the tab that loads it, or "" for an element

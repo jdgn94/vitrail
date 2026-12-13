@@ -61,16 +61,18 @@ Item {
     // islands instead (startMask, centerMask, endMask), not on the whole strip.
     readonly property Item area: area
     readonly property bool islands: !!root.style.islands
+    readonly property bool centered: !!root.style.centered
     readonly property Item startMask: startMask
     readonly property Item centerMask: centerMask
     readonly property Item endMask: endMask
     readonly property int duration: VitrailTokens.duration(root.style.motion)
 
     // Islands bar: the screen rect of each non-empty slot group's island,
-    // null for an empty group or any other bar. See Frame.islands().
-    readonly property var startIsland: root.islandOf("start", startSlot)
-    readonly property var centerIsland: root.islandOf("center", centerSlot)
-    readonly property var endIsland: root.islandOf("end", endSlot)
+    // null for an empty group or any other bar. Centered islands share one
+    // combined island around all active groups. See Frame.islands().
+    readonly property var startIsland: root.centered ? null : root.islandOf("start", startSlot)
+    readonly property var centerIsland: root.centered ? root.combinedIsland() : root.islandOf("center", centerSlot)
+    readonly property var endIsland: root.centered ? null : root.islandOf("end", endSlot)
     readonly property var islandRects: [root.startIsland, root.centerIsland, root.endIsland].filter(function (rect) {
         return rect !== null
     })
@@ -94,6 +96,37 @@ Item {
             return null
         var group = { at: at, rect: Qt.rect(area.x + slot.x, area.y + slot.y, slot.width, slot.height) }
         return Frame.islands([group], root.layout.edge, root.width, root.height, {
+            bar: VitrailTokens.bar,
+            pad: root.gap,
+            inset: root.layout.bar.offset
+        }, root.style.docked)[0]
+    }
+
+    function combinedIsland() {
+        if (!root.showBar || !root.islands || !root.centered)
+            return null
+        var slots = [startSlot, centerSlot, endSlot]
+        var minX = Infinity
+        var minY = Infinity
+        var maxX = -Infinity
+        var maxY = -Infinity
+        var any = false
+        for (var i = 0; i < slots.length; i++) {
+            var slot = slots[i]
+            if (slot.implicitWidth <= 0 || slot.implicitHeight <= 0)
+                continue
+            var w = slot.width > 0 ? slot.width : slot.implicitWidth
+            var h = slot.height > 0 ? slot.height : slot.implicitHeight
+            any = true
+            minX = Math.min(minX, slot.x)
+            minY = Math.min(minY, slot.y)
+            maxX = Math.max(maxX, slot.x + w)
+            maxY = Math.max(maxY, slot.y + h)
+        }
+        if (!any)
+            return null
+        var combinedRect = Qt.rect(area.x + minX, area.y + minY, maxX - minX, maxY - minY)
+        return Frame.islands([{ at: "center", rect: combinedRect }], root.layout.edge, root.width, root.height, {
             bar: VitrailTokens.bar,
             pad: root.gap,
             inset: root.layout.bar.offset
@@ -167,6 +200,15 @@ Item {
         readonly property real margin: root.layout.bar.margin
         readonly property real thickness: VitrailTokens.bar
         readonly property real pad: root.layout.bar.padding + root.gap
+        readonly property real startLen: root.vertical ? startSlot.implicitHeight : startSlot.implicitWidth
+        readonly property real centerLen: root.vertical ? centerSlot.implicitHeight : centerSlot.implicitWidth
+        readonly property real endLen: root.vertical ? endSlot.implicitHeight : endSlot.implicitWidth
+        readonly property int activeSlotCount: (startLen > 0 ? 1 : 0) + (centerLen > 0 ? 1 : 0) + (endLen > 0 ? 1 : 0)
+        readonly property real clusterLen: startLen + centerLen + endLen + Math.max(0, activeSlotCount - 1) * root.gap
+        readonly property real clusterStart: ((root.vertical ? area.height : area.width) - clusterLen) / 2
+        readonly property real startClusterPos: clusterStart
+        readonly property real centerClusterPos: clusterStart + (startLen > 0 ? startLen + root.gap : 0)
+        readonly property real endClusterPos: centerClusterPos + (centerLen > 0 ? centerLen + root.gap : 0)
 
         x: root.layout.edge === "right" ? root.width - offset - thickness
            : root.vertical ? offset : margin
@@ -194,8 +236,8 @@ Item {
         GridLayout {
             id: startSlot
 
-            x: root.vertical ? (area.width - width) / 2 : area.pad
-            y: root.vertical ? area.pad : (area.height - height) / 2
+            x: root.vertical ? (area.width - width) / 2 : (root.centered ? area.startClusterPos : area.pad)
+            y: root.vertical ? (root.centered ? area.startClusterPos : area.pad) : (area.height - height) / 2
             flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
             rowSpacing: root.gap
             columnSpacing: root.gap
@@ -204,8 +246,8 @@ Item {
         GridLayout {
             id: centerSlot
 
-            x: (area.width - width) / 2
-            y: (area.height - height) / 2
+            x: root.vertical ? (area.width - width) / 2 : (root.centered ? area.centerClusterPos : (area.width - width) / 2)
+            y: root.vertical ? (root.centered ? area.centerClusterPos : (area.height - height) / 2) : (area.height - height) / 2
             flow: startSlot.flow
             rowSpacing: root.gap
             columnSpacing: root.gap
@@ -214,8 +256,8 @@ Item {
         GridLayout {
             id: endSlot
 
-            x: root.vertical ? (area.width - width) / 2 : area.width - width - area.pad
-            y: root.vertical ? area.height - height - area.pad : (area.height - height) / 2
+            x: root.vertical ? (area.width - width) / 2 : (root.centered ? area.endClusterPos : area.width - width - area.pad)
+            y: root.vertical ? (root.centered ? area.endClusterPos : area.height - height - area.pad) : (area.height - height) / 2
             flow: startSlot.flow
             rowSpacing: root.gap
             columnSpacing: root.gap

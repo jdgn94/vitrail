@@ -81,3 +81,26 @@ function update(text, name, patch) {
     }
     return JSON.stringify(doc)
 }
+
+function barStyleParts(variant) {
+    switch (variant) {
+    case "floating": return { docked: false, distribution: "full" }
+    case "islands": return { docked: true, distribution: "islands" }
+    case "floatingIslands": return { docked: false, distribution: "islands" }
+    case "centeredStrip": return { docked: true, distribution: "centeredStrip" }
+    case "floatingCenteredStrip": return { docked: false, distribution: "centeredStrip" }
+    case "centeredIsland": return { docked: true, distribution: "centeredIsland" }
+    case "floatingCenteredIsland": return { docked: false, distribution: "centeredIsland" }
+    default: return { docked: true, distribution: "full" }
+    }
+}
+
+function barStyleName(docked, distribution) {
+    var isDocked = docked !== false
+    switch (distribution) {
+    case "islands": return isDocked ? "islands" : "floatingIslands"
+    case "centeredStrip": return isDocked ? "centeredStrip" : "floatingCenteredStrip"
+    case "centeredIsland": return isDocked ? "centeredIsland" : "floatingCenteredIsland"
+    default: return isDocked ? "docked" : "floating"
+    }
+}

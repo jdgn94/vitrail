@@ -41,6 +41,10 @@ Item {
     readonly property string clockMode: Clock.modeOf(page.clockWidgetStyle)
     readonly property string clockAnalogBg: Clock.analogBackground(page.prefs.clockAnalogBg)
     readonly property string clockAnalogHands: Clock.analogHands(page.prefs.clockAnalogHands)
+    readonly property real clockBgOpacity: Clock.clampOpacity(page.prefs.clockBgOpacity, 1)
+    readonly property real clockAnalogMargin: Clock.clampMargin(page.prefs.clockAnalogMargin, 0.5)
+    readonly property bool clockShowDate: page.prefs.clockShowDate !== false
+    readonly property bool clockShowSeconds: page.prefs.clockShowSeconds !== false
     property real now: Date.now()
     property date previewNow: new Date()
 
@@ -105,6 +109,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        variant: "pills"
         tabs: [
             { key: "zone", icon: "public", label: page.t("datetime.zone") },
             { key: "clock", icon: "schedule", label: page.t("datetime.clock") },
@@ -431,6 +436,10 @@ Item {
                         dateFormatCustom: page.dateFormatCustom
                         analogBackground: page.clockAnalogBg
                         analogHands: page.clockAnalogHands
+                        backgroundOpacity: page.clockBgOpacity
+                        edgeMargin: page.clockAnalogMargin
+                        showDate: page.clockShowDate
+                        showSeconds: page.clockShowSeconds
                         fontFamily: page.prefs.clockFont || ""
                         fontWeight: page.prefs.clockWeight || ""
                         italic: page.prefs.clockItalic === true
@@ -516,6 +525,77 @@ Item {
                         foreground: page.palette.foreground
                         accent: page.palette.primary
                         onSelected: function (key) { page.prefs.clockAnalogHands = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    visible: Clock.hasSurface(page.clockWidgetStyle, page.clockAnalogBg)
+                    icon: "opacity"
+                    label: page.t("datetime.clock.bgOpacity")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSlider {
+                        Layout.preferredWidth: 240
+                        from: 0
+                        to: 100
+                        stepSize: 5
+                        snap: true
+                        suffix: "%"
+                        value: Math.round(page.clockBgOpacity * 100)
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onMoved: function (value) { page.prefs.clockBgOpacity = Math.round(value) / 100 }
+                    }
+                }
+
+                VitrailSettingRow {
+                    visible: page.clockMode === "analog"
+                    icon: "aspect_ratio"
+                    label: page.t("datetime.clock.analogMargin")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSlider {
+                        Layout.preferredWidth: 240
+                        from: 0
+                        to: 100
+                        stepSize: 5
+                        snap: true
+                        suffix: "%"
+                        value: Math.round(page.clockAnalogMargin * 100)
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onMoved: function (value) { page.prefs.clockAnalogMargin = Math.round(value) / 100 }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "calendar_month"
+                    label: page.t("datetime.clock.showDate")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSwitch {
+                        checked: page.clockShowDate
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onToggled: function (value) { page.prefs.clockShowDate = value }
+                    }
+                }
+
+                VitrailSettingRow {
+                    visible: Clock.supportsSeconds(page.clockWidgetStyle)
+                    icon: "timer"
+                    label: page.t("datetime.clock.showSeconds")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSwitch {
+                        checked: page.clockShowSeconds
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onToggled: function (value) { page.prefs.clockShowSeconds = value }
                     }
                 }
 

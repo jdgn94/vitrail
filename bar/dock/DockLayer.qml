@@ -6,8 +6,8 @@ import "dock.js" as Dock
 
 // The dock of one monitor: its edge band, the hot zone that reveals an
 // auto-hidden dock, and the card itself (Dock.qml). Only the card and the hot
-// zone take input; attached and visible, the band reserves its space, while a
-// floating or auto-hidden dock reserves nothing.
+// zone take input; a visible dock reserves its space, attached or floating,
+// while an auto-hidden one reserves nothing.
 PanelWindow {
     id: root
 
@@ -25,6 +25,12 @@ PanelWindow {
     property real magnifyScale: VitrailTokens.dock.magnify.scale
     property var pinned: []
     property var windows: []
+    property var widgets: []
+    property var alerts: []
+    property bool notify: true
+    property string language: "en"
+    property var clock: ({})
+    property date now: new Date()
     property var strings: ({})
     property real opacityLevel: VitrailTokens.opacity
     property var iconProvider: null
@@ -45,12 +51,12 @@ PanelWindow {
     // room that hover magnification needs stays free.
     readonly property real reserved: (root.vertical ? dock.implicitWidth : dock.implicitHeight)
                                      + 2 * root.margin
-    readonly property bool active: root.enabled && !root.hidden && dock.count > 0
+    readonly property bool active: root.enabled && !root.hidden && dock.hasContent
     readonly property bool shown: dock.shown
-    // Only a dock that stays out and is attached to the edge reserves the
-    // pixels it covers; floating and auto-hidden docks leave the windows alone.
+    // A dock that stays out reserves the pixels it covers, attached or
+    // floating; an auto-hidden one leaves the windows alone until revealed.
     // The shell's reserve panels carry the zone (see `exclusionMode`).
-    readonly property bool reserving: root.active && root.attached && !root.autohide
+    readonly property bool reserving: Dock.reserves(root.active, root.autohide)
     // The dock's card only, in screen coordinates: the frame rises into an
     // island under the content, like the islands of the navigation bar, while
     // the rest of the edge stays thin. The layer spans the whole output, so
@@ -169,6 +175,13 @@ PanelWindow {
         }
     }
 
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.active && dock.widgetCount > 0
+        onTriggered: root.now = new Date()
+    }
+
     Dock {
         id: dock
 
@@ -181,6 +194,12 @@ PanelWindow {
         height: implicitHeight
         pinned: root.pinned
         windows: root.windows
+        widgets: root.widgets
+        alerts: root.alerts
+        notify: root.notify
+        now: root.now
+        language: root.language
+        clock: root.clock
         edge: root.edge
         attached: root.attached
         framed: root.framed && root.attached

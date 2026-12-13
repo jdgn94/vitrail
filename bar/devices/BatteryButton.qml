@@ -40,6 +40,7 @@ VitrailButton {
                                            && !Devices.batteryCharging(root.device)) ? "error"
           : Devices.batteryCharging(root.device) ? "primary" : "secondary"
     size: "sm"
+    padX: "xs"
     icon: Devices.batteryGlyph(root.device)
     text: root.percent
 

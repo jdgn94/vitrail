@@ -13,9 +13,11 @@ var INTERVAL_MAX = 10
 var INTERVAL_DEFAULT = 2
 // What `resourcesBar` may hold, in the settings page's order.
 var BAR_MODES = ["both", "cpu", "ram", "numbers"]
+var BAR_STYLES = ["bars", "arcs"]
+var POPUP_STYLES = ["graphs", "arcs"]
 var UNITS = ["auto", "binary", "decimal"]
 // The history's series: the sampler's snapshot feeds each one.
-var SERIES = ["cpu", "memory", "temperature", "disk", "rx", "tx"]
+var SERIES = ["cpu", "cpuTemperature", "memory", "ramTemperature", "gpu", "gpuTemperature", "temperature", "disk", "rx", "tx"]
 
 function number(value) {
     if (value === null || value === undefined || value === "" || typeof value === "boolean")
@@ -58,6 +60,14 @@ function barMode(value) {
     return BAR_MODES.indexOf(value) >= 0 ? value : "both"
 }
 
+function barStyle(value) {
+    return BAR_STYLES.indexOf(value) >= 0 ? value : "bars"
+}
+
+function popupStyle(value) {
+    return POPUP_STYLES.indexOf(value) >= 0 ? value : "graphs"
+}
+
 function unitsMode(value) {
     return UNITS.indexOf(value) >= 0 ? value : "auto"
 }
@@ -74,15 +84,26 @@ function face(mode) {
 // One reading of the machine as plain numbers; null is "this metric is
 // missing" and is never turned into zero.
 function reading(snapshot) {
-    if (!ready(snapshot))
-        return { cpu: null, memory: null, temperature: null, disk: null, rx: null, tx: null }
+    if (!ready(snapshot)) {
+        return {
+            cpu: null, cpuTemperature: null, memory: null, ramTemperature: null,
+            gpu: null, gpuTemperature: null, temperature: null, disk: null, rx: null, tx: null
+        }
+    }
     var memory = snapshot.memory || ({})
     var disk = snapshot.disk || ({})
     var rate = snapshot.rate || ({})
+    var cpuTemp = number(snapshot.cpuTemperature)
+    if (cpuTemp === null)
+        cpuTemp = number(snapshot.temperature)
     return {
         cpu: number(snapshot.cpu),
+        cpuTemperature: cpuTemp,
         memory: number(memory.total) > 0 ? number(memory.percent) : null,
-        temperature: number(snapshot.temperature),
+        ramTemperature: number(snapshot.ramTemperature),
+        gpu: number(snapshot.gpu),
+        gpuTemperature: number(snapshot.gpuTemperature),
+        temperature: cpuTemp,
         // The graph shows the share that is still free.
         disk: number(disk.total) > 0 ? 100 * number(disk.free) / number(disk.total) : null,
         rx: number(rate.rx),
@@ -198,6 +219,16 @@ function percent(value) {
 function temperature(value) {
     var found = number(value)
     return found === null ? "--" : Math.round(found) + " °C"
+}
+
+function tempShare(value) {
+    var found = number(value)
+    return found === null ? -1 : Math.max(0, Math.min(1, found / 100))
+}
+
+function percentShare(value) {
+    var found = number(value)
+    return found === null ? -1 : Math.max(0, Math.min(1, found / 100))
 }
 
 // "12 GB free of 500 GB".

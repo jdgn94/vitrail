@@ -69,7 +69,7 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
         RowLayout {
             Layout.fillWidth: true
@@ -77,6 +77,7 @@ Item {
 
             VitrailTabs {
                 Layout.fillWidth: true
+                variant: "pills"
                 tabs: [
                     { key: "internet", icon: "public", label: root.t("connection.tab.internet") },
                     { key: "bluetooth", icon: "bluetooth", label: root.t("connection.bluetooth") }
@@ -91,60 +92,94 @@ Item {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.dividerAlpha)
+        }
+
         // --- Internet --------------------------------------------------------
         ColumnLayout {
             id: internet
 
             Layout.fillWidth: true
             visible: root.tab === "internet"
-            spacing: VitrailTokens.gap("md")
-
-        // --- status ----------------------------------------------------------
-        RowLayout {
-            Layout.fillWidth: true
             spacing: VitrailTokens.gap("sm")
 
-            Rectangle {
-                implicitWidth: VitrailTokens.size("display") + VitrailTokens.gap("sm")
-                implicitHeight: implicitWidth
-                radius: width / 2
-                color: VitrailTokens.solid("primary", root.online ? 0.18 : 0.06)
+        // --- status ----------------------------------------------------------
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: statusRow.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("primary", root.online ? 0.12 : 0.055)
+            border.width: 1
+            border.color: VitrailTokens.solid(root.online ? "primary" : "foreground", root.online ? 0.28 : 0.11)
 
-                Behavior on color { ColorAnimation { duration: VitrailTokens.duration("base") } }
+            Behavior on color { ColorAnimation { duration: VitrailTokens.duration("base") } }
+            Behavior on border.color { ColorAnimation { duration: VitrailTokens.duration("base") } }
 
-                VitrailIcon {
-                    anchors.centerIn: parent
-                    icon: root.wiredDevice ? "lan"
-                          : root.wifiNetwork ? Network.wifiGlyph(root.wifiNetwork.signalStrength)
-                          : root.online ? "lan" : "signal_wifi_off"
-                    color: root.online ? VitrailTokens.color("primary") : VitrailTokens.color("muted")
+            RowLayout {
+                id: statusRow
+
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.gap("sm")
+
+                Item {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 36
+                    implicitHeight: 36
+
+                    VitrailShape {
+                        anchors.fill: parent
+                        kind: "cookie9"
+                        fill: VitrailTokens.solid(root.online ? "primary" : "foreground",
+                                                  root.online ? VitrailTokens.popup.badgeAlpha : VitrailTokens.popup.badgeInactiveAlpha)
+                    }
+
+                    VitrailIcon {
+                        anchors.centerIn: parent
+                        pixelSize: 18
+                        icon: root.wiredDevice ? "lan"
+                              : root.wifiNetwork ? Network.wifiGlyph(root.wifiNetwork.signalStrength)
+                              : root.online ? "lan" : "signal_wifi_off"
+                        tone: root.online ? "primary" : "muted"
+                    }
                 }
-            }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                VitrailText {
-                    variant: "subtitle"
-                    text: root.t("network.title")
-                }
-
-                VitrailText {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    variant: "content"
-                    elide: Text.ElideRight
-                    text: root.wiredDevice ? root.t("network.ethernet") + " · " + root.wiredDevice.name
-                          : root.wifiNetwork ? root.t("network.wifi") + " · " + root.wifiNetwork.name
-                          : root.online ? root.t("network.connected") : root.t("network.offline")
-                }
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 1
 
-                VitrailText {
-                    Layout.fillWidth: true
-                    visible: root.metrics !== ""
-                    variant: "label"
-                    elide: Text.ElideRight
-                    text: root.metrics
+                    VitrailText {
+                        Layout.fillWidth: true
+                        variant: "subtitle"
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        text: root.t("network.title")
+                    }
+
+                    VitrailText {
+                        Layout.fillWidth: true
+                        variant: "content"
+                        elide: Text.ElideRight
+                        text: root.wiredDevice ? root.t("network.ethernet") + " · " + root.wiredDevice.name
+                              : root.wifiNetwork ? root.t("network.wifi") + " · " + root.wifiNetwork.name
+                              : root.online ? root.t("network.connected") : root.t("network.offline")
+                    }
+
+                    VitrailText {
+                        Layout.fillWidth: true
+                        visible: root.metrics !== ""
+                        variant: "label"
+                        opacity: 0.72
+                        elide: Text.ElideRight
+                        text: root.metrics
+                    }
                 }
             }
         }
@@ -152,7 +187,7 @@ Item {
         // --- ethernet + wifi -------------------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
+            spacing: VitrailTokens.popup.cardGap
 
             Repeater {
                 model: Networking.devices
@@ -192,7 +227,7 @@ Item {
 
             VitrailText {
                 Layout.fillWidth: true
-                Layout.leftMargin: VitrailTokens.gap("sm")
+                Layout.leftMargin: VitrailTokens.gap("xs")
                 visible: Networking.devices.values.length === 0 && !root.online
                 variant: "content"
                 text: root.t("network.noDevices")
@@ -201,8 +236,7 @@ Item {
             // No Wi-Fi hardware: no switch, just the reason.
             VitrailText {
                 Layout.fillWidth: true
-                Layout.leftMargin: VitrailTokens.gap("sm")
-                Layout.topMargin: VitrailTokens.gap("xs")
+                Layout.leftMargin: VitrailTokens.gap("xs")
                 visible: !root.hasWifi
                 variant: "content"
                 text: root.t("network.wifiMissing")
@@ -210,9 +244,8 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                Layout.topMargin: VitrailTokens.gap("xs")
-                Layout.leftMargin: VitrailTokens.gap("sm")
-                Layout.rightMargin: VitrailTokens.gap("sm")
+                Layout.leftMargin: VitrailTokens.gap("xs")
+                Layout.rightMargin: VitrailTokens.gap("xs")
                 visible: root.hasWifi
 
                 VitrailText {
@@ -230,7 +263,7 @@ Item {
             Scroller {
                 visible: root.hasWifi && Networking.wifiEnabled
                 visibleRows: 12
-                spacing: VitrailTokens.gap("sm")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.wifiDevice ? root.wifiDevice.networks : []

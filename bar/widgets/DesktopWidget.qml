@@ -1,4 +1,6 @@
 import QtQuick
+import "../kit"
+import "../kit/clock.js" as Clock
 import "../widgets.js" as Registry
 
 // One widget of the desktop, chosen by id from the shared registry
@@ -10,7 +12,16 @@ Item {
 
     property string widgetId: ""
     property string size: "md"
+    property real widgetScale: 1
+    property real customWidth: 0
+    property real customHeight: 0
     property string style: ""
+    property string analogBg: ""
+    property string analogHands: ""
+    property real bgOpacity: -1
+    property real edgeMargin: -1
+    property var showDate: null
+    property var showSeconds: null
     // The widget's own typography (bar/layouts.js): a family ("" inherits the
     // shell's), a weight ("" inherits the variant's) and italic.
     property string fontFamily: ""
@@ -29,6 +40,10 @@ Item {
     property string clockWidgetStyle: "full"
     property string clockAnalogBg: "circle"
     property string clockAnalogHands: "classic"
+    property real clockBgOpacity: 1
+    property real clockAnalogMargin: 0.5
+    property bool clockShowDate: true
+    property bool clockShowSeconds: true
     property string clockFont: ""
     property string clockWeight: ""
     property bool clockItalic: false
@@ -63,18 +78,47 @@ Item {
     signal noteAdded(string note)
     signal noteRemoved(int index)
 
-    // The desktop document gives a point, a size and a style; the widget's
-    // natural height comes from its content and its width from the registry
-    // (bar/widgets.js), the same number the editor canvas uses.
-    readonly property real preferredWidth: Registry.widthOf(root.widgetId, root.size)
+    // The desktop document gives a point, a size, a scale and a style; the
+    // widget's natural height comes from its content and its base width from
+    // the registry (bar/widgets.js), the same number the editor canvas uses.
+    readonly property real effectiveScale: Math.max(0.5, Math.min(2.5,
+        Number(root.widgetScale) > 0 ? Number(root.widgetScale)
+                                     : (root.size === "sm" ? 0.85 : (root.size === "lg" ? 1.25 : 1))))
+    readonly property bool isAnalogClock: root.widgetId === "clock"
+                                          && Clock.isAnalog(root.style !== "" ? root.style : root.clockWidgetStyle)
+    readonly property real baseWidth: Registry.widthOf(root.widgetId, "md")
+    readonly property real contentScale: root.isAnalogClock ? 1 : root.effectiveScale
+    readonly property real analogDialSize: {
+        if (!root.isAnalogClock)
+            return 0
+        if (root.customWidth > 0 && root.customHeight > 0)
+            return Math.round(Math.min(root.customWidth, root.customHeight))
+        if (root.customWidth > 0)
+            return Math.round(root.customWidth)
+        if (root.customHeight > 0)
+            return Math.round(root.customHeight)
+        return Math.round(VitrailTokens.clock.dial.md * root.effectiveScale)
+    }
+    readonly property real preferredWidth: root.customWidth > 0
+                                           ? Math.round(root.customWidth)
+                                           : (root.isAnalogClock
+                                              ? root.analogDialSize
+                                              : Math.ceil(root.baseWidth * root.contentScale))
     // The player, the toggles and the notes are the panel's own widgets; their
     // file pulls in the shell's services, so only those ids load it.
     readonly property bool panelBacked: root.widgetId === "media"
                                          || root.widgetId === "toggles"
                                          || root.widgetId === "notes"
 
-    implicitWidth: Math.max(root.preferredWidth, loader.implicitWidth, panelLoader.implicitWidth)
-    implicitHeight: Math.max(loader.implicitHeight, panelLoader.implicitHeight)
+    implicitWidth: root.customWidth > 0
+                   ? Math.round(root.customWidth)
+                   : Math.ceil(Math.max(root.isAnalogClock ? 0 : root.baseWidth,
+                                        loader.implicitWidth,
+                                        panelLoader.implicitWidth) * root.contentScale)
+    implicitHeight: root.customHeight > 0
+                    ? Math.round(root.customHeight)
+                    : Math.ceil(Math.max(loader.implicitHeight,
+                                         panelLoader.implicitHeight) * root.contentScale)
 
     function t(key) {
         var value = root.strings[key]
@@ -84,8 +128,10 @@ Item {
     Loader {
         id: loader
 
-        width: root.width
-        height: root.height
+        width: root.width / root.contentScale
+        height: root.height / root.contentScale
+        scale: root.contentScale
+        transformOrigin: Item.TopLeft
         sourceComponent: root.panelBacked ? null
                        : root.widgetId === "clock" ? clockWidget
                        : root.widgetId === "calendar" ? calendarWidget
@@ -100,8 +146,10 @@ Item {
     Loader {
         id: panelLoader
 
-        width: root.width
-        height: root.height
+        width: root.width / root.contentScale
+        height: root.height / root.contentScale
+        scale: root.contentScale
+        transformOrigin: Item.TopLeft
         active: root.panelBacked
         source: root.panelBacked ? "DesktopPanelWidget.qml" : ""
         onLoaded: item.host = root
@@ -115,15 +163,20 @@ Item {
             height: loader.height
             now: root.now
             language: root.language
-            size: root.size
+            size: "md"
+            dialDiameter: root.analogDialSize
             variant: root.style
             defaultStyle: root.clockWidgetStyle
             timeFormat: root.clockFormat
             showAmPm: root.clockAmPm
             dateFormat: root.dateFormat
             dateFormatCustom: root.dateFormatCustom
-            analogBackground: root.clockAnalogBg
-            analogHands: root.clockAnalogHands
+            analogBackground: root.analogBg !== "" ? root.analogBg : root.clockAnalogBg
+            analogHands: root.analogHands !== "" ? root.analogHands : root.clockAnalogHands
+            backgroundOpacity: root.bgOpacity >= 0 ? root.bgOpacity : root.clockBgOpacity
+            edgeMargin: root.edgeMargin >= 0 ? root.edgeMargin : root.clockAnalogMargin
+            showDate: root.showDate === true || root.showDate === false ? root.showDate : root.clockShowDate
+            showSeconds: root.showSeconds === true || root.showSeconds === false ? root.showSeconds : root.clockShowSeconds
             fontFamily: root.fontFamily !== "" ? root.fontFamily : root.clockFont
             fontWeight: root.fontWeight !== "" ? root.fontWeight : root.clockWeight
             italic: root.italic || root.clockItalic

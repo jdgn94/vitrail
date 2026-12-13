@@ -51,6 +51,27 @@ TestCase {
         compare(effect.visible, true)
     }
 
+    function test_a_picture_transition_draws_the_media_while_it_runs() {
+        // The shader lives in the media item: a hidden layer would freeze on
+        // its first frame, so a still must show the media while it changes.
+        var wallpaper = createTemporaryObject(wallpaperComponent, testCase, {
+            source: String(Qt.resolvedUrl("../../assets/wallpapers/beautiful-clouds.jpg")).replace("file://", ""),
+            transition: "fade",
+            transitionTime: 2000
+        })
+        verify(wallpaper !== null)
+        wait(0)
+        var media = findChild(wallpaper, "wallpaperMedia")
+        var effect = findChild(wallpaper, "wallpaperStillEffect")
+        compare(media.visible, false)
+        compare(effect.visible, true)
+
+        wallpaper.source = String(Qt.resolvedUrl("../../assets/wallpapers/anime-cityscape-sunset.jpg")).replace("file://", "")
+        compare(wallpaper.transitioning, true)
+        compare(media.visible, true)
+        compare(effect.visible, false)
+    }
+
     function test_video_transition_slows_down_then_runs_shader_then_ramps_up() {
         var wallpaper = createTemporaryObject(wallpaperComponent, testCase, {
             source: "/tmp/a.mp4",

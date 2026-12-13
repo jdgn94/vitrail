@@ -50,6 +50,7 @@ var WIDGETS = [
     { id: "caffeine", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.caffeine", icon: "coffee", sizes: [], styles: [] },
     { id: "clipboardbar", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.clipboardbar", icon: "content_paste", sizes: [], styles: [] },
     { id: "colorpicker", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.colorpicker", icon: "colorize", sizes: [], styles: [] },
+    { id: "modes", surfaces: ["bar"], group: "end", panel: true, labelKey: "bar.widget.modes", icon: "bolt", sizes: [], styles: [] },
     { id: "keyboard", surfaces: ["bar"], group: "end", labelKey: "bar.widget.keyboard", icon: "keyboard", sizes: [], styles: [] },
     { id: "power", surfaces: ["bar"], group: "end", fixed: true, labelKey: "bar.widget.power", icon: "power_settings_new", sizes: [], styles: [] },
     // A structural element a document may place as many times as it likes
@@ -57,21 +58,21 @@ var WIDGETS = [
     { id: "divider", surfaces: ["bar"], group: "center", optional: true, labelKey: "bar.widget.divider", icon: "vertical_split", sizes: [], styles: [] },
 
     // --- the notification panel (bar → Editor → Panel)
-    { id: "media", surfaces: ["panel", "desktop"], labelKey: "panel.widget.media", icon: "play_circle", sizes: ["sm", "md", "lg"], styles: ["disc", "cassette", "minimal"], interactive: true },
+    { id: "media", surfaces: ["panel", "desktop", "lockscreen", "aod"], labelKey: "panel.widget.media", icon: "play_circle", sizes: ["sm", "md", "lg"], styles: ["disc", "cassette", "minimal"], interactive: true },
     { id: "toggles", surfaces: ["panel", "desktop"], labelKey: "panel.widget.toggles", icon: "toggle_on", sizes: ["sm", "md", "lg"], styles: [], interactive: true },
     { id: "capture", surfaces: ["panel"], labelKey: "panel.widget.capture", icon: "screenshot_monitor", sizes: ["sm", "md", "lg"], styles: [], interactive: true },
-    { id: "notes", surfaces: ["panel", "desktop"], labelKey: "panel.widget.notes", icon: "edit_note", sizes: ["sm", "md", "lg"], styles: ["card", "plain", "minimal"], interactive: true },
+    { id: "notes", surfaces: ["panel", "desktop", "lockscreen"], labelKey: "panel.widget.notes", icon: "edit_note", sizes: ["sm", "md", "lg"], styles: ["card", "plain", "minimal"], interactive: true },
     { id: "session", surfaces: ["panel"], labelKey: "panel.widget.session", icon: "power_settings_new", sizes: ["sm", "md", "lg"], styles: [], interactive: true },
 
     // --- the desktop (bar → Editor → Desktop)
-    { id: "clock", surfaces: ["desktop"], labelKey: "panel.widget.clock", icon: "schedule", sizes: ["sm", "md", "lg"], styles: ["full", "compact", "minimal", "stacked", "overlap", "pill", "oval", "split", "editorial", "card", "analogClassic", "analogClassicMinimal", "analogModern", "analogMinimal"], interactive: false },
-    { id: "weather", surfaces: ["desktop"], labelKey: "panel.widget.weather", icon: "partly_cloudy_day", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
-    { id: "resources", surfaces: ["desktop"], labelKey: "panel.widget.resources", icon: "monitor_heart", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
-    { id: "pomodoro", surfaces: ["desktop"], labelKey: "panel.widget.pomodoro", icon: "timer", sizes: ["sm", "md", "lg"], styles: ["card", "plain"], interactive: true },
-    { id: "timer", surfaces: ["desktop"], labelKey: "panel.widget.timer", icon: "av_timer", sizes: ["sm", "md", "lg"], styles: ["card", "plain"], interactive: true },
-    { id: "calendar", surfaces: ["desktop"], labelKey: "panel.widget.calendar", icon: "calendar_month", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: true },
+    { id: "clock", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.clock", icon: "schedule", sizes: ["sm", "md", "lg"], styles: ["full", "compact", "minimal", "stacked", "overlap", "pill", "oval", "split", "editorial", "card", "analogClassic", "analogClassicMinimal", "analogModern", "analogMinimal"], interactive: false },
+    { id: "weather", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.weather", icon: "partly_cloudy_day", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
+    { id: "resources", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.resources", icon: "monitor_heart", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
+    { id: "pomodoro", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.pomodoro", icon: "timer", sizes: ["sm", "md", "lg"], styles: ["card", "plain"], interactive: true },
+    { id: "timer", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.timer", icon: "av_timer", sizes: ["sm", "md", "lg"], styles: ["card", "plain"], interactive: true },
+    { id: "calendar", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.calendar", icon: "calendar_month", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: true },
     // The picture the wallpaper library chose: one of three frames.
-    { id: "image", surfaces: ["desktop"], labelKey: "panel.widget.image", icon: "image", sizes: ["sm", "md", "lg"], styles: ["cover", "contain", "frame"], interactive: false }
+    { id: "image", surfaces: ["desktop", "lockscreen"], labelKey: "panel.widget.image", icon: "image", sizes: ["sm", "md", "lg"], styles: ["cover", "contain", "frame"], interactive: false }
 ]
 
 // The same widget id may exist on more than one surface ("media" is on the bar,

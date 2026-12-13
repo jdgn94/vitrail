@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "../resources/resources.js" as Resources
@@ -42,18 +43,12 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.netusage")
-            }
+        PopupHeader {
+            icon: "swap_vert"
+            title: root.t("bar.widget.netusage")
+            tone: root.online ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -74,114 +69,154 @@ Item {
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.online
-            spacing: VitrailTokens.gap("md")
+            spacing: VitrailTokens.popup.cardGap
 
-            RowLayout {
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: VitrailTokens.gap("sm")
+                implicitHeight: chartCard.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                border.width: 1
+                border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "label"
-                    opacity: 0.7
-                    text: root.t("bar.netusage.now")
-                }
-
-                VitrailText {
-                    objectName: "downRate"
-
-                    variant: "label"
-                    opacity: 1
-                    color: VitrailTokens.color("primary")
-                    font.features: ({ "tnum": 1 })
-                    text: Net.speed(root.now.down, root.units, "down")
-                }
-
-                VitrailText {
-                    objectName: "upRate"
-
-                    variant: "label"
-                    opacity: 1
-                    color: VitrailTokens.color("info")
-                    font.features: ({ "tnum": 1 })
-                    text: Net.speed(root.now.up, root.units, "up")
-                }
-            }
-
-            VitrailSparkline {
-                objectName: "downGraph"
-
-                Layout.fillWidth: true
-                values: root.history.rx
-                maximum: root.ceiling
-                capacity: Resources.CAPACITY
-                tone: "primary"
-
-                VitrailSparkline {
-                    objectName: "upGraph"
+                ColumnLayout {
+                    id: chartCard
 
                     anchors.fill: parent
-                    values: root.history.tx
-                    maximum: root.ceiling
-                    capacity: Resources.CAPACITY
-                    tone: "info"
-                    showGrid: false
+                    anchors.leftMargin: VitrailTokens.gap("md")
+                    anchors.rightMargin: VitrailTokens.gap("md")
+                    anchors.topMargin: VitrailTokens.popup.cardPadY
+                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    spacing: VitrailTokens.popup.cardGap
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("sm")
+
+                        VitrailText {
+                            Layout.fillWidth: true
+                            variant: "label"
+                            opacity: 0.7
+                            text: root.t("bar.netusage.now")
+                        }
+
+                        VitrailText {
+                            objectName: "downRate"
+
+                            variant: "label"
+                            opacity: 1
+                            color: VitrailTokens.color("primary")
+                            font.features: ({ "tnum": 1 })
+                            text: Net.speed(root.now.down, root.units, "down")
+                        }
+
+                        VitrailText {
+                            objectName: "upRate"
+
+                            variant: "label"
+                            opacity: 1
+                            color: VitrailTokens.color("info")
+                            font.features: ({ "tnum": 1 })
+                            text: Net.speed(root.now.up, root.units, "up")
+                        }
+                    }
+
+                    VitrailSparkline {
+                        objectName: "downGraph"
+
+                        Layout.fillWidth: true
+                        values: root.history.rx
+                        maximum: root.ceiling
+                        capacity: Resources.CAPACITY
+                        tone: "primary"
+
+                        VitrailSparkline {
+                            objectName: "upGraph"
+
+                            anchors.fill: parent
+                            values: root.history.tx
+                            maximum: root.ceiling
+                            capacity: Resources.CAPACITY
+                            tone: "info"
+                            showGrid: false
+                        }
+                    }
                 }
             }
 
-            RowLayout {
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: VitrailTokens.gap("sm")
+                implicitHeight: todayCard.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                border.width: 1
+                border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-                VitrailIcon {
-                    icon: "arrow_downward"
-                    size: "sm"
-                    container: false
-                    tone: "primary"
-                }
+                ColumnLayout {
+                    id: todayCard
 
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "label"
-                    elide: Text.ElideRight
-                    text: root.t("bar.netusage.today.rx")
-                }
+                    anchors.fill: parent
+                    anchors.leftMargin: VitrailTokens.gap("md")
+                    anchors.rightMargin: VitrailTokens.gap("md")
+                    anchors.topMargin: VitrailTokens.popup.cardPadY
+                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    spacing: VitrailTokens.popup.cardGap
 
-                VitrailText {
-                    objectName: "todayRx"
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("sm")
 
-                    variant: "label"
-                    opacity: 1
-                    font.features: ({ "tnum": 1 })
-                    text: root.used.rx
-                }
-            }
+                        VitrailIcon {
+                            icon: "arrow_downward"
+                            size: "sm"
+                            container: false
+                            tone: "primary"
+                        }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: VitrailTokens.gap("sm")
+                        VitrailText {
+                            Layout.fillWidth: true
+                            variant: "label"
+                            elide: Text.ElideRight
+                            text: root.t("bar.netusage.today.rx")
+                        }
 
-                VitrailIcon {
-                    icon: "arrow_upward"
-                    size: "sm"
-                    container: false
-                    tone: "info"
-                }
+                        VitrailText {
+                            objectName: "todayRx"
 
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "label"
-                    elide: Text.ElideRight
-                    text: root.t("bar.netusage.today.tx")
-                }
+                            variant: "label"
+                            opacity: 1
+                            font.features: ({ "tnum": 1 })
+                            text: root.used.rx
+                        }
+                    }
 
-                VitrailText {
-                    objectName: "todayTx"
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("sm")
 
-                    variant: "label"
-                    opacity: 1
-                    font.features: ({ "tnum": 1 })
-                    text: root.used.tx
+                        VitrailIcon {
+                            icon: "arrow_upward"
+                            size: "sm"
+                            container: false
+                            tone: "info"
+                        }
+
+                        VitrailText {
+                            Layout.fillWidth: true
+                            variant: "label"
+                            elide: Text.ElideRight
+                            text: root.t("bar.netusage.today.tx")
+                        }
+
+                        VitrailText {
+                            objectName: "todayTx"
+
+                            variant: "label"
+                            opacity: 1
+                            font.features: ({ "tnum": 1 })
+                            text: root.used.tx
+                        }
+                    }
                 }
             }
         }

@@ -23,6 +23,10 @@ Item {
     property string clockWidgetStyle: "full"
     property string clockAnalogBg: "circle"
     property string clockAnalogHands: "classic"
+    property real clockBgOpacity: 1
+    property real clockAnalogMargin: 0.5
+    property bool clockShowDate: true
+    property bool clockShowSeconds: true
     property string clockFont: ""
     property string clockWeight: ""
     property bool clockItalic: false
@@ -73,6 +77,10 @@ Item {
         clockWidgetStyle: root.clockWidgetStyle
         clockAnalogBg: root.clockAnalogBg
         clockAnalogHands: root.clockAnalogHands
+        clockBgOpacity: root.clockBgOpacity
+        clockAnalogMargin: root.clockAnalogMargin
+        clockShowDate: root.clockShowDate
+        clockShowSeconds: root.clockShowSeconds
         clockFont: root.clockFont
         clockWeight: root.clockWeight
         clockItalic: root.clockItalic

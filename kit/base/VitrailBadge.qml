@@ -8,6 +8,7 @@ Item {
     id: root
 
     property string text: ""
+    property string size: "md"
     // A family from VitrailVariants.tone; the fill carries the ink.
     property string tone: "error"
     readonly property var family: VitrailVariants.tone[root.tone] || VitrailVariants.tone.error
@@ -15,9 +16,11 @@ Item {
     readonly property color ink: VitrailTokens.color(root.family.on, "#ffffff")
 
     visible: root.text !== ""
-    implicitHeight: label.implicitHeight + 2 * VitrailTokens.gap("xs")
+    implicitHeight: root.size === "sm"
+                    ? Math.round(label.implicitHeight + 2 * VitrailTokens.badge.sm.padY)
+                    : label.implicitHeight + 2 * VitrailTokens.gap("xs")
     implicitWidth: Math.max(root.implicitHeight,
-                            label.implicitWidth + 2 * VitrailTokens.gap("sm"))
+                            label.implicitWidth + 2 * VitrailTokens.gap(root.size === "sm" ? VitrailTokens.badge.sm.padX : "sm"))
 
     Rectangle {
         anchors.fill: parent
@@ -30,6 +33,10 @@ Item {
 
         anchors.centerIn: parent
         variant: "label"
+        font.pixelSize: root.size === "sm"
+                        ? Math.max(VitrailTokens.badge.sm.minFont,
+                                   Math.round(VitrailTokens.size("label") * VitrailTokens.badge.sm.scale))
+                        : VitrailTokens.size("label")
         font.weight: Font.DemiBold
         color: root.ink
         opacity: 1

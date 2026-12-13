@@ -27,6 +27,7 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "shape", icon: "straighten", label: page.t("design.tab.shapeType") },
                 { key: "surface", icon: "layers", label: page.t("section.surface") },

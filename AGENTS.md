@@ -70,6 +70,24 @@ reports hover to the monitor's one tooltip host (`bar/TooltipLayer.qml`, which
 shows a `kit/base/VitrailTooltip`). A new element without a tooltip is
 incomplete; see `.agents/skills/vitrail-design/references/tooltips.md`.
 
+### Shared bar popups and clock dashboard widgets
+
+Clock dashboard widgets reuse the exact same bar popup panels
+(`bar/<element>/*Panel.qml`, declared with `panel: true` in `bar/widgets.js`
+and wired via `dashboardPanelFor` in `bar/shell.qml`). Never duplicate a bar
+popup for the dashboard: any style or layout change to a bar popup
+automatically reflects everywhere it is shown (both the bar popup and the
+clock dashboard tabs), so every `*Panel.qml` must keep a compact width that
+fits within `VitrailTokens.dashboard.width` (~360–400 px).
+
+### Alignment and zero overlaps (avoid rework)
+
+Design every layout, toolbar, drawer, card, and widget placement right the
+first time to avoid re-editing components: align siblings to shared margins,
+baselines, and grids; clamp sizes and positions inside safe bounds; shift
+canvases smoothly when side drawers open; and guard against collisions or
+clipping across every monitor resolution and theme before shipping.
+
 ### Preferences
 
 Preferences live in one INI file per area under `~/.config/vitrail/`;

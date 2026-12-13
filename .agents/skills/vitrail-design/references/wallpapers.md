@@ -5,7 +5,10 @@
 `~/.config/vitrail/wallpapers/{images,videos}` (Vitrail's own copies,
 apart from the user's pictures; `wallpaperDir` overrides it). Prefs:
 `wallpaperType` (one kind at a time), `wallpaperSelection` ("|"-joined, same
-kind), `wallpaper` (on screen), `wallpaperInterval` (min), `wallpaperOrder`
+kind), `wallpaper` (on screen), `wallpaperSplit` (separate dark/light
+selections; when enabled and in light mode, `wallpaperLightType`,
+`wallpaperLightSelection`, and `wallpaperLight` override the dark queue with
+fallback to dark when empty), `wallpaperInterval` (min), `wallpaperOrder`
 (sequential / random), `systemColor` (colour of the whole system: "" =
 from the wallpaper, a hex = fixed; the old `wallpaperSeed` migrates into it).
 The picture always covers the whole screen and never moves (one fit, owned by
@@ -29,18 +32,15 @@ overwrite, skip identical content, and remember each source's hash in
 the first remaining.
 
 - Picking another kind replaces the selection; same kind toggles (one stays).
-- Settings page: settings first (effect, transition and its length, system
-  colour, rotation order, interval select, rotation-order strip), then one
-  block per output, then the library. The system colour sits under the
-  animation length: Automatic (a chip carrying the first letter of its own
-  name, ringed when in use), one of Material's main hues (the 500 tones, one per
-  hue — no steps) or a custom colour from `ColorDialog`; the chips wrap in a
-  `Flow` and the custom one shows the chosen colour. The animation length is a
-  stepped slider (0.2–10 s, `snap: true`). The strip (several selected) is
-  draggable (`shell/reorder.js`) and writes `wallpaperSelection`; it only
-  matters for "In order". Thumbnails use `PreserveAspectFit` on the tile
-  colour, clipped by a MultiEffect rounded mask (blank under the offscreen
-  software renderer: screenshot on the real compositor).
+- Settings page: settings first (effect, transition and its length, rotation
+  order, interval select, rotation-order strip), then one block per output, then
+  the library. The animation length is a stepped slider (0.2–10 s, `snap: true`).
+  The strip (several selected) is draggable (`shell/reorder.js`) and writes
+  `wallpaperSelection`; it only matters for "In order". Thumbnails use
+  `PreserveAspectFit` on the tile colour, clipped by a MultiEffect rounded mask
+  (blank under the offscreen software renderer: screenshot on the real
+  compositor). System color selection (Automatic chip, 19 Material 500 hues,
+  and custom colour picker) lives in `AppearancePage` ("Colors & themes").
 - The bar rotates (`vitrail wallpaper next` rewrites `wallpaper=`) when more
   than one is selected.
 
@@ -94,18 +94,41 @@ gsettings: restore `color-scheme` afterwards.
 
 ## Change animation
 
-`kit/base/VitrailWallpaper.qml` keeps the outgoing picture (`leavingSource`)
+`kit/base/VitrailWallpaper.qml` keeps the outgoing wallpaper (`leavingSource`)
 while `kit/shaders/wallpaper-transition.frag` draws the incoming one through
-the animation: `ink` (blobs of the new picture grow from an `origin`, a
-threshold falling over fbm noise), `outline` (a Sobel pass traces the incoming
-contours and the fill follows) or `fade`. `kit/wallpaper.js` turns the incoming
-path into a stable spec — kind, duration ±15 %, origin, seed — so both outputs
-showing the same picture animate together and a picture keeps its animation
-when it returns. `random` picks between ink and outline from that hash.
+the animation across 11 shader modes: `ink` (0, blobs from `origin`), `outline`
+(1, Sobel contours + fill), `fade` (2, crossfade), `stained` (3, Voronoi
+stained-glass panes), `ripple` (4, damped expanding water rings), `swirl` (5,
+fluid vortex twist), `wave` (6, sinusoidal diagonal wipe), `prism` (7, radial
+cross-zoom + RGB separation), `glitch` (8, stepped glitch blocks and scanlines),
+`burn` (9, organic ember burn), and `blinds` (10, angled shutter vanes).
+`kit/wallpaper.js` turns the incoming path into a stable spec — kind, duration
+±15 %, origin, seed — so both outputs showing the same wallpaper animate
+together and a wallpaper keeps its animation when it returns. `random` picks
+from `RANDOM_POOL` (all 10 creative modes, excluding `fade`).
+
+Videos use the same shader transitions through a cinematic 3-phase lifecycle:
+1. **Slow-down (`phase = "slowing"`):** an outgoing playing video smoothly
+   decelerates (`videoPlaybackRate` 1.0 → 0.0 over `videoSlowdownTime`, 380 ms)
+   and pauses on its final frame (`previousTexture` samples `player` directly
+   when `hasVideo` is true, falling back to cached first/preview frame).
+2. **Shader transition (`phase = "transitioning"`):** the shader blends the
+   frozen outgoing frame into the incoming image or incoming video's full-res
+   first frame (`<cache>/previews/videos/<stem>-first.jpg`, extracted by
+   `vitrail/wallpaper.py` in `publish_video_previews()` and `apply()`, falling
+   back to `<stem>.jpg`).
+3. **Ramp-up (`phase = "ramping"`):** an incoming video holds its first frame
+   (`incomingHoldImage`) above `player` while `player` seeks to `0` and starts
+   playing at `0.08`×, then ramps `videoPlaybackRate` back up to `1.0` over
+   `videoRampupTime` (480 ms).
 
 The shader lives inside the wallpaper's layered `media` item, which one
 `MultiEffect` draws full-rect (no blur copy and no mask: the picture reaches
-the screen edges). Two gotchas:
+the screen edges). A still keeps that layer hidden and the effect on; a video
+(active or leaving) sets `media.visible` and hides the `MultiEffect`, because a
+video texture is not captured by the hidden layer and must draw directly. A new
+video source also calls `play()`: Qt does not always restart the player on its
+own, and a rotation from one video to another would stay blank. Two gotchas:
 
 - A `visible` binding on a child of that hidden layer never updates (the layer
   renders hidden children, but Qt does not re-evaluate their `visible`). Fade
@@ -117,11 +140,11 @@ the screen edges). Two gotchas:
 
 The bar (`shell.qml`) and the settings window (`main.qml`) hold `palette.json`
 until the spec's duration ends (`paletteHoldUntil` + a timer), so the interface
-does not recolour halfway through. Videos change in place. An ImageMagick
-effect is derived into a stable `wallpaper-effect.png`; the bar keeps the
-previous picture until `wallpaper.applied` names that effect and the copy
-exists (`shell.appliedEffect` / `shell.effectPresent`), then moves to it with the
-same animation. The palette is held through the pass and the animation.
+does not recolour halfway through. An ImageMagick effect is derived into a
+stable `wallpaper-effect.png`; the bar keeps the previous picture until
+`wallpaper.applied` names that effect and the copy exists (`shell.appliedEffect`
+/ `shell.effectPresent`), then moves to it with the same animation. The palette
+is held through the pass and the animation.
 
 ## Terminal palette
 

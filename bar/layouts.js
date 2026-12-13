@@ -63,18 +63,20 @@
 var SURFACES = {
     bar: ["start", "center", "end"],
     panel: [],
-    desktop: []
+    desktop: [],
+    lockscreen: [],
+    aod: []
 }
 
 var FLAT = { panel: true }
 
-// The desktop is not a flat order either: every monitor places its own widgets
-// at a point of the screen.
-var DESKTOP = { desktop: true }
+// Placed-widget surfaces: every monitor places its own widgets at a point of
+// the screen (desktop, lockscreen, aod).
+var DESKTOP = { desktop: true, lockscreen: true, aod: true }
 
 // Elements the bar does not draw until the user asks for them: the screenshot
 // button is an editor option, not a change to today's bar.
-var DEFAULT_HIDDEN = { bar: ["capture", "volume", "updates", "disks", "containers", "peripherals", "brightness", "resources", "netusage", "health", "privacy", "weather", "market", "downloads", "pomodoro", "notes", "dnd", "caffeine", "clipboardbar", "colorpicker"] }
+var DEFAULT_HIDDEN = { bar: ["capture", "volume", "updates", "disks", "containers", "peripherals", "brightness", "resources", "netusage", "health", "privacy", "weather", "market", "downloads", "pomodoro", "notes", "dnd", "caffeine", "clipboardbar", "colorpicker", "modes"] }
 
 // Chips: several elements that share one pill. The document stores them in
 // `chips` and places the chip itself with its token (`"@connections"`) in a
@@ -94,6 +96,15 @@ var DENSITIES = ["comfortable", "compact"]
 
 // The weights a widget may ask for; "" inherits the variant's own.
 var WEIGHTS = ["regular", "medium", "bold"]
+
+var SCALE_MIN = 0.5
+var SCALE_MAX = 2.5
+var WIDGET_MIN_W = 80
+var WIDGET_MAX_W = 960
+var WIDGET_MIN_H = 60
+var WIDGET_MAX_H = 720
+var ANALOG_BACKGROUNDS = ["none", "circle", "filled", "squircle", "cookie", "clover", "flower", "sunny", "gem"]
+var ANALOG_HANDS = ["classic", "material", "needle", "lollipop", "minimal"]
 
 function objectOf(value) {
     return value && typeof value === "object" && !Array.isArray(value) ? value : null
@@ -637,33 +648,113 @@ function coordinate(value, fallback) {
     return Math.max(0, Math.min(1, number))
 }
 
+function scaleForSize(size) {
+    return size === "sm" ? 0.85 : (size === "lg" ? 1.25 : 1.0)
+}
+
+function sizeForScale(scale) {
+    var number = Number(scale)
+    if (!isFinite(number))
+        return "md"
+    return number < 0.92 ? "sm" : (number > 1.12 ? "lg" : "md")
+}
+
+function cleanScale(value, size) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean")
+        return scaleForSize(size)
+    var number = Number(value)
+    if (!isFinite(number))
+        return scaleForSize(size)
+    return Math.round(Math.max(SCALE_MIN, Math.min(SCALE_MAX, number)) * 100) / 100
+}
+
+function cleanDimension(value, minVal, maxVal) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean")
+        return 0
+    var number = Number(value)
+    if (!isFinite(number) || number <= 0)
+        return 0
+    return Math.round(Math.max(minVal, Math.min(maxVal, number)))
+}
+
+function cleanOptionalEnum(value, allowed) {
+    if (typeof value !== "string")
+        return ""
+    var trimmed = value.trim()
+    return allowed.indexOf(trimmed) >= 0 ? trimmed : ""
+}
+
+function cleanOptionalUnit(value) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean")
+        return -1
+    var number = Number(value)
+    if (!isFinite(number) || number < 0)
+        return -1
+    return Math.round(Math.max(0, Math.min(1, number)) * 100) / 100
+}
+
+function cleanOptionalBool(value) {
+    if (value === true)
+        return true
+    if (value === false)
+        return false
+    return null
+}
+
+function hasClockOverrides(entry) {
+    return entry.id === "clock"
+           || has(entry, "analogBg")
+           || has(entry, "analogHands")
+           || has(entry, "bgOpacity")
+           || has(entry, "edgeMargin")
+           || has(entry, "showDate")
+           || has(entry, "showSeconds")
+}
+
 // A widget with its id, point and validated size/style, in a stable shape.
-function cleanDesktopWidget(entry) {
+function cleanDesktopWidget(entry, surface) {
     var value = objectOf(entry)
     if (!value || typeof value.id !== "string")
         return null
-    var widget = find(value.id, "desktop")
+    var widget = find(value.id, surface || "desktop")
     if (!widget)
         return null
     var setting = cleanSetting(value, widget)
-    return { id: widget.id,
-             x: coordinate(value.x, 0.5),
-             y: coordinate(value.y, 0.5),
-             size: setting.size,
-             style: setting.style,
-             font: setting.font,
-             weight: setting.weight,
-             italic: setting.italic }
+    var out = { id: widget.id,
+                x: coordinate(value.x, 0.5),
+                y: coordinate(value.y, 0.5),
+                size: setting.size,
+                scale: cleanScale(value.scale, setting.size),
+                style: setting.style,
+                font: setting.font,
+                weight: setting.weight,
+                italic: setting.italic }
+    if (hasClockOverrides(value)) {
+        out.analogBg = cleanOptionalEnum(value.analogBg, ANALOG_BACKGROUNDS)
+        out.analogHands = cleanOptionalEnum(value.analogHands, ANALOG_HANDS)
+        out.bgOpacity = cleanOptionalUnit(value.bgOpacity)
+        out.edgeMargin = cleanOptionalUnit(value.edgeMargin)
+        out.showDate = cleanOptionalBool(value.showDate)
+        out.showSeconds = cleanOptionalBool(value.showSeconds)
+    }
+    var w = cleanDimension(value.w, WIDGET_MIN_W, WIDGET_MAX_W)
+    if (w > 0)
+        out.w = w
+    var h = cleanDimension(value.h, WIDGET_MIN_H, WIDGET_MAX_H)
+    if (h > 0)
+        out.h = h
+    return out
 }
 
 // One widget per id, in document order; unknown ids and duplicates drop.
-function cleanDesktopWidgets(list) {
+function cleanDesktopWidgets(list, surface) {
+    var target = surface || "desktop"
     var out = []
     var seen = {}
     if (!Array.isArray(list))
         return out
     for (var i = 0; i < list.length; i++) {
-        var widget = cleanDesktopWidget(list[i])
+        var widget = cleanDesktopWidget(list[i], target)
         if (!widget || seen[widget.id])
             continue
         seen[widget.id] = true
@@ -678,22 +769,41 @@ function copyDesktopWidgets(list) {
         return out
     for (var i = 0; i < list.length; i++) {
         var widget = objectOf(list[i])
-        if (widget)
-            out.push({ id: widget.id, x: widget.x, y: widget.y,
-                       size: widget.size, style: widget.style,
-                       font: widget.font, weight: widget.weight, italic: widget.italic })
+        if (!widget)
+            continue
+        var copy = { id: widget.id, x: widget.x, y: widget.y,
+                     size: widget.size,
+                     scale: cleanScale(widget.scale, widget.size),
+                     style: widget.style,
+                     font: widget.font, weight: widget.weight, italic: widget.italic }
+        if (hasClockOverrides(widget)) {
+            copy.analogBg = cleanOptionalEnum(widget.analogBg, ANALOG_BACKGROUNDS)
+            copy.analogHands = cleanOptionalEnum(widget.analogHands, ANALOG_HANDS)
+            copy.bgOpacity = cleanOptionalUnit(widget.bgOpacity)
+            copy.edgeMargin = cleanOptionalUnit(widget.edgeMargin)
+            copy.showDate = cleanOptionalBool(widget.showDate)
+            copy.showSeconds = cleanOptionalBool(widget.showSeconds)
+        }
+        var w = cleanDimension(widget.w, WIDGET_MIN_W, WIDGET_MAX_W)
+        if (w > 0)
+            copy.w = w
+        var h = cleanDimension(widget.h, WIDGET_MIN_H, WIDGET_MAX_H)
+        if (h > 0)
+            copy.h = h
+        out.push(copy)
     }
     return out
 }
 
-function cleanDesktopMonitors(raw) {
+function cleanDesktopMonitors(raw, surface) {
+    var target = surface || "desktop"
     var out = {}
     var monitors = objectOf(raw) || {}
     for (var name in monitors) {
         var entry = objectOf(monitors[name])
         if (!entry)
             continue
-        var widgets = cleanDesktopWidgets(entry.widgets)
+        var widgets = cleanDesktopWidgets(entry.widgets, target)
         if (widgets.length > 0)
             out[name] = { widgets: widgets }
     }
@@ -712,8 +822,8 @@ function desktopWidgets(doc, monitor, sync) {
 
 // How many widgets the document places on every monitor: the shared list when
 // it has one, otherwise the sum of the per-monitor documents.
-function desktopCount(textOrDoc, sync) {
-    var doc = sanitize(textOrDoc, "desktop")
+function desktopCount(textOrDoc, sync, surface) {
+    var doc = sanitize(textOrDoc, surface || "desktop")
     if (sync === true && Array.isArray(doc.shared))
         return doc.shared.length
     var total = 0
@@ -723,9 +833,9 @@ function desktopCount(textOrDoc, sync) {
 }
 
 // One widget added at a point, unless it is unknown or already there.
-function desktopAdd(widgets, id, x, y) {
+function desktopAdd(widgets, id, x, y, surface) {
     var out = copyDesktopWidgets(widgets)
-    var widget = find(id, "desktop")
+    var widget = find(id, surface || "desktop")
     if (!widget)
         return out
     for (var i = 0; i < out.length; i++) {
@@ -733,14 +843,24 @@ function desktopAdd(widgets, id, x, y) {
             return out
     }
     var setting = cleanSetting({}, widget)
-    out.push({ id: id,
-               x: coordinate(x, 0.5),
-               y: coordinate(y, 0.5),
-               size: setting.size,
-               style: setting.style,
-               font: setting.font,
-               weight: setting.weight,
-               italic: setting.italic })
+    var entry = { id: id,
+                  x: coordinate(x, 0.5),
+                  y: coordinate(y, 0.5),
+                  size: setting.size,
+                  scale: scaleForSize(setting.size),
+                  style: setting.style,
+                  font: setting.font,
+                  weight: setting.weight,
+                  italic: setting.italic }
+    if (id === "clock") {
+        entry.analogBg = ""
+        entry.analogHands = ""
+        entry.bgOpacity = -1
+        entry.edgeMargin = -1
+        entry.showDate = null
+        entry.showSeconds = null
+    }
+    out.push(entry)
     return out
 }
 
@@ -766,9 +886,9 @@ function desktopMove(widgets, id, x, y) {
     return out
 }
 
-function desktopConfigure(widgets, id, values) {
+function desktopConfigure(widgets, id, values, surface) {
     var out = copyDesktopWidgets(widgets)
-    var widget = find(id, "desktop")
+    var widget = find(id, surface || "desktop")
     if (!widget)
         return out
     var patch = objectOf(values) || {}
@@ -793,9 +913,51 @@ function desktopConfigure(widgets, id, values) {
         out[i].font = setting.font
         out[i].weight = setting.weight
         out[i].italic = setting.italic
+        if (has(patch, "scale")) {
+            out[i].scale = cleanScale(patch.scale, out[i].size)
+            if (!has(patch, "size"))
+                out[i].size = sizeForScale(out[i].scale)
+        } else if (has(patch, "size")) {
+            out[i].scale = scaleForSize(setting.size)
+        }
+        if (has(patch, "w")) {
+            var w = cleanDimension(patch.w, WIDGET_MIN_W, WIDGET_MAX_W)
+            if (w > 0)
+                out[i].w = w
+            else
+                delete out[i].w
+        }
+        if (has(patch, "h")) {
+            var h = cleanDimension(patch.h, WIDGET_MIN_H, WIDGET_MAX_H)
+            if (h > 0)
+                out[i].h = h
+            else
+                delete out[i].h
+        }
+        if (widget.id === "clock") {
+            if (has(patch, "analogBg"))
+                out[i].analogBg = cleanOptionalEnum(patch.analogBg, ANALOG_BACKGROUNDS)
+            if (has(patch, "analogHands"))
+                out[i].analogHands = cleanOptionalEnum(patch.analogHands, ANALOG_HANDS)
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "edgeMargin"))
+                out[i].edgeMargin = cleanOptionalUnit(patch.edgeMargin)
+            if (has(patch, "showDate"))
+                out[i].showDate = cleanOptionalBool(patch.showDate)
+            if (has(patch, "showSeconds"))
+                out[i].showSeconds = cleanOptionalBool(patch.showSeconds)
+        }
         break
     }
     return out
+}
+
+// Copy placed widgets from a desktop document onto the lock screen, keeping
+// only widgets supported by the "lockscreen" surface.
+function copyDesktopToLockscreen(desktopDocText, monitor, desktopSync) {
+    var list = effective(desktopDocText, monitor, null, "desktop", desktopSync === true).widgets
+    return cleanDesktopWidgets(list, "lockscreen")
 }
 
 // The document from preference text (or an already parsed object), completed
@@ -806,9 +968,9 @@ function sanitize(text, surface) {
     if (!raw)
         raw = {}
     if (isDesktop(name)) {
-        var desktop = { monitors: cleanDesktopMonitors(raw.monitors) }
+        var desktop = { monitors: cleanDesktopMonitors(raw.monitors, name) }
         if (Array.isArray(raw.shared))
-            desktop.shared = cleanDesktopWidgets(raw.shared)
+            desktop.shared = cleanDesktopWidgets(raw.shared, name)
         return desktop
     }
     if (isFlat(name)) {
@@ -1021,7 +1183,7 @@ function write(text, monitor, patch, surface, sync) {
     var values = objectOf(patch) || {}
     if (isDesktop(name)) {
         if (has(values, "widgets")) {
-            var placed = cleanDesktopWidgets(copyDesktopWidgets(values.widgets))
+            var placed = cleanDesktopWidgets(copyDesktopWidgets(values.widgets), name)
             if (sync === true) {
                 doc.shared = placed
             } else if (monitor) {

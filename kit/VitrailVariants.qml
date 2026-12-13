@@ -79,12 +79,17 @@ QtObject {
     // System bar: docked melts into the frame, floating is an island inside it.
     // The islands variants split the bar by slot group: docked, the frame stays
     // thin and rises into an island under each group; floating, each group is
-    // its own pill.
+    // its own pill. The centered variants pack all three groups side-by-side at
+    // the centre, either across the full strip or inside one centered island.
     readonly property var bar: ({
-        docked: { docked: true, islands: false, gap: "sm", motion: "base" },
-        floating: { docked: false, islands: false, gap: "sm", motion: "base" },
-        islands: { docked: true, islands: true, gap: "sm", motion: "base" },
-        floatingIslands: { docked: false, islands: true, gap: "sm", motion: "base" }
+        docked:                 { docked: true,  islands: false, centered: false, gap: "sm", motion: "base" },
+        floating:               { docked: false, islands: false, centered: false, gap: "sm", motion: "base" },
+        islands:                { docked: true,  islands: true,  centered: false, gap: "sm", motion: "base" },
+        floatingIslands:        { docked: false, islands: true,  centered: false, gap: "sm", motion: "base" },
+        centeredStrip:          { docked: true,  islands: false, centered: true,  gap: "sm", motion: "base" },
+        floatingCenteredStrip:  { docked: false, islands: false, centered: true,  gap: "sm", motion: "base" },
+        centeredIsland:         { docked: true,  islands: true,  centered: true,  gap: "sm", motion: "base" },
+        floatingCenteredIsland: { docked: false, islands: true,  centered: true,  gap: "sm", motion: "base" }
     })
 
     // The dock: flush against the screen edge (square outer corners, no
@@ -109,6 +114,13 @@ QtObject {
     // Wallpaper fit: the picture covers the whole screen and never moves.
     readonly property var wallpaper: ({
         screen: { fit: "screen", motion: "slow" }
+    })
+
+    // Subcategory tabs: `underline` for popups and compact lists; `pills` for
+    // settings pages (tonal active pill, dashed outline when inactive).
+    readonly property var tabs: ({
+        underline: { pill: false, dashed: false, motion: "base" },
+        pills: { pill: true, dashed: true, motion: "base" }
     })
 
     // The audio visualiser (kit/composed/VitrailVisualiser). `shape` picks the

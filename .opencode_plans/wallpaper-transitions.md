@@ -43,3 +43,8 @@ Out of scope: per-output rotation and effects over videos.
       moves to the effect URL and runs the same animation. The stamp also
       rebuilds a lost copy. The palette is held through the effect pass and the
       animation, in the bar and the settings window.
+- [x] 9. Fix (2026-12-13): the still's `media` item stayed hidden through the
+      transition, so its layer froze on the first frame and the shader was
+      never painted (the picture jumped at the end; on some outputs only the
+      focused layer updated). `media.visible` now also follows
+      `root.transitioning`, and `tst_wallpaper_video.qml` covers it.

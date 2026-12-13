@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "dnd.js" as Dnd
@@ -41,18 +42,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.dnd")
-            }
+        PopupHeader {
+            icon: root.state.on ? "bedtime" : "dark_mode"
+            title: root.t("bar.widget.dnd")
+            badge: root.state.on && root.state.timed ? Dnd.durationText(root.state.minutes, root.t) : ""
+            tone: root.state.on ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -60,149 +56,192 @@ Item {
             }
         }
 
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
+            implicitHeight: statusCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-            VitrailText {
-                objectName: "dndState"
+            ColumnLayout {
+                id: statusCol
 
-                Layout.fillWidth: true
-                variant: "body"
-                wrapMode: Text.WordWrap
-                text: Dnd.summary(root.dndOn, root.muteUntil, root.now, root.t)
-            }
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
 
-            VitrailSwitch {
-                objectName: "dndSwitch"
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: VitrailTokens.gap("sm")
 
-                checked: root.state.on
-                foreground: VitrailTokens.color("foreground")
-                accent: VitrailTokens.color("primary")
-                onToggled: root.toggleRequested()
+                    VitrailText {
+                        objectName: "dndState"
+
+                        Layout.fillWidth: true
+                        variant: "body"
+                        wrapMode: Text.WordWrap
+                        text: Dnd.summary(root.dndOn, root.muteUntil, root.now, root.t)
+                    }
+
+                    VitrailSwitch {
+                        objectName: "dndSwitch"
+
+                        checked: root.state.on
+                        foreground: VitrailTokens.color("foreground")
+                        accent: VitrailTokens.color("primary")
+                        onToggled: root.toggleRequested()
+                    }
+                }
+
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    opacity: 0.72
+                    text: root.t("bar.dnd.duration")
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: VitrailTokens.gap("xs")
+
+                    Repeater {
+                        model: Dnd.DURATIONS
+
+                        delegate: VitrailButton {
+                            required property int modelData
+
+                            objectName: "duration-" + modelData
+
+                            Layout.fillWidth: true
+                            variant: root.defaultMinutes === modelData ? "tonal" : "plain"
+                            tone: "secondary"
+                            size: "sm"
+                            text: Dnd.durationLabel(modelData, root.t)
+                            onClicked: root.durationRequested(modelData)
+                        }
+                    }
+                }
             }
         }
 
-        VitrailText {
+        Rectangle {
             Layout.fillWidth: true
-            variant: "label"
-            text: root.t("bar.dnd.duration")
-        }
+            implicitHeight: appsCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("xs")
+            ColumnLayout {
+                id: appsCol
 
-            Repeater {
-                model: Dnd.DURATIONS
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
 
-                delegate: VitrailButton {
-                    required property int modelData
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "body"
+                    font.weight: Font.DemiBold
+                    text: root.t("bar.dnd.apps")
+                }
 
-                    objectName: "duration-" + modelData
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    opacity: 0.72
+                    wrapMode: Text.WordWrap
+                    text: root.t("bar.dnd.apps.help")
+                }
+
+                Repeater {
+                    model: root.allowed
+
+                    delegate: VitrailSettingRow {
+                        id: allowedApp
+
+                        required property string modelData
+
+                        objectName: "dndApp"
+
+                        Layout.fillWidth: true
+                        icon: "notifications_active"
+                        label: allowedApp.modelData
+                        foreground: VitrailTokens.color("foreground")
+                        muted: VitrailTokens.color("muted")
+
+                        VitrailButton {
+                            objectName: "dndAppRemove"
+
+                            variant: "text"
+                            tone: "error"
+                            icon: "delete"
+                            onClicked: root.appsEdited(Dnd.withoutApp(root.apps, allowedApp.modelData))
+                        }
+                    }
+                }
+
+                VitrailText {
+                    objectName: "dndAppsEmpty"
 
                     Layout.fillWidth: true
-                    variant: root.defaultMinutes === modelData ? "tonal" : "plain"
-                    tone: "secondary"
-                    size: "sm"
-                    text: Dnd.durationLabel(modelData, root.t)
-                    onClicked: root.durationRequested(modelData)
+                    visible: root.allowed.length === 0
+                    variant: "label"
+                    opacity: 0.72
+                    text: root.t("bar.dnd.apps.empty")
                 }
-            }
-        }
 
-        VitrailText {
-            Layout.fillWidth: true
-            variant: "label"
-            text: root.t("bar.dnd.apps")
-        }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: VitrailTokens.gap("sm")
 
-        VitrailText {
-            Layout.fillWidth: true
-            variant: "label"
-            opacity: 0.7
-            wrapMode: Text.WordWrap
-            text: root.t("bar.dnd.apps.help")
-        }
+                    VitrailField {
+                        id: appField
 
-        Repeater {
-            model: root.allowed
+                        objectName: "dndAppField"
 
-            delegate: VitrailSettingRow {
-                id: allowedApp
+                        Layout.fillWidth: true
+                        label: root.t("bar.dnd.app.add")
+                        onAccepted: root.addApp()
+                    }
 
-                required property string modelData
+                    VitrailButton {
+                        objectName: "dndAppAdd"
 
-                objectName: "dndApp"
-
-                Layout.fillWidth: true
-                icon: "notifications_active"
-                label: allowedApp.modelData
-                foreground: VitrailTokens.color("foreground")
-                muted: VitrailTokens.color("muted")
-
-                VitrailButton {
-                    objectName: "dndAppRemove"
-
-                    variant: "text"
-                    tone: "error"
-                    icon: "delete"
-                    onClicked: root.appsEdited(Dnd.withoutApp(root.apps, allowedApp.modelData))
+                        Layout.alignment: Qt.AlignBottom
+                        variant: "tonal"
+                        tone: "secondary"
+                        icon: "add"
+                        text: root.t("action.add")
+                        enabled: appField.text.trim() !== ""
+                        onClicked: root.addApp()
+                    }
                 }
-            }
-        }
 
-        VitrailText {
-            objectName: "dndAppsEmpty"
+                VitrailSettingRow {
+                    Layout.fillWidth: true
+                    icon: "priority_high"
+                    label: root.t("bar.dnd.bypass")
+                    description: root.t("bar.dnd.bypass.help")
+                    foreground: VitrailTokens.color("foreground")
+                    muted: VitrailTokens.color("muted")
 
-            Layout.fillWidth: true
-            visible: root.allowed.length === 0
-            variant: "label"
-            text: root.t("bar.dnd.apps.empty")
-        }
+                    VitrailSwitch {
+                        objectName: "dndBypass"
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailField {
-                id: appField
-
-                objectName: "dndAppField"
-
-                Layout.fillWidth: true
-                label: root.t("bar.dnd.app.add")
-                onAccepted: root.addApp()
-            }
-
-            VitrailButton {
-                objectName: "dndAppAdd"
-
-                Layout.alignment: Qt.AlignBottom
-                variant: "tonal"
-                tone: "secondary"
-                icon: "add"
-                text: root.t("action.add")
-                enabled: appField.text.trim() !== ""
-                onClicked: root.addApp()
-            }
-        }
-
-        VitrailSettingRow {
-            Layout.fillWidth: true
-            icon: "priority_high"
-            label: root.t("bar.dnd.bypass")
-            description: root.t("bar.dnd.bypass.help")
-            foreground: VitrailTokens.color("foreground")
-            muted: VitrailTokens.color("muted")
-
-            VitrailSwitch {
-                objectName: "dndBypass"
-
-                checked: root.bypass
-                foreground: VitrailTokens.color("foreground")
-                accent: VitrailTokens.color("primary")
-                onToggled: function (value) { root.bypassToggled(value) }
+                        checked: root.bypass
+                        foreground: VitrailTokens.color("foreground")
+                        accent: VitrailTokens.color("primary")
+                        onToggled: function (value) { root.bypassToggled(value) }
+                    }
+                }
             }
         }
     }

@@ -24,6 +24,7 @@ BarElementBase {
 
     showMode: "always"
     active: root.state.on
+    highlighted: root.state.on
     icon: root.state.on ? "bedtime" : "dark_mode"
     tone: root.state.on ? "primary" : "secondary"
     tooltip: Dnd.summary(root.dndOn, root.muteUntil, root.now, root.t)

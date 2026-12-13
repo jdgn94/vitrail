@@ -1,7 +1,5 @@
 import QtQuick
 import ".."
-import "../kit"
-import "../kit/base"
 import "caffeine.js" as Caffeine
 
 // The caffeine element: a cup that fills while the screen is kept awake. A
@@ -23,25 +21,11 @@ BarElementBase {
 
     showMode: "always"
     active: root.state.on && root.inhibiting
+    highlighted: root.state.on
+    icon: "coffee"
+    tone: root.state.on ? "primary" : "secondary"
     tooltip: Caffeine.summary(root.caffeineOn, root.until, root.now, root.t)
     tooltipDetail: Caffeine.detail(root.inhibiting, root.t)
-
-    content: Component {
-        Item {
-            implicitWidth: VitrailTokens.size("title")
-            implicitHeight: VitrailTokens.size("title")
-
-            VitrailIcon {
-                objectName: "cup"
-
-                anchors.centerIn: parent
-                icon: "coffee"
-                size: "sm"
-                container: root.state.on
-                tone: root.state.on ? "primary" : "secondary"
-            }
-        }
-    }
 
     onClicked: root.toggleRequested()
     onMiddleClicked: root.toggleRequested()

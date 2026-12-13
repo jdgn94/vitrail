@@ -99,6 +99,7 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "keyboard", icon: "keyboard", label: page.t("input.keyboard") },
                 { key: "mouse", icon: "mouse", label: page.t("input.mouse") }

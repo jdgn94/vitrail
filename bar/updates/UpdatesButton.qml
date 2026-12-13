@@ -42,6 +42,8 @@ BarElementBase {
     icon: "update"
     text: root.count > 0 ? String(root.count) : ""
     active: root.count > 0
+    highlighted: root.count > 0
+    tone: root.count > 0 ? "primary" : "secondary"
     tooltip: !root.ready ? root.t("bar.widget.updates")
              : root.count === 0 ? root.t("bar.updates.none")
              : root.count === 1 ? root.t("bar.updates.tooltip.one").replace("%1", root.count)

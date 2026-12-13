@@ -10,9 +10,8 @@
 
 // Settings pages, with the i18n key of their name and their icon.
 var PAGES = [
-    { key: "appearance", label: "nav.appearance", icon: "contrast" },
+    { key: "appearance", label: "nav.appearance", icon: "palette" },
     { key: "wallpaper", label: "section.wallpaper", icon: "wallpaper" },
-    { key: "colors", label: "section.colors", icon: "palette" },
     { key: "design", label: "section.design", icon: "design_services" },
     { key: "bar", label: "section.bar", icon: "toolbar" },
     { key: "windows", label: "section.windows", icon: "view_quilt" },

@@ -71,24 +71,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.clipboardbar")
-            }
-
-            VitrailText {
-                variant: "label"
-                opacity: 0.7
-                text: String(root.count)
-            }
+        PopupHeader {
+            icon: "content_paste"
+            title: root.t("bar.widget.clipboardbar")
+            badge: root.count > 0 ? String(root.count) : ""
+            tone: root.count > 0 ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -114,7 +103,7 @@ Item {
                 id: rowsColumn
 
                 width: parent.width
-                spacing: VitrailTokens.gap("sm")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.rows

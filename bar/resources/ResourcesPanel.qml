@@ -1,16 +1,17 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "resources.js" as Resources
 
-// The Resources popup: five graphs drawn from the sampler's history (CPU, RAM,
-// temperature, disk free, network) with the current value and its unit, and the
-// busiest processes with a button to end one. Ending is two steps: "End" sends
-// SIGTERM; a process that is still there offers "Force quit", which asks for a
-// confirmation before it sends SIGKILL. Nothing is ever killed without a click.
-// A metric that is missing gets one calm line. The gear opens the element's
-// block in the editor's Bar tab.
+// The Resources popup: graphs or dual-arc cards for CPU, RAM and GPU (plus
+// network in graphs mode), and the busiest processes as Vitrail cards with a
+// two-step kill button. Ending is two steps: "End" sends SIGTERM; a process
+// that is still there offers "Force quit", which asks for a confirmation before
+// it sends SIGKILL. Nothing is ever killed without a click. A metric that is
+// missing gets one calm line. The gear opens the element's block in the
+// editor's Bar tab.
 Item {
     id: root
 
@@ -20,6 +21,8 @@ Item {
     property var history: Resources.emptyHistory()
     // The `resourcesUnits` preference.
     property string units: "auto"
+    // The popup presentation: graphs or arcs.
+    property string popupStyle: "graphs"
     // The sampler's answer to the last kill: { ok } or { error: code }.
     property var killResult: ({})
 
@@ -29,6 +32,45 @@ Item {
 
     readonly property bool ready: Resources.ready(root.snapshot)
     readonly property var now: Resources.reading(root.snapshot)
+    readonly property string resolvedPopupStyle: Resources.popupStyle(root.popupStyle)
+    readonly property var arcCategories: [
+        {
+            icon: "speed",
+            label: root.t("bar.resources.cpu"),
+            detail: "",
+            usageName: "cpuUsageArc",
+            usageShare: Resources.percentShare(root.now.cpu),
+            usageTone: "primary",
+            usageText: Resources.percent(root.now.cpu),
+            tempName: "cpuTempArc",
+            tempShare: Resources.tempShare(root.now.cpuTemperature),
+            tempText: Resources.temperature(root.now.cpuTemperature)
+        },
+        {
+            icon: "memory",
+            label: root.t("bar.resources.memory"),
+            detail: Resources.memoryUsed(root.snapshot.memory, root.units, root.t),
+            usageName: "memoryUsageArc",
+            usageShare: Resources.percentShare(root.now.memory),
+            usageTone: "info",
+            usageText: Resources.percent(root.now.memory),
+            tempName: "memoryTempArc",
+            tempShare: Resources.tempShare(root.now.ramTemperature),
+            tempText: Resources.temperature(root.now.ramTemperature)
+        },
+        {
+            icon: "monitoring",
+            label: root.t("bar.resources.gpu"),
+            detail: "",
+            usageName: "gpuUsageArc",
+            usageShare: Resources.percentShare(root.now.gpu),
+            usageTone: "primary",
+            usageText: Resources.percent(root.now.gpu),
+            tempName: "gpuTempArc",
+            tempShare: Resources.tempShare(root.now.gpuTemperature),
+            tempText: Resources.temperature(root.now.gpuTemperature)
+        }
+    ]
     readonly property var list: Resources.processes(root.snapshot)
     // Per pid: the kill button's stage ("sent", "confirm", "done"); absent is idle.
     property var stages: ({})
@@ -77,7 +119,7 @@ Item {
     onListChanged: root.syncRows()
     Component.onCompleted: root.syncRows()
 
-    implicitWidth: VitrailTokens.size("display") * 12
+    implicitWidth: VitrailTokens.size("display") * 14
     implicitHeight: body.implicitHeight
 
     ListModel {
@@ -88,18 +130,12 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.resources")
-            }
+        PopupHeader {
+            icon: "monitoring"
+            title: root.t("bar.widget.resources")
+            tone: root.ready ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -119,66 +155,225 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: root.ready
-            spacing: VitrailTokens.gap("md")
+            visible: root.ready && root.resolvedPopupStyle === "graphs"
+            spacing: VitrailTokens.popup.cardGap
 
-            ResourcesGraph {
-                objectName: "cpuGraph"
-
+            Rectangle {
                 Layout.fillWidth: true
-                icon: "speed"
-                label: root.t("bar.resources.cpu")
-                valueText: Resources.percent(root.now.cpu)
-                values: root.history.cpu
-                missing: root.t("bar.resources.cpu.missing")
+                implicitHeight: cpuGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                border.width: 1
+                border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+                ResourcesGraph {
+                    id: cpuGraph
+                    objectName: "cpuGraph"
+
+                    anchors.fill: parent
+                    anchors.leftMargin: VitrailTokens.gap("md")
+                    anchors.rightMargin: VitrailTokens.gap("md")
+                    anchors.topMargin: VitrailTokens.popup.cardPadY
+                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    icon: "speed"
+                    label: root.t("bar.resources.cpu")
+                    valueText: Resources.percent(root.now.cpu)
+                    secondValueText: root.now.cpuTemperature !== null ? Resources.temperature(root.now.cpuTemperature) : ""
+                    values: root.history.cpu
+                    second: root.history.cpuTemperature
+                    tone: "primary"
+                    secondTone: "warning"
+                    missing: root.t("bar.resources.cpu.missing")
+                }
             }
 
-            ResourcesGraph {
-                objectName: "memoryGraph"
-
+            Rectangle {
                 Layout.fillWidth: true
-                icon: "memory"
-                label: root.t("bar.resources.memory")
-                valueText: Resources.memoryUsed(root.snapshot.memory, root.units, root.t)
-                values: root.history.memory
-                tone: "info"
-                missing: root.t("bar.resources.memory.missing")
+                implicitHeight: memoryGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                border.width: 1
+                border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+                ResourcesGraph {
+                    id: memoryGraph
+                    objectName: "memoryGraph"
+
+                    anchors.fill: parent
+                    anchors.leftMargin: VitrailTokens.gap("md")
+                    anchors.rightMargin: VitrailTokens.gap("md")
+                    anchors.topMargin: VitrailTokens.popup.cardPadY
+                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    icon: "memory"
+                    label: root.t("bar.resources.memory")
+                    valueText: Resources.memoryUsed(root.snapshot.memory, root.units, root.t)
+                    secondValueText: root.now.ramTemperature !== null ? Resources.temperature(root.now.ramTemperature) : ""
+                    values: root.history.memory
+                    second: root.history.ramTemperature
+                    tone: "info"
+                    secondTone: "warning"
+                    missing: root.t("bar.resources.memory.missing")
+                }
             }
 
-            ResourcesGraph {
-                objectName: "temperatureGraph"
-
+            Rectangle {
                 Layout.fillWidth: true
-                icon: "thermostat"
-                label: root.t("bar.resources.temperature")
-                valueText: Resources.temperature(root.now.temperature)
-                values: root.history.temperature
-                missing: root.t("bar.resources.temperature.missing")
+                implicitHeight: gpuGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                border.width: 1
+                border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+                ResourcesGraph {
+                    id: gpuGraph
+                    objectName: "gpuGraph"
+
+                    anchors.fill: parent
+                    anchors.leftMargin: VitrailTokens.gap("md")
+                    anchors.rightMargin: VitrailTokens.gap("md")
+                    anchors.topMargin: VitrailTokens.popup.cardPadY
+                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    icon: "monitoring"
+                    label: root.t("bar.resources.gpu")
+                    valueText: Resources.percent(root.now.gpu)
+                    secondValueText: root.now.gpuTemperature !== null ? Resources.temperature(root.now.gpuTemperature) : ""
+                    values: root.history.gpu
+                    second: root.history.gpuTemperature
+                    tone: "primary"
+                    secondTone: "warning"
+                    missing: root.t("bar.resources.gpu.missing")
+                }
             }
 
-            ResourcesGraph {
-                objectName: "diskGraph"
-
+            Rectangle {
                 Layout.fillWidth: true
-                icon: "storage"
-                label: root.t("bar.resources.disk")
-                valueText: Resources.diskFree(root.snapshot.disk, root.units, root.t)
-                values: root.history.disk
-                tone: "info"
-                missing: root.t("bar.resources.disk.missing")
+                implicitHeight: networkGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                border.width: 1
+                border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+                ResourcesGraph {
+                    id: networkGraph
+                    objectName: "networkGraph"
+
+                    anchors.fill: parent
+                    anchors.leftMargin: VitrailTokens.gap("md")
+                    anchors.rightMargin: VitrailTokens.gap("md")
+                    anchors.topMargin: VitrailTokens.popup.cardPadY
+                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    icon: "swap_vert"
+                    label: root.t("bar.resources.network")
+                    valueText: Resources.networkLine(root.snapshot, root.units)
+                    values: root.history.rx
+                    second: root.history.tx
+                    maximum: Resources.networkCeiling(root.history)
+                    missing: root.t("bar.resources.network.missing")
+                }
             }
+        }
 
-            ResourcesGraph {
-                objectName: "networkGraph"
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.ready && root.resolvedPopupStyle === "arcs"
+            spacing: VitrailTokens.popup.cardGap
 
-                Layout.fillWidth: true
-                icon: "swap_vert"
-                label: root.t("bar.resources.network")
-                valueText: Resources.networkLine(root.snapshot, root.units)
-                values: root.history.rx
-                second: root.history.tx
-                maximum: Resources.networkCeiling(root.history)
-                missing: root.t("bar.resources.network.missing")
+            Repeater {
+                model: root.arcCategories
+
+                delegate: PopupCard {
+                    id: arcCard
+
+                    required property var modelData
+
+                    icon: arcCard.modelData.icon
+                    tone: arcCard.modelData.usageTone
+                    title: arcCard.modelData.label
+                    caption: arcCard.modelData.detail
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("lg")
+
+                        ColumnLayout {
+                            objectName: arcCard.modelData.usageName
+
+                            Layout.fillWidth: true
+                            spacing: VitrailTokens.gap("xs")
+
+                            Item {
+                                Layout.alignment: Qt.AlignHCenter
+                                implicitWidth: VitrailTokens.size("display") * 2.4
+                                implicitHeight: VitrailTokens.size("display") * 2.4
+
+                                VitrailRing {
+                                    anchors.fill: parent
+                                    startAngle: 135
+                                    sweepSpan: 270
+                                    strokeWidth: VitrailTokens.gap("xs")
+                                    value: arcCard.modelData.usageShare
+                                    tone: arcCard.modelData.usageTone
+                                }
+
+                                VitrailText {
+                                    objectName: "value"
+
+                                    anchors.centerIn: parent
+                                    variant: "label"
+                                    font.weight: Font.DemiBold
+                                    font.features: ({ "tnum": 1 })
+                                    opacity: 1
+                                    text: arcCard.modelData.usageText
+                                }
+                            }
+
+                            VitrailText {
+                                Layout.alignment: Qt.AlignHCenter
+                                variant: "label"
+                                text: root.t("bar.resources.usage")
+                            }
+                        }
+
+                        ColumnLayout {
+                            objectName: arcCard.modelData.tempName
+
+                            Layout.fillWidth: true
+                            spacing: VitrailTokens.gap("xs")
+
+                            Item {
+                                Layout.alignment: Qt.AlignHCenter
+                                implicitWidth: VitrailTokens.size("display") * 2.4
+                                implicitHeight: VitrailTokens.size("display") * 2.4
+
+                                VitrailRing {
+                                    anchors.fill: parent
+                                    startAngle: 135
+                                    sweepSpan: 270
+                                    strokeWidth: VitrailTokens.gap("xs")
+                                    value: arcCard.modelData.tempShare
+                                    tone: "warning"
+                                }
+
+                                VitrailText {
+                                    objectName: "value"
+
+                                    anchors.centerIn: parent
+                                    variant: "label"
+                                    font.weight: Font.DemiBold
+                                    font.features: ({ "tnum": 1 })
+                                    opacity: 1
+                                    text: arcCard.modelData.tempText
+                                }
+                            }
+
+                            VitrailText {
+                                Layout.alignment: Qt.AlignHCenter
+                                variant: "label"
+                                text: root.t("bar.resources.tempShort")
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -203,12 +398,13 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: VitrailTokens.gap("xs")
+            visible: root.ready && rows.count > 0
+            spacing: VitrailTokens.popup.cardGap
 
             Repeater {
                 model: rows
 
-                delegate: RowLayout {
+                delegate: Rectangle {
                     id: row
 
                     required property int pid
@@ -220,55 +416,94 @@ Item {
                     objectName: "processRow"
 
                     Layout.fillWidth: true
-                    spacing: VitrailTokens.gap("sm")
+                    implicitHeight: rowContent.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                    radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                    color: VitrailTokens.solid("foreground", rowHover.hovered ? VitrailTokens.popup.cardHoverAlpha : VitrailTokens.popup.cardFillAlpha)
+                    border.width: 1
+                    border.color: VitrailTokens.solid("foreground", rowHover.hovered ? VitrailTokens.popup.cardHoverBorderAlpha : VitrailTokens.popup.cardBorderAlpha)
 
-                    VitrailText {
-                        objectName: "name"
+                    Behavior on color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
+                    Behavior on border.color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
 
-                        Layout.fillWidth: true
-                        variant: "label"
-                        opacity: 1
-                        elide: Text.ElideRight
-                        text: row.name
+                    HoverHandler {
+                        id: rowHover
                     }
 
-                    VitrailText {
-                        objectName: "cpu"
+                    RowLayout {
+                        id: rowContent
 
-                        variant: "label"
-                        font.features: ({ "tnum": 1 })
-                        text: Resources.percent(row.cpu < 0 ? null : row.cpu)
-                    }
+                        anchors.fill: parent
+                        anchors.leftMargin: VitrailTokens.gap("md")
+                        anchors.rightMargin: VitrailTokens.gap("md")
+                        anchors.topMargin: VitrailTokens.popup.cardPadY
+                        anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                        spacing: VitrailTokens.gap("sm")
 
-                    VitrailText {
-                        objectName: "memory"
+                        VitrailIcon {
+                            icon: "apps"
+                            size: "sm"
+                            tone: "muted"
+                        }
 
-                        variant: "label"
-                        font.features: ({ "tnum": 1 })
-                        text: Resources.bytes(row.memory, root.units, "memory")
-                    }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
 
-                    VitrailButton {
-                        objectName: "cancel"
+                            VitrailText {
+                                objectName: "name"
 
-                        visible: row.stage === "confirm"
-                        variant: "plain"
-                        tone: "secondary"
-                        size: "sm"
-                        icon: "close"
-                        onClicked: root.abort(row.pid)
-                    }
+                                Layout.fillWidth: true
+                                variant: "body"
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                                text: row.name
+                            }
 
-                    VitrailButton {
-                        objectName: "kill"
+                            RowLayout {
+                                spacing: VitrailTokens.gap("sm")
 
-                        variant: "tonal"
-                        tone: row.stage === "confirm" ? "error" : "secondary"
-                        size: "sm"
-                        enabled: row.stage !== "done"
-                        icon: row.stage === "confirm" ? "warning" : "close"
-                        text: root.t(Resources.killKey(row.stage))
-                        onClicked: root.press(row.pid)
+                                VitrailText {
+                                    objectName: "cpu"
+
+                                    variant: "label"
+                                    color: VitrailTokens.color("primary")
+                                    font.features: ({ "tnum": 1 })
+                                    text: Resources.percent(row.cpu < 0 ? null : row.cpu)
+                                }
+
+                                VitrailText {
+                                    objectName: "memory"
+
+                                    variant: "label"
+                                    color: VitrailTokens.color("info")
+                                    font.features: ({ "tnum": 1 })
+                                    text: Resources.bytes(row.memory, root.units, "memory")
+                                }
+                            }
+                        }
+
+                        VitrailButton {
+                            objectName: "cancel"
+
+                            visible: row.stage === "confirm"
+                            variant: "plain"
+                            tone: "secondary"
+                            size: "sm"
+                            icon: "close"
+                            onClicked: root.abort(row.pid)
+                        }
+
+                        VitrailButton {
+                            objectName: "kill"
+
+                            variant: "tonal"
+                            tone: row.stage === "confirm" ? "error" : "secondary"
+                            size: "sm"
+                            enabled: row.stage !== "done"
+                            icon: row.stage === "confirm" ? "warning" : "close"
+                            text: root.t(Resources.killKey(row.stage))
+                            onClicked: root.press(row.pid)
+                        }
                     }
                 }
             }

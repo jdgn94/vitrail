@@ -43,22 +43,20 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.health")
-            }
+        PopupHeader {
+            icon: "monitor_heart"
+            title: root.t("bar.widget.health")
+            badge: root.problems.length > 0 ? String(root.problems.length) : ""
+            tone: root.problems.length > 0
+                  ? (Health.worst(root.problems) === "error" ? "error" : "warning")
+                  : "primary"
 
             VitrailButton {
                 objectName: "refresh"
 
+                Layout.alignment: Qt.AlignTop
                 variant: "plain"
                 tone: "secondary"
                 size: "sm"
@@ -118,7 +116,7 @@ Item {
                 id: rows
 
                 width: list.width
-                spacing: VitrailTokens.gap("sm")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.problems

@@ -1,16 +1,17 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import "base"
+import "shapes.js" as Shapes
 
-// Horizontal subcategory tabs. One underline marks the current tab and
-// slides to the new one when it changes. A tab is { key, label, icon }: `icon`
-// is an optional Material Symbol before the label, drawn in the label's colour
-// and opacity (accent when the tab is current, never filled); the underline
-// spans both.
+// Horizontal subcategory tabs. Supports `underline` (default, sliding bar
+// underneath) and `pills` (tonal active pill, dashed outline when inactive).
+// A tab is { key, label, icon, count }: `icon` is an optional Material Symbol
+// before the label, drawn in the label's colour and opacity (accent when the
+// tab is current, never filled).
 //
 // When the tabs do not fit the width the control was given, the row scrolls
-// sideways under the underline (wheel, drag or touch): the underline keeps its
-// size and nothing is cut off.
+// sideways under the indicator (wheel, drag or touch): nothing is cut off.
 //
 // Keyboard: one stop for the group; Left / Right move the current tab.
 Item {
@@ -18,11 +19,13 @@ Item {
 
     property var tabs: []
     property string current: ""
+    property string variant: ""
     property color foreground: VitrailTokens.color("foreground", "#e2e2e9")
     property color accent: VitrailTokens.color("primary", "#a8c7fa")
 
     signal selected(string key)
 
+    readonly property var style: VitrailStyle.resolve("tabs", root.variant)
     readonly property int currentIndex: root.tabs.findIndex(function (tab) {
         return tab.key === root.current
     })
@@ -30,7 +33,7 @@ Item {
                                         ? items.itemAt(root.currentIndex) : null
     property bool settled: false
 
-    implicitHeight: 40
+    implicitHeight: root.style.pill ? VitrailTokens.swatch.filterPill + 4 : 40
     // What the tabs need; the row scrolls when the control is narrower.
     implicitWidth: row.implicitWidth
     // The scroll position, for a caller that draws its own affordance.
@@ -110,7 +113,7 @@ Item {
 
             width: Math.max(implicitWidth, flick.width)
             height: flick.height
-            spacing: 22
+            spacing: root.style.pill ? VitrailTokens.gap("sm") : 22
 
             Repeater {
                 id: items
@@ -126,14 +129,49 @@ Item {
 
                     readonly property bool chosen: root.current === tab.modelData.key
 
-                    Layout.fillHeight: true
-                    implicitWidth: content.implicitWidth
+                    Layout.fillHeight: !root.style.pill
+                    Layout.preferredHeight: root.style.pill ? VitrailTokens.swatch.filterPill : -1
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: content.implicitWidth + (root.style.pill ? 2 * VitrailTokens.gap("md") : 0)
+
+                    HoverHandler { id: tabHover }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: root.style.pill
+                        radius: height / 2
+                        color: tab.chosen
+                               ? VitrailTokens.solid(root.accent, VitrailTokens.card.pillFillAlpha, VitrailTokens.color("surfaceHigh", "#282a2f"))
+                               : (tabHover.hovered
+                                  ? VitrailTokens.solid("foreground", VitrailTokens.card.pillHoverAlpha, VitrailTokens.color("surfaceHigh", "#282a2f"))
+                                  : "transparent")
+                        border.width: tab.chosen ? 1 : 0
+                        border.color: tab.chosen ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.34) : "transparent"
+
+                        Behavior on color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
+                    }
+
+                    Shape {
+                        anchors.fill: parent
+                        visible: root.style.pill && root.style.dashed && !tab.chosen && tab.width > 0 && tab.height > 0
+                        preferredRendererType: Shape.CurveRenderer
+
+                        ShapePath {
+                            fillColor: "transparent"
+                            strokeWidth: 1
+                            strokeStyle: ShapePath.DashLine
+                            dashPattern: [3, 3]
+                            strokeColor: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, VitrailTokens.card.dashAlpha)
+
+                            PathSvg { path: Shapes.outlinePath(tab.width, tab.height, tab.height / 2, 0, 0) }
+                        }
+                    }
 
                     Row {
                         id: content
 
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: VitrailTokens.gap("sm")
+                        anchors.centerIn: parent
+                        spacing: root.style.pill ? VitrailTokens.gap("xs") : VitrailTokens.gap("sm")
                         opacity: tab.chosen ? 1 : 0.6
 
                         Behavior on opacity { NumberAnimation { duration: VitrailTokens.duration("base") } }
@@ -143,7 +181,7 @@ Item {
                             visible: (tab.modelData.icon || "") !== ""
                             icon: tab.modelData.icon || ""
                             color: tab.chosen ? root.accent : root.foreground
-                            pixelSize: 18
+                            pixelSize: root.style.pill ? VitrailTokens.size("body") : 18
 
                             Behavior on color { ColorAnimation { duration: VitrailTokens.duration("base") } }
                         }
@@ -151,12 +189,33 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: tab.modelData.label
-                            color: tab.chosen ? root.accent : root.foreground
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
+                            color: tab.chosen ? (root.style.pill ? root.foreground : root.accent) : root.foreground
+                            font.pixelSize: root.style.pill ? VitrailTokens.size("label") : 13
+                            font.weight: root.style.pill && tab.chosen ? Font.DemiBold : Font.Medium
                             font.family: VitrailTokens.fontFamily
 
                             Behavior on color { ColorAnimation { duration: VitrailTokens.duration("base") } }
+                        }
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: root.style.pill && tab.modelData.count !== undefined && String(tab.modelData.count) !== ""
+                            implicitWidth: countLabel.implicitWidth + 10
+                            implicitHeight: countLabel.implicitHeight + 4
+                            radius: height / 2
+                            color: tab.chosen
+                                   ? VitrailTokens.solid("foreground", 0.14, VitrailTokens.color("surfaceHigh", "#282a2f"))
+                                   : VitrailTokens.solid("foreground", 0.08, VitrailTokens.color("surfaceHigh", "#282a2f"))
+
+                            Text {
+                                id: countLabel
+
+                                anchors.centerIn: parent
+                                text: tab.modelData.count !== undefined ? String(tab.modelData.count) : ""
+                                color: root.foreground
+                                font.pixelSize: Math.max(9, VitrailTokens.size("label") - 1)
+                                font.family: VitrailTokens.fontFamily
+                            }
                         }
                     }
 
@@ -177,7 +236,7 @@ Item {
             width: root.currentItem ? root.currentItem.width : 0
             height: 3
             radius: height / 2
-            visible: root.currentItem !== null
+            visible: !root.style.pill && root.currentItem !== null
             color: root.accent
 
             Behavior on x { enabled: root.settled; NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
@@ -186,10 +245,18 @@ Item {
 
         // Where the keyboard is.
         Rectangle {
-            x: (root.currentItem ? root.currentItem.x : 0) - VitrailTokens.gap("sm")
-            y: 2
-            width: (root.currentItem ? root.currentItem.width : 0) + 2 * VitrailTokens.gap("sm")
-            height: flick.height - 4
+            x: root.style.pill
+               ? (root.currentItem ? root.currentItem.x : 0) - 2
+               : (root.currentItem ? root.currentItem.x : 0) - VitrailTokens.gap("sm")
+            y: root.style.pill
+               ? (root.currentItem ? root.currentItem.y : 0) - 2
+               : 2
+            width: root.style.pill
+                   ? (root.currentItem ? root.currentItem.width : 0) + 4
+                   : (root.currentItem ? root.currentItem.width : 0) + 2 * VitrailTokens.gap("sm")
+            height: root.style.pill
+                    ? (root.currentItem ? root.currentItem.height : 0) + 4
+                    : flick.height - 4
             radius: height / 2
             color: "transparent"
             border.width: 2

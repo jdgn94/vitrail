@@ -245,3 +245,130 @@ function statsList(stats, now) {
     out.sort(function (a, b) { return b.seen - a.seen || (a.app < b.app ? -1 : 1) })
     return out
 }
+
+// A normalized key so appName, desktopEntry, window class and icon names meet.
+function appKey(value) {
+    return String(value === undefined || value === null ? "" : value)
+        .trim().toLowerCase().replace(/\.desktop$/, "").replace(/[^a-z0-9]+/g, "")
+}
+
+function isIconName(value) {
+    var v = String(value || "").trim()
+    return v !== "" && v.indexOf("/") !== 0 && v.indexOf("://") < 0
+}
+
+function addUniqueKey(out, seen, raw) {
+    var key = appKey(raw)
+    if (key !== "" && !seen[key]) {
+        seen[key] = true
+        out.push(key)
+    }
+}
+
+// All normalized keys identifying a notification row, expanded with any
+// matching desktop entry's id, startupClass, name, and icon name.
+function rowKeys(row, desktopEntries) {
+    if (!row)
+        return []
+    var out = []
+    var seen = {}
+    addUniqueKey(out, seen, row.appName)
+    addUniqueKey(out, seen, row.desktopEntry)
+    if (isIconName(row.icon))
+        addUniqueKey(out, seen, row.icon)
+    if (out.length === 0)
+        return out
+    var base = {}
+    for (var k = 0; k < out.length; k++)
+        base[out[k]] = true
+    if (desktopEntries && desktopEntries.length) {
+        for (var i = 0; i < desktopEntries.length; i++) {
+            var entry = desktopEntries[i]
+            if (!entry)
+                continue
+            var matches = base[appKey(entry.id)]
+                || base[appKey(entry.startupClass)]
+                || base[appKey(entry.name)]
+                || (isIconName(entry.icon) && base[appKey(entry.icon)])
+            if (!matches)
+                continue
+            addUniqueKey(out, seen, entry.id)
+            addUniqueKey(out, seen, entry.startupClass)
+            addUniqueKey(out, seen, entry.name)
+            if (isIconName(entry.icon))
+                addUniqueKey(out, seen, entry.icon)
+        }
+    }
+    return out
+}
+
+function unseenEntries(rows, desktopEntries) {
+    var out = []
+    if (!rows || !rows.length)
+        return out
+    for (var i = 0; i < rows.length; i++) {
+        var row = rows[i]
+        var keys = rowKeys(row, desktopEntries)
+        if (keys.length > 0)
+            out.push({ keys: keys, urgent: !!(row && row.urgent === true) })
+    }
+    return out
+}
+
+function countForApp(unseenList, candidates) {
+    var target = {}
+    var hasTarget = false
+    if (candidates && candidates.length) {
+        for (var i = 0; i < candidates.length; i++) {
+            var key = appKey(candidates[i])
+            if (key !== "") {
+                target[key] = true
+                hasTarget = true
+            }
+        }
+    }
+    var count = 0
+    var urgent = false
+    if (!hasTarget || !unseenList || !unseenList.length)
+        return { count: 0, urgent: false }
+    for (var j = 0; j < unseenList.length; j++) {
+        var entry = unseenList[j]
+        var entryKeys = entry && entry.keys
+        if (!entryKeys || !entryKeys.length)
+            continue
+        var matched = false
+        for (var m = 0; m < entryKeys.length; m++) {
+            if (target[entryKeys[m]]) {
+                matched = true
+                break
+            }
+        }
+        if (matched) {
+            count += 1
+            urgent = urgent || entry.urgent === true
+        }
+    }
+    return { count: count, urgent: urgent }
+}
+
+function matchesAny(entryKeys, candidateKeys) {
+    if (!entryKeys || !entryKeys.length || !candidateKeys || !candidateKeys.length)
+        return false
+    var target = {}
+    var hasTarget = false
+    for (var i = 0; i < candidateKeys.length; i++) {
+        var key = appKey(candidateKeys[i])
+        if (key !== "") {
+            target[key] = true
+            hasTarget = true
+        }
+    }
+    if (!hasTarget)
+        return false
+    for (var j = 0; j < entryKeys.length; j++) {
+        var entryKey = appKey(entryKeys[j])
+        if (entryKey !== "" && target[entryKey])
+            return true
+    }
+    return false
+}

@@ -38,6 +38,7 @@ Item {
     property var entryVisible: function (entry) { return true }
 
     readonly property var style: VitrailStyle.resolve("bar", root.variant)
+    readonly property bool centered: !!root.style.centered
     readonly property bool vertical: root.edge === "left" || root.edge === "right"
     readonly property real densityScale: root.doc && VitrailTokens.density[root.doc.density] !== undefined
                                          ? VitrailTokens.density[root.doc.density] : 1
@@ -70,9 +71,19 @@ Item {
     readonly property real thickness: VitrailTokens.bar
     // The shortest strip that keeps the three groups apart, with the centre
     // group centred as the bar centres it.
-    readonly property real naturalLength: 2 * root.pad + 2 * VitrailTokens.gap("lg")
-                                          + root.lengthOf(centerSlot)
-                                          + 2 * Math.max(root.lengthOf(startSlot), root.lengthOf(endSlot))
+    readonly property real startLen: root.lengthOf(startSlot)
+    readonly property real centerLen: root.lengthOf(centerSlot)
+    readonly property real endLen: root.lengthOf(endSlot)
+    readonly property int activeSlotCount: (root.startLen > 0 ? 1 : 0)
+                                           + (root.centerLen > 0 ? 1 : 0)
+                                           + (root.endLen > 0 ? 1 : 0)
+    readonly property real clusterLen: root.startLen + root.centerLen + root.endLen
+                                       + Math.max(0, root.activeSlotCount - 1) * root.gap
+    readonly property real naturalLength: root.centered
+                                          ? 2 * root.pad + root.clusterLen
+                                          : 2 * root.pad + 2 * VitrailTokens.gap("lg")
+                                            + root.lengthOf(centerSlot)
+                                            + 2 * Math.max(root.lengthOf(startSlot), root.lengthOf(endSlot))
     readonly property real available: Math.max(1, (root.vertical ? root.height : root.width) - 2 * root.inset)
     readonly property real fit: Math.min(1, root.available / Math.max(1, root.naturalLength))
     readonly property real stripLength: Math.max(root.naturalLength, root.available / root.fit)
@@ -199,6 +210,10 @@ Item {
 
         readonly property real along: root.stripLength
         readonly property real across: root.thickness
+        readonly property real clusterStart: (box.along - root.clusterLen) / 2
+        readonly property real startClusterPos: box.clusterStart
+        readonly property real centerClusterPos: box.clusterStart + (root.startLen > 0 ? root.startLen + root.gap : 0)
+        readonly property real endClusterPos: box.centerClusterPos + (root.centerLen > 0 ? root.centerLen + root.gap : 0)
 
         enabled: false
         x: root.inset * root.fit
@@ -234,7 +249,7 @@ Item {
         }
 
         Repeater {
-            model: root.style.islands ? [startSlot, centerSlot, endSlot] : []
+            model: root.style.islands && !root.centered ? [startSlot, centerSlot, endSlot] : []
 
             delegate: VitrailSurface {
                 required property Item modelData
@@ -249,6 +264,19 @@ Item {
                 tint: VitrailTokens.color("surface")
                 opacityLevel: root.opacityLevel
             }
+        }
+
+        VitrailSurface {
+            objectName: "barPreviewCenteredIsland"
+            visible: root.style.islands && root.centered && root.activeSlotCount > 0
+            x: root.vertical ? 0 : box.clusterStart - root.gap
+            y: root.vertical ? box.clusterStart - root.gap : 0
+            width: root.vertical ? box.across : root.clusterLen + 2 * root.gap
+            height: root.vertical ? root.clusterLen + 2 * root.gap : box.across
+            style: VitrailTokens.surfaceMode
+            radius: VitrailTokens.radius
+            tint: VitrailTokens.color("surface")
+            opacityLevel: root.opacityLevel
         }
 
         // The group a drop would land in.
@@ -277,8 +305,10 @@ Item {
 
             preview: root
             group: "start"
-            x: root.vertical ? (box.across - width) / 2 : root.pad
-            y: root.vertical ? root.pad : (box.across - height) / 2
+            x: root.vertical ? (box.across - width) / 2
+                             : (root.centered ? box.startClusterPos : root.pad)
+            y: root.vertical ? (root.centered ? box.startClusterPos : root.pad)
+                             : (box.across - height) / 2
         }
 
         Slot {
@@ -286,8 +316,10 @@ Item {
 
             preview: root
             group: "center"
-            x: root.vertical ? (box.across - width) / 2 : (box.along - width) / 2
-            y: root.vertical ? (box.along - height) / 2 : (box.across - height) / 2
+            x: root.vertical ? (box.across - width) / 2
+                             : (root.centered ? box.centerClusterPos : (box.along - width) / 2)
+            y: root.vertical ? (root.centered ? box.centerClusterPos : (box.along - height) / 2)
+                             : (box.across - height) / 2
         }
 
         Slot {
@@ -295,8 +327,10 @@ Item {
 
             preview: root
             group: "end"
-            x: root.vertical ? (box.across - width) / 2 : box.along - width - root.pad
-            y: root.vertical ? box.along - height - root.pad : (box.across - height) / 2
+            x: root.vertical ? (box.across - width) / 2
+                             : (root.centered ? box.endClusterPos : box.along - width - root.pad)
+            y: root.vertical ? (root.centered ? box.endClusterPos : box.along - height - root.pad)
+                             : (box.across - height) / 2
         }
     }
 }

@@ -90,13 +90,11 @@ function widgetRows(text) {
     var available = availableWidgets()
     var rows = []
     var i
-    for (i = 0; i < shown.length; i++) {
-        rows.push({ key: shown[i], shown: true,
-                    canUp: i > 0, canDown: i < shown.length - 1 })
-    }
+    for (i = 0; i < shown.length; i++)
+        rows.push({ key: shown[i], shown: true })
     for (i = 0; i < available.length; i++) {
         if (shown.indexOf(available[i]) < 0)
-            rows.push({ key: available[i], shown: false, canUp: false, canDown: false })
+            rows.push({ key: available[i], shown: false })
     }
     return rows
 }
@@ -112,18 +110,6 @@ function withWidget(text, key, shown) {
         keys.push(key)
     else if (!shown && at >= 0)
         keys.splice(at, 1)
-    return JSON.stringify(keys)
-}
-
-// The preference with one shown widget moved by `step` places (-1 up, 1 down).
-function moveWidget(text, key, step) {
-    var keys = shownWidgets(text)
-    var at = keys.indexOf(key)
-    var to = at + step
-    if (at < 0 || to < 0 || to >= keys.length)
-        return text
-    keys[at] = keys[to]
-    keys[to] = key
     return JSON.stringify(keys)
 }
 

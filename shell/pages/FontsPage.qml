@@ -357,6 +357,7 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "text", icon: "font_download", label: page.t("fonts.tab.text") },
                 { key: "icons", icon: "apps", label: page.t("fonts.tab.icons") },
@@ -683,7 +684,9 @@ Item {
 
                         CursorCard {
                             objectName: "cursorSharedCard"
+                            Layout.fillWidth: false
                             Layout.preferredWidth: 240
+                            Layout.maximumWidth: 240
                             pickerName: "cursorThemePicker"
                             icon: "mouse"
                             label: page.t("fonts.cursor")

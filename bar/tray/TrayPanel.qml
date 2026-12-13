@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.SystemTray
@@ -83,32 +82,21 @@ GridLayout {
 
             Rectangle {
                 anchors.fill: parent
-                radius: height / 2
-                color: VitrailTokens.color("primary")
-                opacity: hover.hovered ? 0.08 : 0
-
-                Behavior on opacity { NumberAnimation { duration: VitrailTokens.duration("fast") } }
+                visible: hover.hovered
+                radius: Math.round(VitrailTokens.radius * 0.7)
+                color: VitrailTokens.solid("primary", 0.14)
+                border.width: 1
+                border.color: VitrailTokens.solid("primary", 0.30)
             }
 
-            // The app's own colours give way to the colour scheme.
+            // The app's own colours are kept: a single tint flattens a
+            // full-colour icon into a solid silhouette. The hover plate carries
+            // the state.
             IconImage {
-                id: glyph
-
                 anchors.centerIn: parent
                 implicitSize: VitrailTokens.size("title")
                 source: cell.modelData.icon
                 asynchronous: true
-                visible: false
-            }
-
-            MultiEffect {
-                anchors.fill: glyph
-                source: glyph
-                colorization: 1
-                colorizationColor: hover.hovered ? VitrailTokens.color("primary")
-                                                 : VitrailTokens.color("foreground")
-
-                Behavior on colorizationColor { ColorAnimation { duration: VitrailTokens.duration("fast") } }
             }
 
             // An app asking for attention gets a dot.
@@ -143,7 +131,7 @@ GridLayout {
             // Where the keyboard is.
             Rectangle {
                 anchors.fill: parent
-                radius: height / 2
+                radius: Math.round(VitrailTokens.radius * 0.7)
                 color: "transparent"
                 border.width: cell.activeFocus ? 2 : 0
                 border.color: VitrailTokens.color("primary")

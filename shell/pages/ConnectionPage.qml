@@ -315,6 +315,7 @@ Item {
 
             VitrailTabs {
                 Layout.fillWidth: true
+                variant: "pills"
                 tabs: [
                     { key: "internet", icon: "public", label: page.t("connection.tab.internet") },
                     { key: "vpn", icon: "vpn_key", label: page.t("network.vpn") },

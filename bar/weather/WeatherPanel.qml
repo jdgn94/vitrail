@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "../dashboard/dashboard.js" as Dash
@@ -56,18 +57,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.weather")
-            }
+        PopupHeader {
+            icon: root.ready ? Weather.iconOf(root.current.code) : Weather.DEFAULT_ICON
+            title: root.t("bar.widget.weather")
+            subtitle: root.ready && root.city !== "" ? root.city : ""
+            tone: root.ready ? "primary" : "muted"
 
             VitrailSelect {
                 objectName: "city"
@@ -95,173 +91,231 @@ Item {
             text: root.t("bar.weather.error").replace("%1", root.error)
         }
 
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
             visible: root.ready
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailIcon {
-                Layout.alignment: Qt.AlignTop
-                icon: Weather.iconOf(root.current.code)
-                size: "lg"
-                tone: "secondary"
-            }
+            implicitHeight: heroCard.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
             ColumnLayout {
-                Layout.fillWidth: true
-                spacing: VitrailTokens.gap("xs")
+                id: heroCard
 
-                VitrailText {
-                    objectName: "currentTemperature"
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
 
-                    variant: "title"
-                    text: Dash.temperature(root.current.temperature, root.unit.temperature)
-                }
-
-                VitrailText {
-                    objectName: "currentCondition"
-
+                RowLayout {
                     Layout.fillWidth: true
-                    variant: "body"
-                    elide: Text.ElideRight
-                    text: root.conditionOf(root.current.code, root.current.condition)
-                }
-            }
-        }
+                    spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            visible: root.ready
-            spacing: VitrailTokens.gap("sm")
+                    VitrailIcon {
+                        Layout.alignment: Qt.AlignTop
+                        icon: Weather.iconOf(root.current.code)
+                        size: "lg"
+                        tone: "primary"
+                    }
 
-            VitrailText {
-                objectName: "currentHighLow"
-
-                variant: "label"
-                text: root.t("bar.weather.highLow")
-                          .replace("%1", Dash.degrees(root.highLow.high))
-                          .replace("%2", Dash.degrees(root.highLow.low))
-            }
-
-            Item { Layout.fillWidth: true }
-
-            VitrailText {
-                visible: root.wind !== ""
-                variant: "label"
-                text: root.t("bar.weather.wind")
-            }
-
-            VitrailText {
-                objectName: "currentWind"
-
-                visible: root.wind !== ""
-                variant: "body"
-                text: root.wind
-            }
-        }
-
-        VitrailText {
-            Layout.fillWidth: true
-            visible: root.hours.length > 0
-            variant: "label"
-            text: root.t("bar.weather.hourly")
-        }
-
-        Flickable {
-            id: hourStrip
-
-            Layout.fillWidth: true
-            Layout.preferredHeight: hourRow.implicitHeight
-            visible: root.hours.length > 0
-            contentWidth: hourRow.implicitWidth
-            contentHeight: hourRow.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-
-            RowLayout {
-                id: hourRow
-
-                spacing: VitrailTokens.gap("md")
-
-                Repeater {
-                    model: root.hours
-
-                    delegate: ColumnLayout {
-                        required property var modelData
-
-                        objectName: "hour"
+                    ColumnLayout {
+                        Layout.fillWidth: true
                         spacing: VitrailTokens.gap("xs")
 
                         VitrailText {
-                            objectName: "hourTime"
+                            objectName: "currentTemperature"
 
-                            Layout.alignment: Qt.AlignHCenter
-                            variant: "label"
-                            text: Weather.hourLabel(modelData.time)
-                        }
-
-                        VitrailIcon {
-                            objectName: "hourIcon"
-
-                            Layout.alignment: Qt.AlignHCenter
-                            icon: Weather.iconOf(modelData.code)
-                            size: "sm"
-                            tone: "secondary"
+                            variant: "title"
+                            text: Dash.temperature(root.current.temperature, root.unit.temperature)
                         }
 
                         VitrailText {
-                            objectName: "hourTemperature"
+                            objectName: "currentCondition"
 
-                            Layout.alignment: Qt.AlignHCenter
-                            variant: "label"
-                            text: Dash.temperature(modelData.temperature, root.unit.temperature)
+                            Layout.fillWidth: true
+                            variant: "body"
+                            elide: Text.ElideRight
+                            text: root.conditionOf(root.current.code, root.current.condition)
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailText {
+                        objectName: "currentHighLow"
+
+                        variant: "label"
+                        text: root.t("bar.weather.highLow")
+                                  .replace("%1", Dash.degrees(root.highLow.high))
+                                  .replace("%2", Dash.degrees(root.highLow.low))
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    VitrailText {
+                        visible: root.wind !== ""
+                        variant: "label"
+                        text: root.t("bar.weather.wind")
+                    }
+
+                    VitrailText {
+                        objectName: "currentWind"
+
+                        visible: root.wind !== ""
+                        variant: "body"
+                        text: root.wind
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            visible: root.hours.length > 0
+            implicitHeight: hourlyCard.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+            ColumnLayout {
+                id: hourlyCard
+
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
+
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    text: root.t("bar.weather.hourly")
+                }
+
+                Flickable {
+                    id: hourStrip
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: hourRow.implicitHeight
+                    contentWidth: hourRow.implicitWidth
+                    contentHeight: hourRow.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+
+                    RowLayout {
+                        id: hourRow
+
+                        spacing: VitrailTokens.gap("md")
+
+                        Repeater {
+                            model: root.hours
+
+                            delegate: ColumnLayout {
+                                required property var modelData
+
+                                objectName: "hour"
+                                spacing: VitrailTokens.gap("xs")
+
+                                VitrailText {
+                                    objectName: "hourTime"
+
+                                    Layout.alignment: Qt.AlignHCenter
+                                    variant: "label"
+                                    text: Weather.hourLabel(modelData.time)
+                                }
+
+                                VitrailIcon {
+                                    objectName: "hourIcon"
+
+                                    Layout.alignment: Qt.AlignHCenter
+                                    icon: Weather.iconOf(modelData.code)
+                                    size: "sm"
+                                    tone: "secondary"
+                                }
+
+                                VitrailText {
+                                    objectName: "hourTemperature"
+
+                                    Layout.alignment: Qt.AlignHCenter
+                                    variant: "label"
+                                    text: Dash.temperature(modelData.temperature, root.unit.temperature)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        VitrailText {
+        Rectangle {
             Layout.fillWidth: true
             visible: root.days.length > 0
-            variant: "label"
-            text: root.t("bar.weather.daily")
-        }
+            implicitHeight: dailyCard.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-        Repeater {
-            model: root.days
+            ColumnLayout {
+                id: dailyCard
 
-            delegate: RowLayout {
-                id: forecastDay
-
-                required property var modelData
-
-                objectName: "day"
-                Layout.fillWidth: true
-                spacing: VitrailTokens.gap("sm")
-
-                VitrailText {
-                    variant: "label"
-                    text: Weather.weekday(forecastDay.modelData.date, root.language)
-                }
-
-                VitrailIcon {
-                    icon: Weather.iconOf(forecastDay.modelData.code)
-                    size: "sm"
-                    tone: "secondary"
-                }
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
 
                 VitrailText {
                     Layout.fillWidth: true
-                    variant: "body"
-                    elide: Text.ElideRight
-                    text: root.conditionOf(forecastDay.modelData.code, forecastDay.modelData.condition)
+                    variant: "label"
+                    text: root.t("bar.weather.daily")
                 }
 
-                VitrailText {
-                    variant: "body"
-                    text: Dash.degrees(forecastDay.modelData.high) + " / "
-                          + Dash.degrees(forecastDay.modelData.low)
+                Repeater {
+                    model: root.days
+
+                    delegate: RowLayout {
+                        id: forecastDay
+
+                        required property var modelData
+
+                        objectName: "day"
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("sm")
+
+                        VitrailText {
+                            variant: "label"
+                            text: Weather.weekday(forecastDay.modelData.date, root.language)
+                        }
+
+                        VitrailIcon {
+                            icon: Weather.iconOf(forecastDay.modelData.code)
+                            size: "sm"
+                            tone: "secondary"
+                        }
+
+                        VitrailText {
+                            Layout.fillWidth: true
+                            variant: "body"
+                            elide: Text.ElideRight
+                            text: root.conditionOf(forecastDay.modelData.code, forecastDay.modelData.condition)
+                        }
+
+                        VitrailText {
+                            variant: "body"
+                            text: Dash.degrees(forecastDay.modelData.high) + " / "
+                                  + Dash.degrees(forecastDay.modelData.low)
+                        }
+                    }
                 }
             }
         }

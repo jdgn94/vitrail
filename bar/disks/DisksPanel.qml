@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "disks.js" as Disks
@@ -49,18 +50,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.disks")
-            }
+        PopupHeader {
+            icon: "hard_drive"
+            title: root.t("bar.widget.disks")
+            badge: root.ready && root.devices.length > 0 ? String(root.devices.length) : ""
+            tone: root.ready && root.devices.length > 0 ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -93,7 +89,7 @@ Item {
                 id: cards
 
                 width: list.width
-                spacing: VitrailTokens.gap("sm")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.devices
@@ -112,16 +108,21 @@ Item {
                         objectName: "drive"
 
                         Layout.fillWidth: true
-                        implicitHeight: content.implicitHeight + 2 * VitrailTokens.gap("md")
-                        radius: VitrailTokens.radius * 0.75
-                        color: VitrailTokens.solid("foreground", 0.06)
+                        implicitHeight: content.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                        radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                        color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                        border.width: 1
+                        border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
                         ColumnLayout {
                             id: content
 
                             anchors.fill: parent
-                            anchors.margins: VitrailTokens.gap("md")
-                            spacing: VitrailTokens.gap("sm")
+                            anchors.leftMargin: VitrailTokens.gap("md")
+                            anchors.rightMargin: VitrailTokens.gap("md")
+                            anchors.topMargin: VitrailTokens.popup.cardPadY
+                            anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                            spacing: VitrailTokens.popup.cardGap
 
                             RowLayout {
                                 Layout.fillWidth: true

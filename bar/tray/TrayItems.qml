@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.SystemTray
@@ -105,25 +104,15 @@ GridLayout {
                         Behavior on opacity { NumberAnimation { duration: VitrailTokens.duration("fast") } }
                     }
 
-                    // The app's own colours give way to the colour scheme.
+                    // The app's own colours are kept: a single tint flattens a
+                    // full-colour icon (Spotify's green circle and black logo)
+                    // into a solid silhouette. The hover/open plate carries the
+                    // state.
                     IconImage {
-                        id: glyph
-
                         anchors.centerIn: parent
                         implicitSize: VitrailTokens.size("title")
                         source: entry.modelData.icon
                         asynchronous: true
-                        visible: false
-                    }
-
-                    MultiEffect {
-                        anchors.fill: glyph
-                        source: glyph
-                        colorization: 1
-                        colorizationColor: entry.opened || hover.hovered ? VitrailTokens.color("primary")
-                                                                          : VitrailTokens.color("foreground")
-
-                        Behavior on colorizationColor { ColorAnimation { duration: VitrailTokens.duration("fast") } }
                     }
 
                     // An app asking for attention gets a dot.

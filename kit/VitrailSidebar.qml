@@ -48,7 +48,9 @@ Item {
             height: 46
             visible: root.currentRow !== null
             radius: height / 2
-            color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18)
+            color: VitrailTokens.solid(root.accent, 0.20, VitrailTokens.color("surfaceHigh", "#282a2f"))
+            border.width: 1
+            border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.30)
 
             Behavior on y { enabled: root.settled; NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
         }
@@ -120,6 +122,16 @@ Item {
 
                         HoverHandler {
                             id: hover
+                        }
+
+                        VitrailShape {
+                            x: (64 - width) / 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: VitrailTokens.card.railBadge
+                            height: VitrailTokens.card.railBadge
+                            visible: row.active
+                            kind: "cookie9"
+                            fill: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
                         }
 
                         VitrailIcon {

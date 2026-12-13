@@ -27,3 +27,9 @@ function moveTo(x, y, width, height, areaWidth, areaHeight) {
 function sizeForWidth(id, width) {
     return Registry.sizeForWidth(id, width)
 }
+
+// Continuous free-form scale (0.5..2.5) relative to the widget's md width.
+function scaleForWidth(id, width) {
+    var base = Math.max(1, Registry.widthOf(id, "md"))
+    return Math.round(clamp((Number(width) || base) / base, 0.5, 2.5) * 100) / 100
+}

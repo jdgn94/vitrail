@@ -26,6 +26,7 @@ BarElementBase {
     tone: Health.tone(root.severity)
     showMode: "active"
     active: Health.active(root.count)
+    highlighted: root.count > 0
     tooltip: !root.ready ? root.t("bar.widget.health")
              : root.count === 0 ? root.t("bar.health.fine")
              : Health.title(root.problems[0], root.t)

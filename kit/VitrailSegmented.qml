@@ -37,6 +37,8 @@ Rectangle {
     implicitWidth: row.implicitWidth + 8
     radius: height / 2
     color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.08)
+    border.width: 1
+    border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.10)
 
     Component.onCompleted: Qt.callLater(function () { root.settled = true })
 
@@ -177,6 +179,7 @@ Rectangle {
                             text: segment.modelData.label || ""
                             color: segment.ink
                             font.pixelSize: 13
+                            font.weight: segment.chosen ? Font.DemiBold : Font.Normal
                             font.family: VitrailTokens.fontFamily
 
                             Behavior on color { ColorAnimation { duration: VitrailTokens.duration("base") } }

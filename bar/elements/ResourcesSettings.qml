@@ -51,6 +51,46 @@ BarElementSection {
         onSelected: function (key) { prefs.resourcesBar = key }
     }
 
+    VitrailSettingRow {
+        Layout.fillWidth: true
+        icon: "bar_chart"
+        label: resourcesSection.t("bar.resources.barStyle")
+        foreground: colors.foreground
+        muted: colors.muted
+
+        VitrailSegmented {
+            objectName: "resourcesBarStyle"
+            options: [
+                { key: "bars", label: resourcesSection.t("bar.resources.barStyle.bars") },
+                { key: "arcs", label: resourcesSection.t("bar.resources.barStyle.arcs") }
+            ]
+            current: Resources.barStyle(prefs.resourcesBarStyle)
+            foreground: colors.foreground
+            accent: colors.primary
+            onSelected: function (key) { prefs.resourcesBarStyle = key }
+        }
+    }
+
+    VitrailSettingRow {
+        Layout.fillWidth: true
+        icon: "monitoring"
+        label: resourcesSection.t("bar.resources.popupStyle")
+        foreground: colors.foreground
+        muted: colors.muted
+
+        VitrailSegmented {
+            objectName: "resourcesPopupStyle"
+            options: [
+                { key: "graphs", label: resourcesSection.t("bar.resources.popupStyle.graphs") },
+                { key: "arcs", label: resourcesSection.t("bar.resources.popupStyle.arcs") }
+            ]
+            current: Resources.popupStyle(prefs.resourcesPopupStyle)
+            foreground: colors.foreground
+            accent: colors.primary
+            onSelected: function (key) { prefs.resourcesPopupStyle = key }
+        }
+    }
+
     VitrailSelect {
         objectName: "resourcesUnits"
 

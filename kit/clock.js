@@ -55,6 +55,41 @@ function analogHands(value) {
     return ANALOG_HANDS.indexOf(value) >= 0 ? value : "classic"
 }
 
+function clampUnit(value, fallback) {
+    if (value === null || value === undefined || value === "" || !isFinite(Number(value)))
+        return fallback
+    return Math.max(0, Math.min(1, Number(value)))
+}
+
+function clampOpacity(value, fallback) {
+    return clampUnit(value, fallback !== undefined ? fallback : 1)
+}
+
+function clampMargin(value, fallback) {
+    return clampUnit(value, fallback !== undefined ? fallback : 0.5)
+}
+
+function analogNumeralInset(margin, twelve) {
+    var m = clampMargin(margin, 0.5)
+    return (twelve ? 0.14 : 0.16) + m * 0.20
+}
+
+function analogTickInset(margin) {
+    var m = clampMargin(margin, 0.5)
+    return 0.02 + m * 0.12
+}
+
+function hasSurface(style, analogBg) {
+    if (isAnalog(style))
+        return analogBackground(analogBg) !== "none"
+    var s = widgetStyle(style)
+    return s === "pill" || s === "oval" || s === "card"
+}
+
+function supportsSeconds(style) {
+    return isAnalog(style) && widgetStyle(style) !== "analogMinimal"
+}
+
 function timeParts(date, format, showAmPm) {
     var d = validDate(date)
     var h24 = d.getHours()

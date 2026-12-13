@@ -5,7 +5,7 @@
 
 var NAMES = [
     "none", "ascii", "b&w", "blur", "charcoal", "dots", "edge", "emboss", "raise", "sunken",
-    "negate", "paint", "pointillism", "posterize", "polaroid", "sepia", "solarize", "sharpen",
+    "negate", "paint", "pixelart", "posterize", "polaroid", "sepia", "solarize", "sharpen",
     "vignette", "vignette-black", "zoomed"
 ]
 
@@ -13,7 +13,7 @@ var IMAGE = /\.(png|jpe?g|webp|bmp)$/i
 
 // The effects drawn from a detail setting, in the order the picker lists them
 // (vitrail/effects.py:DETAILED).
-var DETAILED = ["dots", "pointillism", "ascii"]
+var DETAILED = ["dots", "pixelart", "ascii"]
 var DETAILS = ["fine", "normal", "bold"]
 
 // Whether `name` is one of the drawn styles: only those have a detail.

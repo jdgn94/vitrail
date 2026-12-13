@@ -167,7 +167,8 @@ function windowsOf(toplevels, activeAddress) {
             // The workspace the window sits on: a click focuses it before the
             // window, so the app is brought to the front where it lives.
             workspace: top && top.workspace ? Number(top.workspace.id) : 0,
-            active: activeAddress !== undefined && text(top.address) === text(activeAddress)
+            active: activeAddress !== undefined && text(top.address) === text(activeAddress),
+            urgent: !!(top.urgent === true || ipc.urgent === true)
         })
     }
     return out
@@ -192,6 +193,7 @@ function openApps(windows) {
                 title: text(window.title),
                 open: true,
                 active: window.active === true,
+                urgent: window.urgent === true,
                 address: text(window.address),
                 workspace: Number(window.workspace) || 0,
                 addresses: []
@@ -199,6 +201,7 @@ function openApps(windows) {
         }
         var group = groups[at[key]]
         group.addresses.push(text(window.address))
+        group.urgent = group.urgent || window.urgent === true
         if (window.active === true) {
             group.active = true
             group.address = text(window.address)
@@ -211,10 +214,50 @@ function openApps(windows) {
     return groups
 }
 
+function matchAlerts(alerts, candidates) {
+    var list = alerts || []
+    if (!list.length)
+        return { count: 0, urgent: false }
+    var keySet = ({})
+    var hasCandidate = false
+    var cands = candidates || []
+    for (var i = 0; i < cands.length; i++) {
+        var key = keyOf(cands[i])
+        if (key !== "") {
+            keySet[key] = true
+            hasCandidate = true
+        }
+    }
+    if (!hasCandidate)
+        return { count: 0, urgent: false }
+    var count = 0
+    var urgent = false
+    for (var a = 0; a < list.length; a++) {
+        var alert = list[a]
+        if (!alert)
+            continue
+        var keys = alert.keys || []
+        var hit = false
+        for (var k = 0; k < keys.length; k++) {
+            var norm = keyOf(keys[k])
+            if (norm !== "" && keySet[norm] === true) {
+                hit = true
+                break
+            }
+        }
+        if (hit) {
+            count++
+            if (alert.urgent === true)
+                urgent = true
+        }
+    }
+    return { count: count, urgent: urgent }
+}
+
 // The pinned apps in their stored order, then the open apps that are not
 // among them. A pinned app with a window is still one entry: it gains `open`,
 // `active` and the window to focus.
-function model(pinned, windows) {
+function model(pinned, windows, alerts) {
     var apps = openApps(windows)
     var used = ({})
     var out = []
@@ -236,6 +279,13 @@ function model(pinned, windows) {
         }
         if (!focused && matches.length > 0)
             focused = matches[0]
+        var candidates = [entry.id, entry.desktop, entry.name, entry.icon]
+        for (var w = 0; w < matches.length; w++) {
+            candidates.push(matches[w].id)
+            candidates.push(matches[w].icon)
+        }
+        var winUrgent = matches.some(function (m) { return m.urgent === true })
+        var info = matchAlerts(alerts, candidates)
         out.push({
             kind: "pinned",
             key: "pinned:" + keyOf(entry.id || entry.desktop),
@@ -248,12 +298,18 @@ function model(pinned, windows) {
             address: focused !== null ? focused.address : "",
             workspace: focused !== null ? Number(focused.workspace) || 0 : 0,
             title: focused !== null ? focused.title : "",
-            windows: matches
+            windows: matches,
+            notifications: info.count,
+            urgent: winUrgent || info.urgent,
+            attention: info.count > 0 || winUrgent || info.urgent
         })
     }
     for (var m = 0; m < apps.length; m++) {
         if (used[apps[m].id] === true)
             continue
+        var openCandidates = [apps[m].id, apps[m].name, apps[m].icon]
+        var openWinUrgent = apps[m].urgent === true
+        var openInfo = matchAlerts(alerts, openCandidates)
         out.push({
             kind: "open",
             key: "open:" + keyOf(apps[m].id),
@@ -266,7 +322,10 @@ function model(pinned, windows) {
             address: text(apps[m].address),
             workspace: Number(apps[m].workspace) || 0,
             title: text(apps[m].title),
-            windows: [apps[m]]
+            windows: [apps[m]],
+            notifications: openInfo.count,
+            urgent: openWinUrgent || openInfo.urgent,
+            attention: openInfo.count > 0 || openWinUrgent || openInfo.urgent
         })
     }
     return out
@@ -280,6 +339,12 @@ function vertical(edge) {
 
 function shown(autohide, revealed, forced) {
     return !autohide || revealed === true || forced === true
+}
+
+// A dock that stays out reserves its edge whether attached or floating; only
+// an auto-hidden one may overlap, since it is out of the way until revealed.
+function reserves(active, autohide) {
+    return active === true && autohide !== true
 }
 
 // Attached crooks no corner; floating does.
@@ -358,4 +423,109 @@ function magnify(style, distance, spec) {
 // A pinned app that is open focuses its window; one that is not launches.
 function activates(item) {
     return !!(item && item.open === true && text(item.address) !== "")
+}
+
+// --- widgets ----------------------------------------------------------------
+
+var WIDGET_IDS = ["clock"]
+var WIDGET_POSITIONS = ["start", "end"]
+
+function widgetPositionName(value) {
+    return text(value).trim().toLowerCase() === "start" ? "start" : "end"
+}
+
+function parseWidgets(document) {
+    var parsed
+    try {
+        parsed = JSON.parse(text(document))
+    } catch (error) {
+        return []
+    }
+    if (!Array.isArray(parsed))
+        return []
+    var out = []
+    var seen = ({})
+    for (var i = 0; i < parsed.length; i++) {
+        var entry = parsed[i]
+        var id = ""
+        var pos = "end"
+        if (typeof entry === "string") {
+            id = text(entry).trim()
+        } else if (entry && typeof entry === "object") {
+            id = text(entry.id).trim()
+            pos = entry.position
+        }
+        if (WIDGET_IDS.indexOf(id) < 0 || seen[id])
+            continue
+        seen[id] = true
+        out.push({ id: id, position: widgetPositionName(pos) })
+    }
+    return out
+}
+
+function serializeWidgets(list) {
+    var out = []
+    var seen = ({})
+    for (var i = 0; i < (list || []).length; i++) {
+        var entry = list[i]
+        if (!entry)
+            continue
+        var id = typeof entry === "string" ? text(entry).trim() : text(entry.id).trim()
+        if (WIDGET_IDS.indexOf(id) < 0 || seen[id])
+            continue
+        seen[id] = true
+        out.push({
+            id: id,
+            position: widgetPositionName(typeof entry === "string" ? "end" : entry.position)
+        })
+    }
+    return JSON.stringify(out)
+}
+
+function hasWidget(list, id) {
+    var target = text(id).trim()
+    for (var i = 0; i < (list || []).length; i++) {
+        var entry = list[i]
+        if (entry && text(entry.id).trim() === target)
+            return true
+    }
+    return false
+}
+
+function widgetPosition(list, id) {
+    var target = text(id).trim()
+    for (var i = 0; i < (list || []).length; i++) {
+        var entry = list[i]
+        if (entry && text(entry.id).trim() === target)
+            return widgetPositionName(entry.position)
+    }
+    return "end"
+}
+
+function setWidget(list, id, enabled, position) {
+    var target = text(id).trim()
+    var out = []
+    for (var i = 0; i < (list || []).length; i++) {
+        var entry = list[i]
+        if (!entry)
+            continue
+        var entryId = text(entry.id).trim()
+        if (entryId === "" || entryId === target || WIDGET_IDS.indexOf(entryId) < 0)
+            continue
+        out.push({ id: entryId, position: widgetPositionName(entry.position) })
+    }
+    if (enabled === true && WIDGET_IDS.indexOf(target) >= 0)
+        out.push({ id: target, position: widgetPositionName(position) })
+    return out
+}
+
+function widgetsAt(list, position) {
+    var pos = widgetPositionName(position)
+    var out = []
+    for (var i = 0; i < (list || []).length; i++) {
+        var entry = list[i]
+        if (entry && widgetPositionName(entry.position) === pos)
+            out.push({ id: text(entry.id).trim(), position: pos })
+    }
+    return out
 }

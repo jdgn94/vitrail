@@ -15,6 +15,7 @@ ColumnLayout {
     property string icon: ""
     property string label: ""
     property string valueText: "--"
+    property string secondValueText: ""
     property var values: []
     property var second: null
     property real maximum: 100
@@ -22,6 +23,8 @@ ColumnLayout {
     property string secondTone: "info"
     // What the calm line says when nothing has ever been read.
     property string missing: ""
+    readonly property var primaryFamily: VitrailVariants.tone[root.tone] || VitrailVariants.tone.primary
+    readonly property var secondaryFamily: VitrailVariants.tone[root.secondTone] || VitrailVariants.tone.info
     readonly property bool hasData: Resources.hasData({ a: root.values }, "a")
                                     || (root.second !== null && Resources.hasData({ a: root.second }, "a"))
 
@@ -45,13 +48,38 @@ ColumnLayout {
             text: root.label
         }
 
-        VitrailText {
-            objectName: "value"
+        RowLayout {
+            spacing: VitrailTokens.gap("xs")
 
-            variant: "label"
-            opacity: 1
-            font.features: ({ "tnum": 1 })
-            text: root.valueText
+            VitrailText {
+                objectName: "value"
+
+                variant: "label"
+                opacity: 1
+                color: root.secondValueText !== ""
+                       ? VitrailTokens.color(root.primaryFamily.role, VitrailTokens.color("foreground", "transparent"))
+                       : VitrailTokens.color("muted", "transparent")
+                font.features: ({ "tnum": 1 })
+                text: root.valueText
+            }
+
+            VitrailText {
+                visible: root.secondValueText !== ""
+                variant: "label"
+                opacity: 0.5
+                text: "·"
+            }
+
+            VitrailText {
+                objectName: "secondValue"
+
+                visible: root.secondValueText !== ""
+                variant: "label"
+                opacity: 1
+                color: VitrailTokens.color(root.secondaryFamily.role, VitrailTokens.color("foreground", "transparent"))
+                font.features: ({ "tnum": 1 })
+                text: root.secondValueText
+            }
         }
     }
 

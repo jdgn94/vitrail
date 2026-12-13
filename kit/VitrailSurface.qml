@@ -12,6 +12,10 @@ Item {
 
     property string style: VitrailTokens.surfaceMode
     property real radius: VitrailTokens.radius
+    property real topLeftRadius: root.radius
+    property real topRightRadius: root.radius
+    property real bottomLeftRadius: root.radius
+    property real bottomRightRadius: root.radius
     property color tint: VitrailTokens.color("surface", "#1d2024")
     property real opacityLevel: VitrailTokens.opacity
 
@@ -24,11 +28,19 @@ Item {
 
         anchors.fill: parent
         radius: root.radius
+        topLeftRadius: root.topLeftRadius
+        topRightRadius: root.topRightRadius
+        bottomLeftRadius: root.bottomLeftRadius
+        bottomRightRadius: root.bottomRightRadius
         color: Qt.rgba(root.tint.r, root.tint.g, root.tint.b, root.opacityLevel * root.look.alpha)
         border.width: root.look.border
         border.color: Qt.rgba(1, 1, 1, root.look.edge * root.opacityLevel)
 
         Behavior on radius { NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
+        Behavior on topLeftRadius { NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
+        Behavior on topRightRadius { NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
+        Behavior on bottomLeftRadius { NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
+        Behavior on bottomRightRadius { NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
         Behavior on color { ColorAnimation { duration: VitrailTokens.duration("slow") } }
         Behavior on border.color { ColorAnimation { duration: VitrailTokens.duration("slow") } }
     }

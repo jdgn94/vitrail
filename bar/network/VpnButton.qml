@@ -46,8 +46,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        visible: root.opened
-        color: VitrailTokens.solid("primary", 0.16)
+        visible: root.opened || root.activeVpn !== null
+        color: VitrailTokens.solid("primary", root.opened ? 0.24 : 0.16)
     }
 
     VitrailIcon {

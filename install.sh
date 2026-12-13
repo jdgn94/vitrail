@@ -805,11 +805,11 @@ import_assets() {
     done
     if [[ ${#paths[@]} -gt 0 ]]; then
         if [[ $DRY_RUN -eq 1 ]]; then
-            printf '  %s$ vitrail wallpaper import %s%s\n' "$DIM" "${paths[*]}" "$RESET"
+            printf '  %s$ vitrail wallpaper import --unique %s%s\n' "$DIM" "${paths[*]}" "$RESET"
         else
             info "Importing wallpapers (videos are re-encoded, this can take a while)..."
             PYTHONPATH="$ROOT_DIR" XDG_CONFIG_HOME="${HOME_DIR}/.config" \
-                python3 -m vitrail.cli wallpaper import "${paths[@]}" \
+                python3 -m vitrail.cli wallpaper import --unique "${paths[@]}" \
                 || warn "could not import the bundled wallpapers; add them from the settings window"
         fi
     fi

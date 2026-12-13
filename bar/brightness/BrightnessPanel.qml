@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "brightness.js" as Brightness
@@ -73,18 +74,12 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.brightness")
-            }
+        PopupHeader {
+            icon: "brightness_high"
+            title: root.t("bar.widget.brightness")
+            tone: "primary"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -106,169 +101,229 @@ Item {
             Layout.fillWidth: true
             visible: root.rows.length > 0
             variant: "label"
+            opacity: 0.72
             text: root.t("bar.brightness.monitors")
         }
 
-        Repeater {
-            model: root.monitorNames
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.rows.length > 0
+            spacing: VitrailTokens.popup.cardGap
 
-            delegate: ColumnLayout {
-                id: monitor
+            Repeater {
+                model: root.monitorNames
 
-                required property string modelData
+                delegate: Rectangle {
+                    id: monitor
 
-                readonly property var row: Brightness.rowFor(root.snapshot, monitor.modelData)
+                    required property string modelData
 
-                objectName: "monitor"
+                    readonly property var row: Brightness.rowFor(root.snapshot, monitor.modelData)
 
-                Layout.fillWidth: true
-                spacing: VitrailTokens.gap("xs")
-
-                VitrailText {
-                    objectName: "monitorName"
+                    objectName: "monitor"
 
                     Layout.fillWidth: true
-                    variant: "body"
-                    elide: Text.ElideRight
-                    text: monitor.row.name
+                    implicitHeight: monitorCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                    radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                    color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                    border.width: 1
+                    border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+                    ColumnLayout {
+                        id: monitorCol
+
+                        anchors.fill: parent
+                        anchors.leftMargin: VitrailTokens.gap("md")
+                        anchors.rightMargin: VitrailTokens.gap("md")
+                        anchors.topMargin: VitrailTokens.popup.cardPadY
+                        anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                        spacing: VitrailTokens.gap("xs")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: VitrailTokens.gap("sm")
+
+                            VitrailIcon {
+                                pixelSize: VitrailTokens.popup.cardIcon
+                                icon: monitor.row.readable ? Brightness.icon(monitor.row) : "monitor"
+                                tone: monitor.row.readable ? "primary" : "muted"
+                            }
+
+                            VitrailText {
+                                objectName: "monitorName"
+
+                                Layout.fillWidth: true
+                                variant: "body"
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                text: monitor.row.name
+                            }
+
+                            VitrailText {
+                                visible: monitor.row.readable
+                                variant: "label"
+                                opacity: 0.72
+                                text: monitor.row.readable ? Math.round(monitor.row.percent) + "%" : ""
+                            }
+                        }
+
+                        VitrailSlider {
+                            objectName: "brightnessSlider"
+
+                            Layout.fillWidth: true
+                            visible: monitor.row.readable
+                            size: "sm"
+                            from: 0
+                            to: 100
+                            stepSize: root.step
+                            wheelStep: root.step
+                            value: monitor.row.readable ? monitor.row.percent : 0
+                            onMoved: function (value) { root.brightnessRequested(monitor.row.name, value) }
+                        }
+
+                        VitrailText {
+                            objectName: "monitorReason"
+
+                            Layout.fillWidth: true
+                            visible: !monitor.row.readable
+                            variant: "label"
+                            opacity: 0.72
+                            wrapMode: Text.WordWrap
+                            text: monitor.row.readable ? "" : root.t(monitor.row.reason)
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: nightLightCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+            border.width: 1
+            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+            ColumnLayout {
+                id: nightLightCol
+
+                anchors.fill: parent
+                anchors.leftMargin: VitrailTokens.gap("md")
+                anchors.rightMargin: VitrailTokens.gap("md")
+                anchors.topMargin: VitrailTokens.popup.cardPadY
+                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                spacing: VitrailTokens.popup.cardGap
+
+                VitrailSettingRow {
+                    Layout.fillWidth: true
+                    label: root.t("bar.brightness.nightLight")
+                    description: root.t("bar.brightness.nightLight.help")
+
+                    VitrailSwitch {
+                        objectName: "nightLightSwitch"
+
+                        checked: root.nightLightOn
+                        onToggled: function (value) { root.nightLightToggled(value) }
+                    }
                 }
 
                 VitrailSlider {
-                    objectName: "brightnessSlider"
+                    objectName: "nightLightTemperature"
 
                     Layout.fillWidth: true
-                    visible: monitor.row.readable
-                    size: "sm"
-                    from: 0
-                    to: 100
-                    stepSize: root.step
-                    wheelStep: root.step
-                    value: monitor.row.readable ? monitor.row.percent : 0
-                    onMoved: function (value) { root.brightnessRequested(monitor.row.name, value) }
+                    label: root.t("bar.brightness.temperature")
+                    suffix: " K"
+                    from: Brightness.TEMPERATURE_MIN
+                    to: Brightness.TEMPERATURE_MAX
+                    stepSize: Brightness.TEMPERATURE_STEP
+                    value: root.temperature
+                    onMoved: function (value) { root.temperatureRequested(value) }
                 }
 
                 VitrailText {
-                    objectName: "monitorReason"
+                    Layout.fillWidth: true
+                    variant: "label"
+                    opacity: 0.72
+                    wrapMode: Text.WordWrap
+                    text: root.t("bar.brightness.temperature.help")
+                }
+
+                VitrailSelect {
+                    objectName: "nightLightSchedule"
 
                     Layout.fillWidth: true
-                    visible: !monitor.row.readable
+                    label: root.t("bar.brightness.schedule")
+                    options: [
+                        { key: "off", label: root.t("bar.brightness.schedule.off") },
+                        { key: "fixed", label: root.t("bar.brightness.schedule.fixed") },
+                        { key: "sun", label: root.t("bar.brightness.schedule.sun") }
+                    ]
+                    current: root.mode
+                    onSelected: function (key) { root.chooseMode(key) }
+                }
+
+                RowLayout {
+                    objectName: "fixedHours"
+
+                    Layout.fillWidth: true
+                    visible: root.mode === "fixed" || root.mode === "sun"
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailField {
+                        id: startField
+
+                        Layout.fillWidth: true
+                        label: root.t("bar.brightness.start")
+                        text: root.schedule ? root.schedule.start : ""
+                        error: Brightness.clock(startField.text) === null
+                        errorText: root.t("bar.brightness.timeInvalid")
+                        onAccepted: root.changeTime("start", startField.text)
+                    }
+
+                    VitrailField {
+                        id: endField
+
+                        Layout.fillWidth: true
+                        label: root.t("bar.brightness.end")
+                        text: root.schedule ? root.schedule.end : ""
+                        error: Brightness.clock(endField.text) === null
+                        errorText: root.t("bar.brightness.timeInvalid")
+                        onAccepted: root.changeTime("end", endField.text)
+                    }
+                }
+
+                VitrailText {
+                    objectName: "sunTimes"
+
+                    Layout.fillWidth: true
+                    visible: root.mode === "sun"
                     variant: "label"
+                    opacity: 0.72
                     wrapMode: Text.WordWrap
-                    text: monitor.row.readable ? "" : root.t(monitor.row.reason)
+                    text: root.sunText !== "" ? root.sunText : root.t("bar.brightness.sunUnavailable")
+                }
+
+                VitrailText {
+                    objectName: "nextChange"
+
+                    Layout.fillWidth: true
+                    visible: root.nextText !== ""
+                    variant: "label"
+                    opacity: 0.72
+                    text: root.nextText
+                }
+
+                VitrailText {
+                    objectName: "nightLightError"
+
+                    Layout.fillWidth: true
+                    visible: root.error !== ""
+                    variant: "label"
+                    color: VitrailTokens.color("error")
+                    wrapMode: Text.WordWrap
+                    text: root.error
                 }
             }
-        }
-
-        VitrailText {
-            Layout.fillWidth: true
-            variant: "subtitle"
-            text: root.t("bar.brightness.nightLight")
-        }
-
-        VitrailSettingRow {
-            Layout.fillWidth: true
-            label: root.t("bar.brightness.nightLight")
-            description: root.t("bar.brightness.nightLight.help")
-
-            VitrailSwitch {
-                objectName: "nightLightSwitch"
-
-                checked: root.nightLightOn
-                onToggled: function (value) { root.nightLightToggled(value) }
-            }
-        }
-
-        VitrailSlider {
-            objectName: "nightLightTemperature"
-
-            Layout.fillWidth: true
-            label: root.t("bar.brightness.temperature")
-            suffix: " K"
-            from: Brightness.TEMPERATURE_MIN
-            to: Brightness.TEMPERATURE_MAX
-            stepSize: Brightness.TEMPERATURE_STEP
-            value: root.temperature
-            onMoved: function (value) { root.temperatureRequested(value) }
-        }
-
-        VitrailText {
-            Layout.fillWidth: true
-            variant: "label"
-            wrapMode: Text.WordWrap
-            text: root.t("bar.brightness.temperature.help")
-        }
-
-        VitrailSelect {
-            objectName: "nightLightSchedule"
-
-            Layout.fillWidth: true
-            label: root.t("bar.brightness.schedule")
-            options: [
-                { key: "off", label: root.t("bar.brightness.schedule.off") },
-                { key: "fixed", label: root.t("bar.brightness.schedule.fixed") },
-                { key: "sun", label: root.t("bar.brightness.schedule.sun") }
-            ]
-            current: root.mode
-            onSelected: function (key) { root.chooseMode(key) }
-        }
-
-        RowLayout {
-            objectName: "fixedHours"
-
-            Layout.fillWidth: true
-            visible: root.mode === "fixed" || root.mode === "sun"
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailField {
-                id: startField
-
-                Layout.fillWidth: true
-                label: root.t("bar.brightness.start")
-                text: root.schedule ? root.schedule.start : ""
-                error: Brightness.clock(startField.text) === null
-                errorText: root.t("bar.brightness.timeInvalid")
-                onAccepted: root.changeTime("start", startField.text)
-            }
-
-            VitrailField {
-                id: endField
-
-                Layout.fillWidth: true
-                label: root.t("bar.brightness.end")
-                text: root.schedule ? root.schedule.end : ""
-                error: Brightness.clock(endField.text) === null
-                errorText: root.t("bar.brightness.timeInvalid")
-                onAccepted: root.changeTime("end", endField.text)
-            }
-        }
-
-        VitrailText {
-            objectName: "sunTimes"
-
-            Layout.fillWidth: true
-            visible: root.mode === "sun"
-            variant: "label"
-            wrapMode: Text.WordWrap
-            text: root.sunText !== "" ? root.sunText : root.t("bar.brightness.sunUnavailable")
-        }
-
-        VitrailText {
-            objectName: "nextChange"
-
-            Layout.fillWidth: true
-            visible: root.nextText !== ""
-            variant: "label"
-            text: root.nextText
-        }
-
-        VitrailText {
-            objectName: "nightLightError"
-
-            Layout.fillWidth: true
-            visible: root.error !== ""
-            variant: "label"
-            wrapMode: Text.WordWrap
-            text: root.error
         }
     }
 }

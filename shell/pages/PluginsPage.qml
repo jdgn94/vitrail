@@ -28,6 +28,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        variant: "pills"
         tabs: [
             { key: "media", icon: "music_note", label: page.t("plugins.section.media") },
             { key: "installed", icon: "extension", label: page.t("plugins.section.installed") }

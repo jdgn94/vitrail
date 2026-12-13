@@ -102,6 +102,7 @@ FocusScope {
 
             VitrailTabs {
                 Layout.fillWidth: true
+                variant: "pills"
                 current: root.mode
                 tabs: [
                     { key: "history", label: root.t("clipboard.mode.history") },
@@ -113,6 +114,12 @@ FocusScope {
                     root.modeSelected(key)
                 }
             }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.dividerAlpha)
         }
 
         ClipboardHistory {

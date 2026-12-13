@@ -202,9 +202,11 @@ timeline, ratios), `motion.smooth`.
 
 ## Tray (bar/tray)
 
-- `TrayItems`: collapsed by default; app icons are tinted with the theme
-  foreground (primary on hover / open menu) by a `MultiEffect` colorization,
-  the NeedsAttention dot stays `error`. A `plain` chevron folds the icons (animated implicit size;
+- `TrayItems`: collapsed by default; app icons keep their own colours, as the
+  dock and the launcher do. A single-colour tint flattens a full-colour icon
+  (Spotify's green circle and black logo) into a solid silhouette, so the
+  hover/open plate carries the state instead. The NeedsAttention dot stays
+  `error`. A `plain` chevron folds the icons (animated implicit size;
   an `error` dot on the chevron when a folded app needs attention);
   `SystemTray.items` minus Passive; left = activate (or menu
   when `onlyMenu`), right = menu popout, middle = secondaryActivate, wheel =
@@ -217,7 +219,7 @@ timeline, ratios), `motion.smooth`.
   (`barEdge`: top down, bottom up, left right, right left).
 - `TrayPanel` (popup style): icons only, in a `GridLayout` of
   `min(visible apps, tray.columns)` columns (one row when few, then wrapping).
-  Each cell is the bar's inline icon (title + `sm` gap, colourised, round
+  Each cell is the bar's inline icon (title + `sm` gap, its own colours, round
   primary 8 % highlight on hover); Passive apps are hidden, so the grid
   reserves nothing for them. Left activates, right opens the menu. Its
   tooltip (`tipHovered`) is a `VitrailTooltip` in `popupLayer`, beside
@@ -263,19 +265,51 @@ timeline, ratios), `motion.smooth`.
 - Settings that act at start (mount at boot) live in the settings page, never
   in the popup.
 
-## Item cards everywhere (`bar/PopupCard.qml`)
+## Item cards everywhere (`bar/PopupCard.qml`, `bar/PopupHeader.qml`)
 
+- `bar/PopupHeader.qml` is the unified M3E popup header: a scalloped
+  `VitrailShape` (`kind: "cookie9"`, `VitrailTokens.popup.headerBadge` /
+  `headerIcon`) icon badge, `subtitle` title over an optional wrapped `label`
+  subtitle, an optional pill status `badge` (`pillHeight`, `pillPadX`,
+  `badgeTone`), a `trailing` slot (top-aligned, with `VitrailPopupGear` last
+  when present), and a 1 px hairline divider (`VitrailTokens.popup.dividerAlpha`).
 - The Disks card's shell is one component: `PopupCard { icon; title; caption;
-  active }` (glyph `primary` when active, `muted` otherwise; `tone` overrides it
-  for a severity), `trailing:` for one small control beside the name (a pin, a
-  `VitrailQuality`), and everything declared inside is the body column (`gap("sm")`).
+  active; badge }` driven by `VitrailTokens.popup` tokens (`cardPadY`,
+  `cardRadiusFactor`, `cardGap`, `cardFillAlpha`/`cardHoverAlpha`,
+  `cardActiveAlpha`/`cardActiveHoverAlpha`, hairline 1 px borders via
+  `cardBorderAlpha`/`cardHoverBorderAlpha`/`cardActiveBorderAlpha`). Its icon
+  badge uses a `cookie9` `VitrailShape` when `active` and a circular badge when
+  inactive (`cardBadge`, `cardIcon`, `badgeAlpha`/`badgeInactiveAlpha`), with
+  an active tonal wash (`tone` defaults to `primary` when active, `muted`
+  otherwise, or overrides for severity), an optional pill `badge`
+  (`badgeTone`), `trailing:` for one small control beside the name (a pin, a
+  `VitrailQuality`), and everything declared inside as the body column.
 - A list item in a popup is a `PopupCard`: VPN connections, Ethernet, Wi-Fi,
   Bluetooth devices, keyboard layouts, containers, update sources, health
-  problems, clipboard copies. The item's rows go in the body, then its actions
-  as `size: "sm"` buttons that fill the row; cards sit `gap("sm")` apart.
-- A card that is itself the choice (a layout, a copy) sets `clickable: true`
-  and handles `onChosen` (pointer, Enter, Space; hover lifts the fill to 0.12).
+  problems, clipboard copies, and system modes (`bar/modes/`). The item's rows
+  go in the body, then its actions as `size: "sm"` buttons that fill the row;
+  cards sit `VitrailTokens.popup.cardGap` apart.
+- A card that is itself the choice (a layout, a copy, a mode) sets
+  `clickable: true` and handles `onChosen` (pointer, Enter, Space; hover lifts
+  the fill to `cardHoverAlpha` / `cardActiveHoverAlpha`).
 - Empty, unreadable and "only while active" lines stay plain `VitrailText`s
   outside the cards; a failed action is one `label` line (`actionError`) under
   the list.
+- Grouped stacked rows (`bar/session/SessionPopout.qml`): action lists without
+  a card body use `VitrailTokens.popup.rowGap`, outer/inner asymmetric radii
+  (`rowRadiusOuter` on first/last outer corners, `rowRadiusInner` between
+  rows), `rowHeight`, circular icon badge (`rowBadge` / `rowIcon`), and tonal
+  hairline borders (`error` for destructive rows).
+- Tabbed popups (`bar/network/NetworkPanel.qml`, `bar/dashboard/Dashboard.qml`,
+  `bar/clipboard/ClipboardPanel.qml`) use `VitrailTabs { variant: "pills" }`
+  above a 1 px `dividerAlpha` hairline divider.
+- `bar/modes/` (`ModesButton.qml`, `ModesPanel.qml`): `ModesButton` lights up
+  in `primary` while a mode is active (right click clears a manual override),
+  and `ModesPanel` pairs a `PopupHeader` (active mode badge + reason subtitle)
+  with clickable `PopupCard` items for switching or clearing manual mode.
 - `bar/network/Entry.qml` remains the OSD's compact device row only.
+- **Clock dashboard reuse (single source of truth)**: clock dashboard widgets
+  reuse the bar's `*Panel.qml` popups directly (`panel: true` in
+  `bar/widgets.js`). Never duplicate a popup for the dashboard — changes
+  reflect everywhere, and every panel must keep a compact width
+  (`<= VitrailTokens.dashboard.width`).

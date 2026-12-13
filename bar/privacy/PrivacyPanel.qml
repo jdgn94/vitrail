@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "privacy.js" as Privacy
@@ -19,6 +20,8 @@ Item {
     property var snapshot: ({})
     // The `privacyWatch` preference (one JSON array of kinds).
     property string watch: ""
+    // The `privacyDotColor` preference: a palette role.
+    property string dotColor: ""
     // A cut-off is running: every Cut off button waits for it.
     property bool busy: false
 
@@ -29,6 +32,7 @@ Item {
     readonly property bool ready: Privacy.ready(root.snapshot)
     readonly property var uses: Privacy.uses(root.snapshot, root.watch)
     readonly property var kinds: Privacy.kindsIn(root.uses)
+    readonly property string dotToken: Privacy.dotToken(root.dotColor)
     // About four rows fit before the list scrolls.
     readonly property real listMax: VitrailTokens.size("display") * 8
 
@@ -44,18 +48,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.privacy")
-            }
+        PopupHeader {
+            icon: "shield"
+            title: root.t("bar.widget.privacy")
+            badge: root.uses.length > 0 ? String(root.uses.length) : ""
+            tone: root.uses.length > 0 ? root.dotToken : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -79,6 +78,7 @@ Item {
             Layout.fillWidth: true
             visible: root.ready && root.uses.length === 0
             variant: "body"
+            opacity: 0.72
             wrapMode: Text.WordWrap
             text: root.t("bar.privacy.idle.detail")
         }
@@ -98,12 +98,12 @@ Item {
                 id: blocks
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.kinds
 
-                    delegate: ColumnLayout {
+                    delegate: PopupCard {
                         id: block
 
                         required property string modelData
@@ -112,32 +112,11 @@ Item {
 
                         objectName: "kind-" + block.modelData
 
-                        Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("xs")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
-
-                            VitrailIcon {
-                                icon: Privacy.icon(block.modelData)
-                                container: false
-                                tone: "muted"
-                            }
-
-                            VitrailText {
-                                Layout.fillWidth: true
-                                variant: "body"
-                                elide: Text.ElideRight
-                                text: root.t("bar.privacy.kind." + block.modelData)
-                            }
-
-                            VitrailText {
-                                variant: "label"
-                                opacity: 0.7
-                                text: root.t("bar.privacy.inUse")
-                            }
-                        }
+                        icon: Privacy.icon(block.modelData)
+                        active: true
+                        tone: root.dotToken
+                        title: root.t("bar.privacy.kind." + block.modelData)
+                        badge: root.t("bar.privacy.inUse")
 
                         Repeater {
                             model: block.rows
@@ -160,7 +139,7 @@ Item {
                                         objectName: "app"
 
                                         Layout.fillWidth: true
-                                        variant: "label"
+                                        variant: "body"
                                         elide: Text.ElideRight
                                         text: Privacy.appName(row.modelData)
                                     }
@@ -171,7 +150,7 @@ Item {
                                         Layout.fillWidth: true
                                         visible: text !== "" && text !== Privacy.appName(row.modelData)
                                         variant: "label"
-                                        opacity: 0.7
+                                        opacity: 0.72
                                         elide: Text.ElideMiddle
                                         text: String(row.modelData.label || "")
                                     }

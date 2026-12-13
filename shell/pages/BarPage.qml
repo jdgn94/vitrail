@@ -92,13 +92,15 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "frame", icon: "crop_free", label: page.t("bar.tab.framePanels") },
                 { key: "notifications", icon: "notifications", label: page.t("bar.section.notifications") },
                 { key: "osd", icon: "tune", label: page.t("bar.section.osd") },
                 { key: "widgets", icon: "timer", label: page.t("bar.section.widgets") },
                 { key: "background", icon: "graphic_eq", label: page.t("bar.section.background") },
-                { key: "capture", icon: "screenshot_monitor", label: page.t("bar.section.capture") }
+                { key: "capture", icon: "screenshot_monitor", label: page.t("bar.section.capture") },
+                { key: "lockscreen", icon: "lock", label: page.t("bar.section.lockscreen") }
             ]
             current: page.tab
             foreground: page.palette.foreground
@@ -747,6 +749,182 @@ Item {
                         foreground: page.palette.foreground
                         accent: page.palette.primary
                         onMoved: page.prefs.osdBrightnessStep = value
+                    }
+                }
+
+                Section {
+                    Layout.fillWidth: true
+                    visible: page.tab === "lockscreen"
+                    icon: "lock"
+                    title: page.t("bar.section.lockscreen")
+                    foreground: page.palette.foreground
+                    accent: page.palette.primary
+
+                    VitrailSettingRow {
+                        icon: "sync"
+                        label: page.t("bar.lockscreen.syncDesktop")
+                        description: page.t("bar.lockscreen.syncDesktop.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.lockscreenSyncDesktop === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.lockscreenSyncDesktop = value }
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "monitor"
+                        label: page.t("bar.lockscreen.syncMonitors")
+                        description: page.t("bar.lockscreen.syncMonitors.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.lockscreenSyncMonitors === undefined || page.prefs.lockscreenSyncMonitors === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.lockscreenSyncMonitors = value }
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "wallpaper"
+                        label: page.t("bar.lockscreen.syncWallpaper")
+                        description: page.t("bar.lockscreen.syncWallpaper.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.lockscreenSyncWallpaper === undefined || page.prefs.lockscreenSyncWallpaper === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.lockscreenSyncWallpaper = value }
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "pause"
+                        label: page.t("bar.lockscreen.videoPause")
+                        description: page.t("bar.lockscreen.videoPause.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.lockscreenVideoPause === undefined || page.prefs.lockscreenVideoPause === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.lockscreenVideoPause = value }
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "visibility_off"
+                        label: page.t("bar.lockscreen.privacy")
+                        description: page.t("bar.lockscreen.privacy.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.lockscreenPrivacy === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.lockscreenPrivacy = value }
+                        }
+                    }
+
+                    VitrailSlider {
+                        Layout.fillWidth: true
+                        label: page.t("bar.lockscreen.blur")
+                        from: VitrailTokens.ranges.lockscreenBlur.min
+                        to: VitrailTokens.ranges.lockscreenBlur.max
+                        stepSize: VitrailTokens.ranges.lockscreenBlur.step
+                        value: page.prefs.lockscreenBlur !== undefined ? page.prefs.lockscreenBlur : VitrailTokens.ranges.lockscreenBlur.value
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onMoved: function (value) { page.prefs.lockscreenBlur = value }
+                    }
+
+                    VitrailSlider {
+                        Layout.fillWidth: true
+                        label: page.t("bar.lockscreen.dim")
+                        suffix: "%"
+                        from: VitrailTokens.ranges.lockscreenDim.min * 100
+                        to: VitrailTokens.ranges.lockscreenDim.max * 100
+                        stepSize: VitrailTokens.ranges.lockscreenDim.step * 100
+                        value: Math.round((page.prefs.lockscreenDim !== undefined ? page.prefs.lockscreenDim : VitrailTokens.ranges.lockscreenDim.value) * 100)
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onMoved: function (value) { page.prefs.lockscreenDim = Math.round(value) / 100 }
+                    }
+                }
+
+                Section {
+                    Layout.fillWidth: true
+                    visible: page.tab === "lockscreen"
+                    icon: "bedtime"
+                    title: page.t("bar.aod.section")
+                    foreground: page.palette.foreground
+                    accent: page.palette.primary
+
+                    VitrailSettingRow {
+                        icon: "bedtime"
+                        label: page.t("bar.aod.enabled")
+                        description: page.t("bar.aod.enabled.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.aodEnabled === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.aodEnabled = value }
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "monitor"
+                        label: page.t("bar.aod.syncMonitors")
+                        description: page.t("bar.aod.syncMonitors.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.aodSyncMonitors === undefined || page.prefs.aodSyncMonitors === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.aodSyncMonitors = value }
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "visibility_off"
+                        label: page.t("bar.aod.privacy")
+                        description: page.t("bar.aod.privacy.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.aodPrivacy === undefined || page.prefs.aodPrivacy === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.aodPrivacy = value }
+                        }
+                    }
+
+                    VitrailSlider {
+                        Layout.fillWidth: true
+                        label: page.t("bar.aod.brightness")
+                        suffix: "%"
+                        from: VitrailTokens.ranges.aodBrightness.min * 100
+                        to: VitrailTokens.ranges.aodBrightness.max * 100
+                        stepSize: VitrailTokens.ranges.aodBrightness.step * 100
+                        value: Math.round((page.prefs.aodBrightness !== undefined ? page.prefs.aodBrightness : VitrailTokens.ranges.aodBrightness.value) * 100)
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onMoved: function (value) { page.prefs.aodBrightness = Math.round(value) / 100 }
                     }
                 }
             }

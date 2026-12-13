@@ -47,6 +47,9 @@ fi
 if command -v python3 >/dev/null 2>&1; then
     PYTHONPATH="${HERE}/.." python3 -m vitrail.cli migrate >/dev/null 2>&1 &
     {
+        PYTHONPATH="${HERE}/.." python3 -m vitrail.cli wallpaper schemes >/dev/null 2>&1 || true
+    } &
+    {
         PYTHONPATH="${HERE}/.." python3 -m vitrail.plugins index >"${work}/plugins" 2>/dev/null || printf '[]' >"${work}/plugins"
     } &
     {

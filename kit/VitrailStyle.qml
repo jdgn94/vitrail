@@ -15,7 +15,8 @@ QtObject {
         wallpaper: "screen",
         launcher: "popout",
         visualiser: "bars",
-        clock: "full"
+        clock: "full",
+        tabs: "underline"
     })
 
     function resolve(kind, name) {

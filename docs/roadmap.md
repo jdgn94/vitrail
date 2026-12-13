@@ -229,6 +229,7 @@ ourselves.
 | P5.6 Laptop support: lid switch, trackpad gestures, ambient light | P2.3 | Closing the lid suspends; gestures switch workspaces; brightness follows ambient light |
 | P5.7 Flatpak/AppImage lifecycle: desktop entries, icons, permission overrides | P2.8 | A newly installed Flatpak appears in the launcher with its own icon |
 | P5.8 Accessibility bridge: at-spi, screen reader pass | all | Orca announces every panel and popup action; no unreachable control |
+| P5.9 Finalizar Presets completos (pre-v1 reminder) | P5.1, P5.3, P5.4 | Todos los subsistemas finalizados (wallpapers, desktop widgets, bar, dock, windows, audio, lockscreen) auditados en `SECTIONS` de `kit/presets.js`; `PresetsPage.qml` permite elegir qué secciones incluir/aplicar y enlazar presets con System Modes |
 | P6.1 Docs: install, features, theming, plugin API, troubleshooting | all | A new user can install and customise from the docs alone |
 | P6.2 Packaging: AUR package of the installer + shell | P6.1 | `yay -S vitrail` gives the same result as cloning |
 | P6.3 `vitrail update`: update the shell, configs and palette in one step | P6.2 | One command updates everything and keeps user overrides |
@@ -237,6 +238,8 @@ ourselves.
 
 Clean Arch/Manjaro → login → lock → daily use with every feature in this
 document, no manual Hyprland editing, gallery and tests green.
+
+- **Pre-v1 Reminder (P5.9):** before tagging `1.0`, audit every finalized subsystem (wallpapers, desktop widgets, bar, dock, windows, audio, lockscreen) so `kit/presets.js` `SECTIONS` captures full configuration profiles and `PresetsPage.qml` lets users pick which sections to include/apply and connect them to System Modes.
 
 ---
 

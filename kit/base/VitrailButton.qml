@@ -15,8 +15,12 @@ Item {
     property string text: ""
     // Optional Material Symbol name, before the label.
     property string icon: ""
+    // center (the default) or left: a full-width menu row keeps its icon and
+    // label on the leading edge.
+    property string align: "center"
     // sm / md / lg / xl: label size and padding grow together.
     property string size: "md"
+    property string padX: ""
     // The label's typography; "" / false keep the button's own.
     property string fontFamily: ""
     property string fontWeight: ""
@@ -35,15 +39,16 @@ Item {
     readonly property color ink: root.style.ink === "on" ? VitrailTokens.color(root.family.on, "#002f65") : root.tint
     readonly property int duration: VitrailTokens.duration(root.style.motion)
     readonly property var scaleBySize: ({
-        sm: { label: "label", icon: "body", pad: "xs" },
-        md: { label: "label", icon: "subtitle", pad: "sm" },
-        lg: { label: "body", icon: "title", pad: "md" },
-        xl: { label: "body", icon: "display", pad: "xl" }
-    })[root.size] || ({ label: "label", icon: "subtitle", pad: "sm" })
+        sm: { label: "label", icon: "body", pad: "xs", padX: "sm" },
+        md: { label: "label", icon: "subtitle", pad: "sm", padX: "md" },
+        lg: { label: "body", icon: "title", pad: "md", padX: "md" },
+        xl: { label: "body", icon: "display", pad: "xl", padX: "md" }
+    })[root.size] || ({ label: "label", icon: "subtitle", pad: "sm", padX: "md" })
+    readonly property string resolvedPadX: root.padX !== "" ? root.padX : root.scaleBySize.padX
     readonly property real lift: root.style.shadow * (root.hovered && !root.pressed ? 2 : 1)
 
     implicitHeight: label.implicitHeight + 2 * VitrailTokens.gap(root.scaleBySize.pad)
-    implicitWidth: root.iconOnly ? implicitHeight : row.implicitWidth + 2 * VitrailTokens.gap("md")
+    implicitWidth: root.iconOnly ? implicitHeight : row.implicitWidth + 2 * VitrailTokens.gap(root.resolvedPadX)
     opacity: root.enabled ? 1 : 0.45
 
     // Elevation: a soft shadow that grows a level under the pointer.
@@ -90,7 +95,8 @@ Item {
     Row {
         id: row
 
-        anchors.centerIn: parent
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.align === "left" ? VitrailTokens.gap(root.resolvedPadX) : (root.width - row.width) / 2
         spacing: VitrailTokens.gap("xs")
         opacity: root.hovered ? 1 : root.style.rest
 

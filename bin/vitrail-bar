@@ -3,5 +3,60 @@
 set -euo pipefail
 
 HERE="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+SHELL_QML="${HERE}/../bar/shell.qml"
 
-exec quickshell --path "${HERE}/../bar/shell.qml" "$@"
+if [[ $# -gt 0 ]]; then
+    exec quickshell --path "$SHELL_QML" "$@"
+fi
+
+child_pid=""
+stopping=0
+
+forward_signal() {
+    local sig="$1"
+    local exit_code="$2"
+    stopping=1
+    if [[ -n "$child_pid" ]]; then
+        kill -s "$sig" "$child_pid" 2>/dev/null || true
+        wait "$child_pid" 2>/dev/null || true
+    fi
+    exit "$exit_code"
+}
+
+trap 'forward_signal TERM 143' TERM
+trap 'forward_signal INT 130' INT
+
+crashes=0
+window_start=$(date +%s)
+
+while true; do
+    set +e
+    quickshell --path "$SHELL_QML" &
+    child_pid=$!
+    wait "$child_pid"
+    code=$?
+    child_pid=""
+    set -e
+
+    if [[ "$stopping" -eq 1 || "$code" -eq 0 || "$code" -eq 130 || "$code" -eq 143 ]]; then
+        exit "$code"
+    fi
+
+    now=$(date +%s)
+    if [[ "$now" -gt "$((15 + window_start))" ]]; then
+        window_start=$now
+        crashes=0
+    fi
+
+    crashes=$((1 + crashes))
+    if [[ "$crashes" -ge 5 ]]; then
+        exit "$code"
+    fi
+
+    sleep 1 &
+    child_pid=$!
+    set +e
+    wait "$child_pid"
+    child_pid=""
+    set -e
+done

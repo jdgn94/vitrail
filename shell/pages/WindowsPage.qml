@@ -27,6 +27,7 @@ Item {
 
         VitrailTabs {
             Layout.fillWidth: true
+            variant: "pills"
             tabs: [
                 { key: "border", icon: "border_style", label: page.t("windows.tabBorder") },
                 { key: "opacity", icon: "opacity", label: page.t("windows.tabOpacity") },

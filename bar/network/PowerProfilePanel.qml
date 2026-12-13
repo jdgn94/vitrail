@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
-import "../kit/base"
 
 // The power profile popout: the mode in use, a line about what it does, and
 // the three modes as a selector, each with its own icon.
@@ -42,33 +42,11 @@ Item {
         anchors.fill: parent
         spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailIcon {
-                icon: root.mode.icon
-                color: VitrailTokens.color(root.mode.tone)
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                VitrailText {
-                    variant: "subtitle"
-                    text: root.t(root.mode.name)
-                    elide: Text.ElideRight
-                }
-
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "label"
-                    opacity: 0.7
-                    wrapMode: Text.Wrap
-                    text: root.t(root.mode.detail)
-                }
-            }
+        PopupHeader {
+            icon: root.mode.icon
+            title: root.t("connection.power")
+            subtitle: root.t(root.mode.detail)
+            tone: root.mode.tone
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -76,13 +54,25 @@ Item {
             }
         }
 
-        VitrailSegmented {
+        ColumnLayout {
             Layout.fillWidth: true
-            options: root.modes.map(function (entry) {
-                return { key: entry.key, label: root.t(entry.name), icon: entry.icon }
-            })
-            current: root.profile
-            onSelected: function (key) { root.profileRequested(key) }
+            spacing: VitrailTokens.popup.cardGap
+
+            Repeater {
+                model: root.modes
+
+                delegate: PopupCard {
+                    required property var modelData
+
+                    objectName: "powerProfileCard-" + modelData.key
+                    icon: modelData.icon
+                    title: root.t(modelData.name)
+                    caption: root.t(modelData.detail)
+                    active: root.profile === modelData.key
+                    clickable: true
+                    onChosen: root.profileRequested(modelData.key)
+                }
+            }
         }
     }
 }

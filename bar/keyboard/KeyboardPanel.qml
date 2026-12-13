@@ -33,34 +33,12 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailIcon {
-                icon: "keyboard"
-                color: VitrailTokens.color("primary")
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                VitrailText {
-                    variant: "subtitle"
-                    text: root.t("keyboard.layouts")
-                }
-
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "label"
-                    opacity: 0.7
-                    wrapMode: Text.Wrap
-                    text: root.t("keyboard.layouts.help")
-                }
-            }
+        PopupHeader {
+            icon: "keyboard"
+            title: root.t("keyboard.layouts")
+            subtitle: root.t("keyboard.layouts.help")
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -75,20 +53,26 @@ Item {
             text: root.t("keyboard.none")
         }
 
-        Repeater {
-            model: root.rows
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.rows.length > 0
+            spacing: VitrailTokens.popup.cardGap
 
-            delegate: PopupCard {
-                required property var modelData
+            Repeater {
+                model: root.rows
 
-                objectName: "layoutCard"
+                delegate: PopupCard {
+                    required property var modelData
 
-                icon: "language"
-                title: modelData.title
-                caption: modelData.subtitle
-                active: modelData.active
-                clickable: true
-                onChosen: root.layoutRequested(modelData.key)
+                    objectName: "layoutCard"
+
+                    icon: "language"
+                    title: modelData.title
+                    caption: modelData.subtitle
+                    active: modelData.active
+                    clickable: true
+                    onChosen: root.layoutRequested(modelData.key)
+                }
             }
         }
     }

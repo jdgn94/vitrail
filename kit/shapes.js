@@ -118,3 +118,29 @@ function outlinePath(w, h, r, gapStart, gapWidth) {
     out += " L " + round(from) + " 0"
     return gapWidth > 0 ? out : out + " Z"
 }
+
+// Material You 3-slice colour pie inside a size × size square:
+// top semicircle, bottom-left quadrant, bottom-right quadrant.
+function pieTopPath(size) {
+    if (!(size > 0))
+        return ""
+    var r = round(size / 2)
+    var d = round(size)
+    return "M 0 " + r + " A " + r + " " + r + " 0 0 1 " + d + " " + r + " Z"
+}
+
+function pieBottomLeftPath(size) {
+    if (!(size > 0))
+        return ""
+    var r = round(size / 2)
+    var d = round(size)
+    return "M " + r + " " + r + " L " + r + " " + d + " A " + r + " " + r + " 0 0 1 0 " + r + " Z"
+}
+
+function pieBottomRightPath(size) {
+    if (!(size > 0))
+        return ""
+    var r = round(size / 2)
+    var d = round(size)
+    return "M " + r + " " + r + " L " + d + " " + r + " A " + r + " " + r + " 0 0 1 " + r + " " + d + " Z"
+}

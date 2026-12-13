@@ -23,6 +23,10 @@ Item {
     property string clockWidgetStyle: "full"
     property string clockAnalogBg: "circle"
     property string clockAnalogHands: "classic"
+    property real clockBgOpacity: 1
+    property real clockAnalogMargin: 0.5
+    property bool clockShowDate: true
+    property bool clockShowSeconds: true
     property string clockFont: ""
     property string clockWeight: ""
     property bool clockItalic: false
@@ -120,7 +124,7 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
         Item {
             id: header
@@ -144,6 +148,10 @@ Item {
                 compactAnalog: true
                 analogBackground: root.clockAnalogBg
                 analogHands: root.clockAnalogHands
+                backgroundOpacity: root.clockBgOpacity
+                edgeMargin: root.clockAnalogMargin
+                showDate: root.clockShowDate
+                showSeconds: root.clockShowSeconds
                 fontFamily: root.clockFont
                 fontWeight: root.clockWeight
                 italic: root.clockItalic
@@ -174,9 +182,18 @@ Item {
             id: tabBar
 
             Layout.fillWidth: true
+            variant: "pills"
             tabs: root.tabs
             current: root.currentTab
             onSelected: function (key) { root.showTab(key) }
+        }
+
+        Rectangle {
+            objectName: "dashboardTabDivider"
+
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: VitrailTokens.solid("foreground", VitrailTokens.popup.dividerAlpha)
         }
 
         Flickable {

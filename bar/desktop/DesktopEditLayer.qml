@@ -10,18 +10,16 @@ import "../kit"
 PanelWindow {
     id: root
 
-    required property var screen
+    // PanelWindow already owns `screen`; redeclaring it would shadow it and
+    // trap every monitor's overlay on the default output.
     // Whether the shell asked for the editor at all, on which monitor it
     // started, and whether the desktop is one set of widgets everywhere.
     property bool requested: false
     property bool initiating: false
     property bool desktopShared: true
-    // The editor shows on the monitor that opened it. The others carry it only
-    // while the desktop is the document being edited there (sync off): the bar,
-    // dock and panel documents are global, so one screen is enough.
+    // Every detected monitor opens the animated Studio overlay so open
+    // application windows are hidden on all outputs while editing.
     property bool active: root.requested
-                          && (root.initiating
-                              || (!root.desktopShared && root.tab === "desktop"))
     // Only the monitor that started the edit takes the keyboard; the others
     // show the same editor while the pointer and their buttons keep working.
     property bool focused: false
@@ -42,7 +40,9 @@ PanelWindow {
                           attached: true, magnify: "planet",
                           magnifyRange: VitrailTokens.dock.magnify.range,
                           magnifyScale: VitrailTokens.dock.magnify.scale,
-                          pinned: "[]" })
+                          pinned: "[]", widgets: "[]", notify: true })
+    property string language: "en"
+    property var clock: ({})
     // The bar and panel documents and the bar's own options, all edited by
     // their tabs.
     property string barLayout: ""
@@ -65,10 +65,21 @@ PanelWindow {
     property string cacheDir: ""
     // The element whose block the Bar tab's Elements sub-tab has open.
     property string element: ""
+    property string wallpaperPath: ""
+    property string lockscreenLayout: ""
+    property string aodLayout: ""
+    property string surface: "desktop"
+    property bool busy: false
+    property real barOpacity: VitrailTokens.opacity
+    property var iconProvider: null
 
     signal layoutChanged(string surface, string text)
     signal prefChanged(string key, var value)
     signal finished()
+    signal surfacePicked(string key)
+    signal wallpaperPicked(string path)
+    signal lockscreenWallpaperPicked(string path)
+    signal presetApplied(var values)
 
     // The tab the editor shows ("bar", "desktop", "dock", "panel"); the shell
     // and the smoke fixture drive the real editor through it.
@@ -99,13 +110,15 @@ PanelWindow {
         anchors.fill: parent
         active: root.active
         monitor: root.monitorName
-        onTabSelected: root.tabPicked(key)
+        onTabSelected: function (key) { root.tabPicked(key) }
         layoutText: root.layoutText
         strings: root.strings
         screenWidth: root.screenWidth
         screenHeight: root.screenHeight
         fonts: root.fontFamilies
         dock: root.dock
+        language: root.language
+        clock: root.clock
         barLayout: root.barLayout
         panelLayout: root.panelLayout
         positions: root.positions
@@ -118,6 +131,17 @@ PanelWindow {
         prefs: root.prefs
         cacheDir: root.cacheDir
         element: root.element
+        wallpaperPath: root.wallpaperPath
+        lockscreenLayout: root.lockscreenLayout
+        aodLayout: root.aodLayout
+        surface: root.surface
+        busy: root.busy
+        barOpacity: root.barOpacity
+        iconProvider: root.iconProvider
+        onSurfaceSelected: function (key) { root.surfacePicked(key) }
+        onWallpaperPicked: function (path) { root.wallpaperPicked(path) }
+        onLockscreenWallpaperPicked: function (path) { root.lockscreenWallpaperPicked(path) }
+        onPresetApplied: function (values) { root.presetApplied(values) }
         onLayoutChanged: function (surface, text) { root.layoutChanged(surface, text) }
         onPrefChanged: function (key, value) { root.prefChanged(key, value) }
         onFinished: root.finished()

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "battery.js" as Battery
@@ -36,18 +37,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.peripherals")
-            }
+        PopupHeader {
+            icon: root.devices.length > 0 ? Battery.glyph(Battery.lowest(root.devices)) : "devices"
+            title: root.t("bar.widget.peripherals")
+            badge: root.ready && root.devices.length > 0 ? String(root.devices.length) : ""
+            tone: root.ready && root.devices.length > 0 ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -80,67 +76,108 @@ Item {
                 id: rows
 
                 width: list.width
-                spacing: VitrailTokens.gap("md")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.devices
 
-                    delegate: ColumnLayout {
+                    delegate: Rectangle {
                         id: peripheral
 
                         required property var modelData
 
                         readonly property var device: peripheral.modelData
+                        readonly property int level: Battery.percentage(peripheral.device) === null
+                                                     ? -1
+                                                     : Battery.percentage(peripheral.device)
+                        readonly property bool lowLevel: peripheral.level >= 0 && peripheral.level < 20
+                                                         && peripheral.device.state !== "charging"
+                        readonly property string cardTone: peripheral.lowLevel ? "error"
+                                                         : (peripheral.device.state === "charging" ? "primary" : "muted")
 
                         objectName: "peripheral"
 
                         Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("xs")
+                        implicitHeight: peripheralCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                        radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                        color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                        border.width: 1
+                        border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("sm")
+                        ColumnLayout {
+                            id: peripheralCol
 
-                            VitrailIcon {
-                                icon: Battery.kindGlyph(peripheral.device.kind)
-                                color: VitrailTokens.color("muted")
+                            anchors.fill: parent
+                            anchors.leftMargin: VitrailTokens.gap("md")
+                            anchors.rightMargin: VitrailTokens.gap("md")
+                            anchors.topMargin: VitrailTokens.popup.cardPadY
+                            anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                            spacing: VitrailTokens.gap("xs")
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: VitrailTokens.gap("sm")
+
+                                Item {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    implicitWidth: VitrailTokens.popup.cardBadge
+                                    implicitHeight: implicitWidth
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: width / 2
+                                        color: VitrailTokens.solid(
+                                                   peripheral.cardTone === "muted" ? "foreground" : peripheral.cardTone,
+                                                   VitrailTokens.popup.badgeInactiveAlpha)
+                                    }
+
+                                    VitrailIcon {
+                                        anchors.centerIn: parent
+                                        pixelSize: VitrailTokens.popup.cardIcon
+                                        icon: Battery.kindGlyph(peripheral.device.kind)
+                                        tone: peripheral.cardTone
+                                    }
+                                }
+
+                                VitrailText {
+                                    objectName: "peripheralName"
+
+                                    Layout.fillWidth: true
+                                    variant: "body"
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                    text: peripheral.device.name || ""
+                                }
+
+                                VitrailText {
+                                    objectName: "peripheralPercent"
+
+                                    variant: "label"
+                                    font.weight: Font.DemiBold
+                                    text: Battery.percentText(peripheral.device)
+                                }
                             }
 
-                            VitrailText {
-                                objectName: "peripheralName"
+                            VitrailSlider {
+                                objectName: "peripheralBar"
 
                                 Layout.fillWidth: true
-                                variant: "body"
-                                elide: Text.ElideRight
-                                text: peripheral.device.name || ""
+                                size: "thin"
+                                continuous: true
+                                readOnly: true
+                                from: 0
+                                to: 100
+                                value: peripheral.level >= 0 ? peripheral.level : 0
                             }
 
                             VitrailText {
-                                objectName: "peripheralPercent"
+                                objectName: "peripheralState"
 
+                                Layout.fillWidth: true
                                 variant: "label"
-                                text: Battery.percentText(peripheral.device)
+                                opacity: 0.72
+                                text: Battery.detailText(peripheral.device, root.strings)
                             }
-                        }
-
-                        VitrailSlider {
-                            objectName: "peripheralBar"
-
-                            Layout.fillWidth: true
-                            size: "thin"
-                            continuous: true
-                            readOnly: true
-                            from: 0
-                            to: 100
-                            value: Battery.percentage(peripheral.device) || 0
-                        }
-
-                        VitrailText {
-                            objectName: "peripheralState"
-
-                            Layout.fillWidth: true
-                            variant: "label"
-                            text: Battery.detailText(peripheral.device, root.strings)
                         }
                     }
                 }
@@ -153,6 +190,7 @@ Item {
             Layout.fillWidth: true
             visible: root.ready && root.devices.length === 0
             variant: "body"
+            opacity: 0.72
             text: root.t("bar.peripherals.empty")
         }
     }

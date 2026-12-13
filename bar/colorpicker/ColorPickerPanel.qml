@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import ".."
 import "../kit"
 import "../kit/base"
 import "colorpicker.js" as ColorPicker
@@ -39,24 +40,13 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.colorpicker")
-            }
-
-            VitrailText {
-                variant: "label"
-                opacity: 0.7
-                text: root.list.length
-            }
+        PopupHeader {
+            icon: "colorize"
+            title: root.t("bar.widget.colorpicker")
+            badge: root.list.length > 0 ? String(root.list.length) : ""
+            tone: root.list.length > 0 ? "primary" : "muted"
 
             VitrailPopupGear {
                 Layout.alignment: Qt.AlignTop
@@ -84,12 +74,12 @@ Item {
         Flow {
             Layout.fillWidth: true
             visible: root.list.length > 0
-            spacing: VitrailTokens.gap("sm")
+            spacing: VitrailTokens.popup.cardGap
 
             Repeater {
                 model: root.list
 
-                delegate: Item {
+                delegate: Rectangle {
                     id: cell
 
                     required property var modelData
@@ -97,35 +87,49 @@ Item {
                     objectName: "colorSwatch"
 
                     width: root.cellWidth
-                    height: root.swatch * 1.25 + VitrailTokens.size("label") * 1.8
+                    height: swatchCol.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                    radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                    color: VitrailTokens.solid("foreground", cellHover.hovered ? VitrailTokens.popup.cardHoverAlpha : VitrailTokens.popup.cardFillAlpha)
+                    border.width: 1
+                    border.color: VitrailTokens.solid("foreground", cellHover.hovered ? VitrailTokens.popup.cardHoverBorderAlpha : VitrailTokens.popup.cardBorderAlpha)
 
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.swatch * 1.25
-                        height: width
-                        radius: width / 2
-                        color: cell.modelData
-                        border.width: 1
-                        border.color: Qt.rgba(VitrailTokens.color("foreground").r,
-                                              VitrailTokens.color("foreground").g,
-                                              VitrailTokens.color("foreground").b, 0.25)
-                    }
+                    Behavior on color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
+                    Behavior on border.color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
 
-                    VitrailText {
-                        objectName: "colorHex"
+                    ColumnLayout {
+                        id: swatchCol
 
-                        anchors {
-                            left: parent.left
-                            right: parent.right
-                            bottom: parent.bottom
+                        anchors.fill: parent
+                        anchors.leftMargin: VitrailTokens.gap("xs")
+                        anchors.rightMargin: VitrailTokens.gap("xs")
+                        anchors.topMargin: VitrailTokens.popup.cardPadY
+                        anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                        spacing: VitrailTokens.gap("xs")
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: root.swatch * 1.25
+                            implicitHeight: implicitWidth
+                            radius: width / 2
+                            color: cell.modelData
+                            border.width: 1
+                            border.color: VitrailTokens.solid("foreground", 0.25)
                         }
-                        variant: "label"
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        text: cell.modelData
+
+                        VitrailText {
+                            objectName: "colorHex"
+
+                            Layout.fillWidth: true
+                            variant: "label"
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: cell.modelData
+                        }
                     }
 
                     HoverHandler {
+                        id: cellHover
+
                         cursorShape: Qt.PointingHandCursor
                     }
 

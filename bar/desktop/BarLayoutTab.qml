@@ -81,6 +81,7 @@ Item {
     readonly property string edge: root.bar.edge || "left"
     readonly property string trayStyle: root.bar.trayStyle || "inline"
     readonly property string style: root.bar.style || ""
+    readonly property var styleParts: BarView.barStyleParts(root.style || VitrailStyle.defaults.bar)
     readonly property string screens: root.bar.screens || "primary"
     readonly property bool opacityFollow: root.bar.opacityFollow !== false
     // Drag handles: the rows reorder by dragging while this is on; the group
@@ -663,16 +664,35 @@ Item {
                     }
 
                     VitrailSettingRow {
+                        icon: "dock"
+                        label: root.t("bar.attachment")
+
+                        VitrailSegmented {
+                            objectName: "editorBarAttachment"
+
+                            options: root.options("bar.attachment.", ["docked", "floating"], ({}))
+                            current: root.styleParts.docked ? "docked" : "floating"
+                            onSelected: (key) => root.prefChanged("barStyle",
+                                BarView.barStyleName(key === "docked", root.styleParts.distribution))
+                        }
+                    }
+
+                    VitrailSettingRow {
                         icon: "style"
-                        label: root.t("bar.style")
+                        label: root.t("bar.distribution")
 
                         VitrailSegmented {
                             objectName: "editorBarStyle"
 
-                            options: root.options("bar.style.", Object.keys(VitrailVariants.bar),
+                            Layout.maximumWidth: Math.round(optionsColumn.width * 0.64)
+                            options: root.options("bar.distribution.",
+                                                  ["full", "islands", "centeredStrip", "centeredIsland"],
                                                   ({}))
-                            current: root.style || VitrailStyle.defaults.bar
-                            onSelected: root.prefChanged("barStyle", key)
+                            current: root.styleParts.distribution
+                            onSelected: (key) => root.prefChanged("barStyle",
+                                ["full", "islands", "centeredStrip", "centeredIsland"].indexOf(key) >= 0
+                                    ? BarView.barStyleName(root.styleParts.docked, key)
+                                    : key)
                         }
                     }
 
@@ -973,7 +993,7 @@ Item {
                                         model: widgetRow.chipEntry
                                                ? root.chipMembers(widgetRow.chipId) : []
 
-                                        delegate: VitrailSettingRow {
+                                        delegate: RowLayout {
                                             id: memberRow
 
                                             required property string modelData
@@ -981,8 +1001,7 @@ Item {
 
                                             Layout.fillWidth: true
                                             Layout.leftMargin: VitrailTokens.gap("lg")
-                                            icon: root.entryIcon(memberRow.modelData)
-                                            label: root.labelOf(memberRow.modelData)
+                                            spacing: VitrailTokens.gap("xs")
 
                                             Component.onCompleted: root.registerZone(memberRow, {
                                                 kind: "chip",
@@ -992,11 +1011,14 @@ Item {
                                             })
                                             Component.onDestruction: root.unregisterZone(memberRow)
 
+                                            // The grip comes first, beside the glyph
+                                            // and the name, as in every other row;
+                                            // only the controls sit on the far edge.
                                             BarDragHandle {
                                                 objectName: "editorBarMemberDrag-"
                                                             + widgetRow.chipId + "-" + memberRow.modelData
 
-                                                Layout.alignment: Qt.AlignTop
+                                                Layout.alignment: Qt.AlignVCenter
                                                 enabled: root.dragReorder
                                                 visible: root.dragReorder
                                                 onStarted: root.startDrag(memberRow.modelData)
@@ -1005,6 +1027,22 @@ Item {
                                                 }
                                                 onFinished: root.finishDrag()
                                             }
+
+                                            VitrailIcon {
+                                                icon: root.entryIcon(memberRow.modelData)
+                                                size: "sm"
+                                            }
+
+                                            VitrailText {
+                                                objectName: "editorBarChipLabel-"
+                                                            + widgetRow.chipId + "-" + memberRow.modelData
+                                                Layout.maximumWidth: VitrailTokens.size("display") * 3.2
+                                                variant: "body"
+                                                elide: Text.ElideRight
+                                                text: root.labelOf(memberRow.modelData)
+                                            }
+
+                                            Item { Layout.fillWidth: true }
 
                                             VitrailButton {
                                                 objectName: "editorChipConfigure-"
@@ -1032,7 +1070,6 @@ Item {
                                                 onClicked: root.toggleChipMember(widgetRow.chipId,
                                                                                  memberRow.modelData)
                                             }
-
                                         }
                                     }
 

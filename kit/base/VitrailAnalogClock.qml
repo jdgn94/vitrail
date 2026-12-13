@@ -20,12 +20,21 @@ Item {
     property bool italic: false
     property string analogBackground: "circle"
     property string analogHands: "classic"
+    property real backgroundOpacity: 1
+    property real edgeMargin: 0.5
+    property bool showSeconds: true
 
     objectName: "analogClockFace"
 
     readonly property var look: VitrailStyle.resolve("clock", root.variant)
     readonly property string resolvedBackground: Clock.analogBackground(root.analogBackground)
     readonly property string resolvedHands: Clock.analogHands(root.analogHands)
+    readonly property real resolvedBgOpacity: Clock.clampOpacity(root.backgroundOpacity, 1)
+    readonly property real resolvedEdgeMargin: Clock.clampMargin(root.edgeMargin, 0.5)
+    readonly property real resolvedNumeralInsetAll: Clock.analogNumeralInset(root.resolvedEdgeMargin, true)
+    readonly property real resolvedNumeralInsetCardinal: Clock.analogNumeralInset(root.resolvedEdgeMargin, false)
+    readonly property real resolvedTickInset: Clock.analogTickInset(root.resolvedEdgeMargin)
+    readonly property bool hasSeconds: root.showSeconds && root.look.seconds === true
     readonly property real dialSize: root.diameter > 0
                                      ? root.diameter
                                      : (VitrailTokens.clock.dial[root.size] || VitrailTokens.clock.dial.md)
@@ -116,7 +125,7 @@ Item {
         {
             visible: (root.resolvedHands === "classic"
                       || root.resolvedHands === "needle"
-                      || root.resolvedHands === "lollipop") && root.look.seconds === true,
+                      || root.resolvedHands === "lollipop") && root.hasSeconds,
             lengthRatio: VitrailTokens.clock.hand.second.length,
             tailRatio: VitrailTokens.clock.hand.second.tail,
             strokeWidth: VitrailTokens.clock.hand.second.width,
@@ -136,21 +145,24 @@ Item {
         height: root.dialSize
 
         VitrailShape {
+            readonly property color baseFill: root.resolvedBackground === "circle"
+                                              ? VitrailTokens.solid("surface", VitrailTokens.clock.surfaceOpacity)
+                                              : (root.resolvedBackground === "squircle"
+                                                 ? VitrailTokens.solid("surfaceHigh", VitrailTokens.clock.shapeOpacity)
+                                                 : VitrailTokens.solid("primary", VitrailTokens.clock.filledOpacity))
+            readonly property real strokeScale: Math.max(0.25, root.resolvedBgOpacity)
+
             visible: root.resolvedBackground !== "none"
             anchors.fill: parent
             kind: root.shapeKind
-            fill: root.resolvedBackground === "circle"
-                  ? VitrailTokens.solid("surface", VitrailTokens.clock.surfaceOpacity)
-                  : (root.resolvedBackground === "squircle"
-                     ? VitrailTokens.solid("surfaceHigh", VitrailTokens.clock.shapeOpacity)
-                     : VitrailTokens.solid("primary", VitrailTokens.clock.filledOpacity))
+            fill: Qt.alpha(baseFill, root.resolvedBgOpacity)
             stroke: root.resolvedBackground === "filled" || root.resolvedBackground === "none"
                     ? "transparent"
                     : (root.resolvedBackground === "circle"
                        ? Qt.alpha(VitrailTokens.color("primary", "transparent"), VitrailTokens.clock.ringOpacity * 2)
                        : (root.resolvedBackground === "squircle"
-                          ? Qt.alpha(VitrailTokens.color("primary", "transparent"), VitrailTokens.clock.ringOpacity * 1.6)
-                          : Qt.alpha(VitrailTokens.color("primary", "transparent"), VitrailTokens.clock.ringOpacity * 1.5)))
+                          ? Qt.alpha(VitrailTokens.color("primary", "transparent"), VitrailTokens.clock.ringOpacity * 1.6 * strokeScale)
+                          : Qt.alpha(VitrailTokens.color("primary", "transparent"), VitrailTokens.clock.ringOpacity * 1.5 * strokeScale)))
             strokeWidth: root.resolvedBackground === "filled" || root.resolvedBackground === "none"
                          ? 0
                          : VitrailTokens.clock.ringWidth
@@ -176,9 +188,7 @@ Item {
                                                   : (cardinal
                                                      ? VitrailTokens.clock.tickMajor.width
                                                      : VitrailTokens.clock.tickMinor.width)
-                readonly property real inset: root.dialRadius * (cardinal
-                                                                 ? VitrailTokens.clock.tickMajor.inset
-                                                                 : VitrailTokens.clock.tickMinor.inset)
+                readonly property real inset: root.dialRadius * root.resolvedTickInset
                 readonly property real centerRadius: root.dialRadius - inset - tickLength / 2
 
                 x: root.dialRadius + centerRadius * Math.sin(rad) - width / 2
@@ -207,8 +217,8 @@ Item {
                 readonly property bool twelveNumerals: root.numeralValues.length === 12
                 readonly property real rad: modelData.angle * Math.PI / 180
                 readonly property real numeralRadius: root.dialRadius * (1 - (twelveNumerals
-                                                                              ? VitrailTokens.clock.numeralInsetAll
-                                                                              : VitrailTokens.clock.numeralInset))
+                                                                              ? root.resolvedNumeralInsetAll
+                                                                              : root.resolvedNumeralInsetCardinal))
 
                 variant: "label"
                 family: root.fontFamily
@@ -279,7 +289,7 @@ Item {
 
         Rectangle {
             objectName: "analogMaterialSecondDot"
-            visible: root.resolvedHands === "material" && root.look.seconds === true
+            visible: root.resolvedHands === "material" && root.hasSeconds
 
             readonly property real rad: root.angles.second * Math.PI / 180
             readonly property real orbit: root.dialRadius * VitrailTokens.clock.materialHand.dotRadius
@@ -448,7 +458,7 @@ Item {
             width: root.resolvedHands === "minimal" ? VitrailTokens.clock.pivotInner : VitrailTokens.clock.pivot
             height: width
             radius: width / 2
-            color: root.resolvedHands !== "minimal" && root.look.seconds === true
+            color: root.resolvedHands !== "minimal" && root.hasSeconds
                    ? VitrailTokens.color("primary", "transparent")
                    : VitrailTokens.color("foreground", "transparent")
 

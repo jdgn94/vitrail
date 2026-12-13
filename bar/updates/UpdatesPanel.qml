@@ -25,6 +25,7 @@ Item {
 
     readonly property bool ready: Updates.ready(root.snapshot)
     readonly property var sourceList: Updates.sourcesOf(root.snapshot)
+    readonly property int totalCount: Updates.total(root.snapshot)
     // About two full cards fit before the list starts to scroll.
     readonly property real listMax: VitrailTokens.size("display") * 12
 
@@ -54,22 +55,18 @@ Item {
         id: body
 
         anchors.fill: parent
-        spacing: VitrailTokens.gap("md")
+        spacing: VitrailTokens.gap("sm")
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VitrailTokens.gap("sm")
-
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                elide: Text.ElideRight
-                text: root.t("bar.widget.updates")
-            }
+        PopupHeader {
+            icon: "update"
+            title: root.t("bar.widget.updates")
+            badge: root.ready && root.totalCount > 0 ? String(root.totalCount) : ""
+            tone: root.ready && root.totalCount > 0 ? "primary" : "muted"
 
             VitrailButton {
                 objectName: "refresh"
 
+                Layout.alignment: Qt.AlignTop
                 variant: "plain"
                 tone: "secondary"
                 size: "sm"
@@ -121,7 +118,7 @@ Item {
                 id: blocks
 
                 width: list.width
-                spacing: VitrailTokens.gap("sm")
+                spacing: VitrailTokens.popup.cardGap
 
                 Repeater {
                     model: root.sourceList
