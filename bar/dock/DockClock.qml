@@ -24,6 +24,7 @@ Item {
                                                    : Math.min(1, root.cellSize / root.naturalH)
 
     signal hoverChanged(bool on)
+    signal contextMenuRequested()
 
     implicitWidth: root.vertical ? root.cellSize
                                  : Math.max(root.cellSize, Math.ceil(root.naturalW * root.fitScale) + 2 * VitrailTokens.gap("xs"))
@@ -60,5 +61,12 @@ Item {
         id: hover
 
         onHoveredChanged: root.hoverChanged(hovered)
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.contextMenuRequested()
     }
 }

@@ -27,6 +27,7 @@ PanelWindow {
     property var windows: []
     property var widgets: []
     property var alerts: []
+    property var openOrder: []
     property bool notify: true
     property string language: "en"
     property var clock: ({})
@@ -36,6 +37,7 @@ PanelWindow {
     property var iconProvider: null
     // The pointer has reached the hot zone: the card is out.
     property bool revealed: false
+    property bool menuOpen: false
 
     readonly property var look: VitrailStyle.resolve("dock", root.attached ? "attached" : "floating")
     readonly property var metrics: VitrailTokens.dock
@@ -86,7 +88,9 @@ PanelWindow {
 
     signal launchRequested(var app, var rect)
     signal focusRequested(var app)
+    signal contextMenuRequested(var app, var rect)
     signal reordered(string text)
+    signal openReordered(var order)
     signal hovered(var item, bool on)
 
     visible: root.active
@@ -118,12 +122,18 @@ PanelWindow {
 
     onAutohideChanged: if (!root.autohide)
                            root.revealed = false
+    onMenuOpenChanged: {
+        if (root.menuOpen)
+            hideTimer.stop()
+        else if (root.autohide && !bandHover.hovered && !dock.dragging)
+            hideTimer.restart()
+    }
 
     Timer {
         id: hideTimer
 
         interval: VitrailTokens.dock.hide
-        onTriggered: if (!bandHover.hovered && !dock.dragging)
+        onTriggered: if (!bandHover.hovered && !dock.dragging && !root.menuOpen)
                          root.revealed = false
     }
 
@@ -169,7 +179,7 @@ PanelWindow {
             if (hovered) {
                 hideTimer.stop()
                 root.revealed = true
-            } else if (!dock.dragging) {
+            } else if (!dock.dragging && !root.menuOpen) {
                 hideTimer.restart()
             }
         }
@@ -196,6 +206,7 @@ PanelWindow {
         windows: root.windows
         widgets: root.widgets
         alerts: root.alerts
+        openOrder: root.openOrder
         notify: root.notify
         now: root.now
         language: root.language
@@ -205,6 +216,7 @@ PanelWindow {
         framed: root.framed && root.attached
         autohide: root.autohide
         revealed: root.revealed
+        menuOpen: root.menuOpen
         magnify: root.magnify
         magnifyRange: root.magnifyRange
         magnifyScale: root.magnifyScale
@@ -216,7 +228,7 @@ PanelWindow {
         onDraggingChanged: {
             if (dock.dragging) {
                 root.reveal()
-            } else if (!bandHover.hovered) {
+            } else if (!bandHover.hovered && !root.menuOpen) {
                 hideTimer.restart()
             }
         }
@@ -228,7 +240,13 @@ PanelWindow {
                                                     rect.width, rect.height) : null)
         }
         onFocusRequested: function (app) { root.focusRequested(app) }
+        onContextMenuRequested: function (app, rect) {
+            root.contextMenuRequested(app, rect ? Qt.rect(rect.x + dock.tooltipOriginX,
+                                                          rect.y + dock.tooltipOriginY,
+                                                          rect.width, rect.height) : null)
+        }
         onReordered: function (text) { root.reordered(text) }
+        onOpenReordered: function (order) { root.openReordered(order) }
         onHovered: function (item, on) { root.hovered(item, on) }
     }
 }

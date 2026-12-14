@@ -183,5 +183,72 @@ class DropletWiringTests(unittest.TestCase):
         self.assertIn("shell.editMode", function_body(shell, "beginLaunch"))
 
 
+class LauncherContextMenuWiringTests(unittest.TestCase):
+    def test_launcher_uses_launcher_menu_and_open_to_action(self) -> None:
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        self.assertIn("LauncherMenu {", launcher)
+        self.assertIn("dock.menu.openTo", launcher)
+        self.assertIn('case "openTo":', launcher)
+        self.assertIn("launchedToWorkspace", launcher)
+        self.assertIn("root.menuPage", function_body(launcher, "reset"))
+
+    def test_screen_and_shell_forward_workspace_context_and_launch_to_workspace(self) -> None:
+        screen = SCREEN.read_text(encoding="utf-8")
+        shell = SHELL.read_text(encoding="utf-8")
+        for prop in ("activeWorkspace", "maxWorkspaces", "workspaces", "numerals", "launchedToWorkspace"):
+            with self.subTest(screen_prop=prop):
+                self.assertIn(prop, screen)
+        for prop in ("activeWorkspace", "maxWorkspaces", "workspaces", "numerals", "onLaunchedToWorkspace"):
+            with self.subTest(shell_prop=prop):
+                self.assertIn(prop, shell)
+        self.assertIn("launchFromLauncherToWorkspace", shell)
+        launch_ws = function_body(shell, "launchFromLauncherToWorkspace")
+        self.assertTrue(launch_ws, "shell.launchFromLauncherToWorkspace() is missing")
+        self.assertIn("Hyprl.focusWorkspace(workspaceId)", launch_ws)
+        self.assertIn("shell.beginLaunch(item, rect, screen, item.entry)", launch_ws)
+
+
+class CrossMonitorDismissTests(unittest.TestCase):
+    def test_menu_layers_support_dismiss_only_and_on_demand_focus(self) -> None:
+        for path in (
+            ROOT / "bar" / "desktop" / "DesktopMenuLayer.qml",
+            ROOT / "bar" / "dock" / "DockMenuLayer.qml",
+        ):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(path=path.name):
+                self.assertIn("property bool dismissOnly: false", text)
+                self.assertIn("WlrKeyboardFocus.OnDemand", text)
+                self.assertIn("onPressed: if (root.dismissOnly) root.dismissed()", text)
+
+    def test_shell_wires_cross_monitor_dismiss_for_single_monitor_modals(self) -> None:
+        shell = SHELL.read_text(encoding="utf-8")
+        for needle in (
+            "dismissOnly: shell.desktopMenuOpen && shell.desktopMenuScreen !== monitor.modelData",
+            "dismissOnly: shell.dockMenuOpen && shell.dockMenuScreen !== monitor.modelData",
+            "readonly property bool dismissOnly: shell.launcherOpen && shell.launcherScreen !== monitor.modelData",
+            "readonly property bool dismissOnly: shell.sessionOpen",
+            "readonly property bool dismissOnly: shell.clipboardOpen && !clipboardLayer.here",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, shell)
+        active_toplevel = function_body(shell, "onActiveToplevelChanged")
+        self.assertTrue(active_toplevel, "Hyprland.onActiveToplevelChanged() is missing")
+        for screen_prop in (
+            "desktopMenuScreen",
+            "dockMenuScreen",
+            "launcherScreen",
+            "sessionScreen",
+        ):
+            with self.subTest(screen_prop=screen_prop):
+                self.assertIn(screen_prop, active_toplevel)
+
+    def test_tray_menu_uses_shared_row_tokens_and_separate_level_component(self) -> None:
+        tray_menu = (ROOT / "bar" / "tray" / "TrayMenu.qml").read_text(encoding="utf-8")
+        tray_level = (ROOT / "bar" / "tray" / "TrayMenuLevel.qml").read_text(encoding="utf-8")
+        self.assertNotIn("component MenuLevel:", tray_menu)
+        self.assertIn("TrayMenuLevel {", tray_menu)
+        self.assertIn("VitrailTokens.desktopEdit.menuRow", tray_level)
+
+
 if __name__ == "__main__":
     unittest.main()

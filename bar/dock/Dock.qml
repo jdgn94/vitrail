@@ -14,6 +14,7 @@ Item {
     property var windows: []
     property var widgets: []
     property var alerts: []
+    property var openOrder: []
     property bool notify: true
     property date now: new Date()
     property string language: "en"
@@ -37,11 +38,14 @@ Item {
     property real tooltipOriginY: 0
     property int hoveredIndex: -1
     property bool dragging: false
+    property int dragFrom: -1
+    property int dragTo: -1
+    property bool menuOpen: false
 
     readonly property var look: VitrailStyle.resolve("dock", root.attached ? "attached" : "floating")
     readonly property var metrics: VitrailTokens.dock
     readonly property bool vertical: Dock.vertical(root.edge)
-    readonly property var items: Dock.model(root.pinned, root.windows, root.alerts)
+    readonly property var items: Dock.model(root.pinned, root.windows, root.alerts, root.openOrder)
     readonly property int count: root.items.length
     readonly property var startWidgets: Dock.widgetsAt(root.widgets, "start")
     readonly property var endWidgets: Dock.widgetsAt(root.widgets, "end")
@@ -49,7 +53,8 @@ Item {
     readonly property bool hasEndClock: Dock.hasWidget(root.endWidgets, "clock")
     readonly property int widgetCount: root.startWidgets.length + root.endWidgets.length
     readonly property bool hasContent: root.count > 0 || root.widgetCount > 0
-    readonly property bool shown: Dock.shown(root.autohide, root.revealed, root.forceShown || root.dragging)
+    readonly property bool shown: Dock.shown(root.autohide, root.revealed,
+                                             root.forceShown || root.dragging || root.menuOpen)
     property real progress: root.shown ? 1 : 0
     readonly property real pad: VitrailTokens.gap(root.metrics.pad)
     readonly property real gap: VitrailTokens.gap(root.metrics.gap)
@@ -64,7 +69,9 @@ Item {
 
     signal launchRequested(var app, var rect)
     signal focusRequested(var app)
+    signal contextMenuRequested(var app, var rect)
     signal reordered(string text)
+    signal openReordered(var order)
     signal hovered(var item, bool on)
 
     implicitWidth: (root.hasContent ? dockStrip.implicitWidth : root.cell) + 2 * root.pad
@@ -126,6 +133,16 @@ Item {
             tooltipOriginX: root.tooltipOriginX
             tooltipOriginY: root.tooltipOriginY
             onHoverChanged: function (on) { root.hovered(startClock, on) }
+            onContextMenuRequested: root.contextMenuRequested(
+                {
+                    kind: "widget",
+                    id: "clock",
+                    name: (root.strings && root.strings["panel.widget.clock"]) || "Clock",
+                    position: "start",
+                    icon: "schedule"
+                },
+                root.itemRect(startClock)
+            )
         }
 
         Rectangle {
@@ -175,9 +192,13 @@ Item {
                     magnifyScale: root.magnifyScale
                     hoveredIndex: root.hoveredIndex
                     pinned: modelData.kind === "pinned"
+                    pinnedCount: root.pinned.length
+                    dragFrom: root.dragFrom
+                    dragTo: root.dragTo
                     notify: root.notify
                     strings: root.strings
                     onClicked: root.activate(modelData, tile)
+                    onContextMenuRequested: root.contextMenuRequested(modelData, root.itemRect(tile))
                     onHoverChanged: function (on) {
                         if (on)
                             root.hoveredIndex = tile.index
@@ -185,9 +206,26 @@ Item {
                             root.hoveredIndex = -1
                         root.hovered(tile, on)
                     }
-                    onDragStarted: root.dragging = true
-                    onDragEnded: root.dragging = false
-                    onDragFinished: function (from, to) { root.movePinned(from, to) }
+                    onDragStarted: {
+                        root.dragging = true
+                        root.dragFrom = tile.index
+                        root.dragTo = tile.index
+                    }
+                    onDragMoved: function (from, to) {
+                        root.dragFrom = from
+                        root.dragTo = to
+                    }
+                    onDragEnded: {
+                        root.dragging = false
+                        root.dragFrom = -1
+                        root.dragTo = -1
+                    }
+                    onDragFinished: function (from, to) {
+                        if (from < root.pinned.length)
+                            root.movePinned(from, to)
+                        else
+                            root.openReordered(Dock.moveOpen(root.items, root.pinned.length, from, to))
+                    }
                 }
             }
         }
@@ -215,6 +253,16 @@ Item {
             tooltipOriginX: root.tooltipOriginX
             tooltipOriginY: root.tooltipOriginY
             onHoverChanged: function (on) { root.hovered(endClock, on) }
+            onContextMenuRequested: root.contextMenuRequested(
+                {
+                    kind: "widget",
+                    id: "clock",
+                    name: (root.strings && root.strings["panel.widget.clock"]) || "Clock",
+                    position: "end",
+                    icon: "schedule"
+                },
+                root.itemRect(endClock)
+            )
         }
     }
 }

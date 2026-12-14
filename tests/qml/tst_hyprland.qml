@@ -27,4 +27,20 @@ TestCase {
         compare(Hyprl.focusMonitor("DP-1"), 'hl.dsp.focus({ monitor = "DP-1" })')
         compare(Hyprl.focusMonitor(""), "")
     }
+
+    function test_a_window_closes_and_moves_to_workspace() {
+        compare(Hyprl.closeWindow("0x5580d347a0a0"),
+                'hl.dsp.window.close({ window = "address:0x5580d347a0a0" })')
+        compare(Hyprl.closeWindow("5580d347a0a0"),
+                'hl.dsp.window.close({ window = "address:0x5580d347a0a0" })')
+        compare(Hyprl.closeWindow(""), "")
+
+        compare(Hyprl.moveWindowToWorkspace("0x5580d347a0a0", 4),
+                'hl.dsp.window.move({ workspace = 4, window = "address:0x5580d347a0a0" })')
+        compare(Hyprl.moveWindowToWorkspace("5580d347a0a0", "7"),
+                'hl.dsp.window.move({ workspace = 7, window = "address:0x5580d347a0a0" })')
+        compare(Hyprl.moveWindowToWorkspace("", 4), "")
+        compare(Hyprl.moveWindowToWorkspace("0x1", 0), "")
+        compare(Hyprl.moveWindowToWorkspace("0x1", -2), "")
+    }
 }

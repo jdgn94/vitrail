@@ -43,10 +43,23 @@ Item {
                                                { range: root.magnifyRange, scale: root.magnifyScale })
     property bool dragging: false
     property int dropAt: root.slot
+    property int pinnedCount: 0
+    property int dragFrom: -1
+    property int dragTo: -1
+    property real dragOffset: 0
+    property real shiftOffset: Dock.dragShift(root.slot, root.dragFrom, root.dragTo, root.step)
     readonly property int notifCount: root.notify && root.app ? Math.max(0, Number(root.app.notifications) || 0) : 0
     readonly property bool hasAttention: root.notify && root.app ? (root.notifCount > 0 || root.app.attention === true) : false
     readonly property bool hasUrgent: root.notify && root.app ? root.app.urgent === true : false
     property real pulse: 0.28
+
+    Behavior on shiftOffset {
+        NumberAnimation { duration: VitrailTokens.duration("fast"); easing.type: Easing.OutCubic }
+    }
+
+    Behavior on scale {
+        NumberAnimation { duration: VitrailTokens.duration("fast"); easing.type: Easing.OutCubic }
+    }
 
     SequentialAnimation on pulse {
         running: root.hasAttention
@@ -56,14 +69,24 @@ Item {
     }
 
     signal clicked()
+    signal contextMenuRequested()
     signal hoverChanged(bool on)
     signal dragFinished(int from, int to)
     signal dragStarted()
+    signal dragMoved(int from, int to)
     signal dragEnded()
 
     implicitWidth: root.cellSize
     implicitHeight: root.cellSize
     activeFocusOnTab: true
+    z: root.dragging ? 10 : 0
+    opacity: root.dragging ? 0.92 : 1
+    scale: root.dragging ? 1.08 : 1
+
+    transform: Translate {
+        x: root.vertical ? 0 : (root.dragging ? root.dragOffset : root.shiftOffset)
+        y: root.vertical ? (root.dragging ? root.dragOffset : root.shiftOffset) : 0
+    }
 
     function t(key) {
         var value = root.strings[key]
@@ -162,37 +185,51 @@ Item {
         id: pointer
 
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.activated()
+        onClicked: function (mouse) {
+            if (mouse.button === Qt.RightButton)
+                root.contextMenuRequested()
+            else
+                root.activated()
+        }
     }
 
     DragHandler {
         id: drag
 
         target: null
-        enabled: root.pinned
+        acceptedButtons: Qt.LeftButton
+        dragThreshold: 6
+        enabled: (root.pinned ? root.pinnedCount : (root.count - root.pinnedCount)) > 1
         cursorShape: root.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
 
         onActiveChanged: {
             root.dragging = drag.active
             if (drag.active) {
+                root.dropAt = root.slot
+                root.dragOffset = 0
                 root.dragStarted()
                 return
             }
-            root.z = 0
-            root.opacity = 1
+            var finalDrop = root.dropAt
+            root.dragOffset = 0
             root.dragEnded()
-            root.dragFinished(root.slot, root.dropAt)
+            if (finalDrop !== root.slot)
+                root.dragFinished(root.slot, finalDrop)
+            root.dropAt = root.slot
         }
 
         onTranslationChanged: {
             if (!drag.active)
                 return
             var delta = root.vertical ? drag.activeTranslation.y : drag.activeTranslation.x
-            root.z = 2
-            root.opacity = 0.85
-            root.dropAt = Dock.dropIndex(root.slot, delta, root.step, root.count)
+            var bounds = Dock.dragBounds(root.slot, root.pinnedCount, root.count)
+            var minOffset = (bounds.min - root.slot) * root.step
+            var maxOffset = (bounds.max - root.slot) * root.step
+            root.dragOffset = Math.max(minOffset, Math.min(maxOffset, delta))
+            root.dropAt = Dock.clampedDropIndex(root.slot, delta, root.step, root.pinnedCount, root.count)
+            root.dragMoved(root.slot, root.dropAt)
         }
     }
 }

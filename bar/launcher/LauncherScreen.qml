@@ -14,11 +14,16 @@ Item {
     property var prefs: ({})
     property var store: null
     property string initialMode: ""
+    property int activeWorkspace: 1
+    property int maxWorkspaces: 10
+    property var workspaces: []
+    property string numerals: "arabic"
     // Fades and scales in while true; the content is made fresh on every open.
     property bool open: false
 
     signal dismissed()
     signal launched(var item, var rect)
+    signal launchedToWorkspace(var item, int workspaceId, var rect)
     signal openPopup(string kind)
     signal openSession()
     signal dockPinRequested(var item)
@@ -80,8 +85,13 @@ Item {
             initialMode: root.initialMode
             screenWidth: root.width
             screenHeight: root.height
+            activeWorkspace: root.activeWorkspace
+            maxWorkspaces: root.maxWorkspaces
+            workspaces: root.workspaces
+            numerals: root.numerals
             onDone: root.dismissed()
             onLaunched: function (item, rect) { root.launched(item, rect) }
+            onLaunchedToWorkspace: function (item, workspaceId, rect) { root.launchedToWorkspace(item, workspaceId, rect) }
             onOpenPopup: function (kind) { root.openPopup(kind) }
             onOpenSession: root.openSession()
             onDockPinRequested: function (item) { root.dockPinRequested(item) }

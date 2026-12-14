@@ -67,6 +67,31 @@ TestCase {
         }
     }
 
+    Component {
+        id: dockMenuComponent
+
+        DockMenu {
+            strings: ({
+                "dock.menu.open": "Open",
+                "dock.menu.newWindow": "New window",
+                "dock.menu.focus": "Focus window",
+                "dock.menu.openTo": "Open to",
+                "dock.menu.pin": "Pin to dock",
+                "dock.menu.unpin": "Remove from dock",
+                "dock.menu.close": "Close",
+                "dock.menu.editDock": "Edit dock",
+                "dock.menu.moveToStart": "Move to start",
+                "dock.menu.moveToEnd": "Move to end",
+                "dock.menu.hideWidget": "Hide widget",
+                "dock.widget.position.start": "Start",
+                "dock.widget.position.end": "End",
+                "dock.menu.workspace": "Workspace",
+                "dock.menu.pinned": "Pinned",
+                "dock.menu.openStatus": "Open"
+            })
+        }
+    }
+
     function watch(target, signalName) {
         return createTemporaryObject(spyComponent, testCase, { target: target, signalName: signalName })
     }
@@ -516,5 +541,456 @@ TestCase {
         compare(discordBadge.visible, false)
         compare(firefoxBadge.text, "")
         compare(firefoxBadge.visible, false)
+    }
+
+    // --- context menu: workspace batch, anchor & M3E card ------------------
+
+    function test_workspace_batch_lists_ten_and_marks_active_and_occupied() {
+        var b1 = DockJS.workspaceBatch(2, 10)
+        compare(b1.block, 0)
+        compare(b1.start, 1)
+        compare(b1.end, 10)
+        compare(b1.items.length, 10)
+        compare(b1.items[1].id, 2)
+        compare(b1.items[1].active, true)
+        for (var i = 0; i < b1.items.length; i++) {
+            if (i !== 1)
+                compare(b1.items[i].active, false)
+        }
+
+        var b10 = DockJS.workspaceBatch(10, 40)
+        compare(b10.start, 1)
+        compare(b10.end, 10)
+        compare(b10.items[9].active, true)
+
+        var b11 = DockJS.workspaceBatch(11, 40)
+        compare(b11.start, 11)
+        compare(b11.end, 20)
+        compare(b11.items[0].active, true)
+
+        var b35 = DockJS.workspaceBatch(35, 40, [{ id: 32, occupied: true }, { id: 35, occupied: true }])
+        compare(b35.block, 3)
+        compare(b35.start, 31)
+        compare(b35.end, 40)
+        compare(b35.items[1].occupied, true)
+        compare(b35.items[4].id, 35)
+        compare(b35.items[4].active, true)
+
+        var b35SmallMax = DockJS.workspaceBatch(35, 10)
+        compare(b35SmallMax.start, 31)
+        compare(b35SmallMax.end, 40)
+        verify(b35SmallMax.totalBlocks >= 4)
+
+        var bOverride = DockJS.workspaceBatch(2, 30, [], 2)
+        compare(bOverride.block, 2)
+        compare(bOverride.start, 21)
+        compare(bOverride.end, 30)
+    }
+
+    function test_menu_anchor_places_beside_tile_and_clamps_to_screen() {
+        var menuW = 284
+        var menuH = 240
+        var screenW = 1920
+        var screenH = 1080
+        var margin = 12
+        var gap = 8
+
+        var bottomRect = Qt.rect(400, 1000, 48, 48)
+        var bottomPos = DockJS.menuAnchor("bottom", bottomRect, menuW, menuH, screenW, screenH, margin, gap)
+        verify(bottomPos.y + menuH <= bottomRect.y)
+        verify(bottomPos.x >= margin && bottomPos.x + menuW <= screenW - margin)
+        verify(bottomPos.y >= margin)
+
+        var topRect = Qt.rect(400, 16, 48, 48)
+        var topPos = DockJS.menuAnchor("top", topRect, menuW, menuH, screenW, screenH, margin, gap)
+        verify(topPos.y >= topRect.y + topRect.height)
+
+        var leftRect = Qt.rect(16, 400, 48, 48)
+        var leftPos = DockJS.menuAnchor("left", leftRect, menuW, menuH, screenW, screenH, margin, gap)
+        verify(leftPos.x >= leftRect.x + leftRect.width)
+
+        var rightRect = Qt.rect(1856, 400, 48, 48)
+        var rightPos = DockJS.menuAnchor("right", rightRect, menuW, menuH, screenW, screenH, margin, gap)
+        verify(rightPos.x + menuW <= rightRect.x)
+
+        var nearLeft = DockJS.menuAnchor("bottom", Qt.rect(4, 1000, 48, 48), menuW, menuH, screenW, screenH, margin, gap)
+        compare(nearLeft.x, margin)
+
+        var nearRight = DockJS.menuAnchor("bottom", Qt.rect(1870, 1000, 48, 48), menuW, menuH, screenW, screenH, margin, gap)
+        compare(nearRight.x, screenW - menuW - margin)
+
+        var nearTop = DockJS.menuAnchor("left", Qt.rect(16, 4, 48, 48), menuW, menuH, screenW, screenH, margin, gap)
+        compare(nearTop.y, margin)
+
+        var nearBottom = DockJS.menuAnchor("right", Qt.rect(1856, 1030, 48, 48), menuW, menuH, screenW, screenH, margin, gap)
+        compare(nearBottom.y, screenH - menuH - margin)
+    }
+
+    function test_dock_menu_closed_pinned_app_actions_and_m3e_geometry() {
+        var app = { id: "firefox.desktop", desktop: "firefox.desktop", name: "Firefox", open: false, active: false, workspace: 0 }
+        var menu = createTemporaryObject(dockMenuComponent, testCase, {
+            app: app,
+            pinned: true,
+            canLaunch: true
+        })
+        verify(menu !== null)
+        wait(0)
+
+        var openSpy = watch(menu, "openRequested")
+        var pinSpy = watch(menu, "togglePinRequested")
+        var editSpy = watch(menu, "editDockRequested")
+
+        var openRow = findChild(menu, "dockMenuAction.open")
+        var openToRow = findChild(menu, "dockMenuAction.openTo")
+        var pinRow = findChild(menu, "dockMenuAction.togglePin")
+        var editRow = findChild(menu, "dockMenuAction.editDock")
+        verify(openRow !== null && openRow.visible)
+        verify(openToRow !== null && openToRow.visible)
+        verify(pinRow !== null && pinRow.visible)
+        verify(editRow !== null && editRow.visible)
+        compare(findChild(menu, "dockMenuAction.close"), null)
+        compare(findChild(menu, "dockMenuAction.newWindow"), null)
+
+        var rowTokens = VitrailTokens.desktopEdit.menuRow
+        var firstBg = findChild(openRow, "rowBg")
+        var middleBg = findChild(openToRow, "rowBg")
+        var lastBg = findChild(editRow, "rowBg")
+        verify(firstBg !== null && middleBg !== null && lastBg !== null)
+        compare(firstBg.topLeftRadius, rowTokens.radiusOuter)
+        compare(firstBg.bottomLeftRadius, rowTokens.radiusInner)
+        compare(middleBg.topLeftRadius, rowTokens.radiusInner)
+        compare(middleBg.bottomLeftRadius, rowTokens.radiusInner)
+        compare(lastBg.bottomLeftRadius, rowTokens.radiusOuter)
+        compare(lastBg.topLeftRadius, rowTokens.radiusInner)
+
+        mouseClick(openRow, openRow.width / 2, openRow.height / 2)
+        compare(openSpy.count, 1)
+
+        mouseClick(pinRow, pinRow.width / 2, pinRow.height / 2)
+        compare(pinSpy.count, 1)
+
+        mouseClick(editRow, editRow.width / 2, editRow.height / 2)
+        compare(editSpy.count, 1)
+    }
+
+    function test_dock_menu_open_app_actions_and_close() {
+        var activeApp = { id: "kitty.desktop", name: "Kitty", open: true, active: true, address: "0x1", workspace: 2 }
+        var menu = createTemporaryObject(dockMenuComponent, testCase, {
+            app: activeApp,
+            pinned: true,
+            canLaunch: true
+        })
+        verify(menu !== null)
+        wait(0)
+
+        var openSpy = watch(menu, "openRequested")
+        var closeSpy = watch(menu, "closeRequested")
+
+        var newWinRow = findChild(menu, "dockMenuAction.newWindow")
+        var openToRow = findChild(menu, "dockMenuAction.openTo")
+        var pinRow = findChild(menu, "dockMenuAction.togglePin")
+        var closeRow = findChild(menu, "dockMenuAction.close")
+        verify(newWinRow !== null && newWinRow.visible)
+        verify(openToRow !== null && openToRow.visible)
+        verify(pinRow !== null && pinRow.visible)
+        verify(closeRow !== null && closeRow.visible)
+        compare(findChild(menu, "dockMenuAction.focus"), null)
+
+        mouseClick(newWinRow, newWinRow.width / 2, newWinRow.height / 2)
+        compare(openSpy.count, 1)
+
+        mouseClick(closeRow, closeRow.width / 2, closeRow.height / 2)
+        compare(closeSpy.count, 1)
+
+        var inactiveApp = { id: "code.desktop", name: "Code", open: true, active: false, address: "0x2", workspace: 4 }
+        var inactiveMenu = createTemporaryObject(dockMenuComponent, testCase, {
+            app: inactiveApp,
+            pinned: false,
+            canLaunch: true
+        })
+        verify(inactiveMenu !== null)
+        wait(0)
+
+        var focusSpy = watch(inactiveMenu, "focusRequested")
+        var focusRow = findChild(inactiveMenu, "dockMenuAction.focus")
+        verify(focusRow !== null && focusRow.visible)
+        mouseClick(focusRow, focusRow.width / 2, focusRow.height / 2)
+        compare(focusSpy.count, 1)
+    }
+
+    function test_dock_menu_open_to_submenu_and_escape_navigation() {
+        var app = { id: "firefox.desktop", name: "Firefox", open: false, active: false, workspace: 0 }
+        var menu = createTemporaryObject(dockMenuComponent, testCase, {
+            app: app,
+            pinned: true,
+            canLaunch: true,
+            activeWorkspace: 35,
+            maxWorkspaces: 40,
+            workspaces: [{ id: 32, occupied: true }, { id: 35, occupied: true }]
+        })
+        verify(menu !== null)
+        wait(0)
+
+        var openToSpy = watch(menu, "openToWorkspaceRequested")
+        var dismissSpy = watch(menu, "dismissed")
+
+        var openToRow = findChild(menu, "dockMenuAction.openTo")
+        verify(openToRow !== null)
+        mouseClick(openToRow, openToRow.width / 2, openToRow.height / 2)
+        compare(menu.page, "workspaces")
+        wait(0)
+
+        for (var id = 31; id <= 40; id++) {
+            var tile = findChild(menu, "dockMenuWorkspace." + id)
+            verify(tile !== null && tile.visible, "missing workspace tile " + id)
+        }
+        compare(findChild(menu, "dockMenuWorkspace.35").isCurrent, true)
+        compare(findChild(menu, "dockMenuWorkspace.32").isOccupied, true)
+
+        var tile37 = findChild(menu, "dockMenuWorkspace.37")
+        mouseClick(tile37, tile37.width / 2, tile37.height / 2)
+        compare(openToSpy.count, 1)
+        compare(openToSpy.signalArguments[0][1], 37)
+
+        var backRow = findChild(menu, "dockMenuBack")
+        verify(backRow !== null && backRow.visible)
+        mouseClick(backRow, backRow.width / 2, backRow.height / 2)
+        compare(menu.page, "main")
+
+        mouseClick(openToRow, openToRow.width / 2, openToRow.height / 2)
+        compare(menu.page, "workspaces")
+        menu.forceActiveFocus()
+        keyClick(Qt.Key_Escape)
+        compare(menu.page, "main")
+        compare(dismissSpy.count, 0)
+
+        keyClick(Qt.Key_Escape)
+        compare(dismissSpy.count, 1)
+    }
+
+    function test_right_clicking_a_dock_app_requests_context_menu_and_keeps_autohide_dock_open() {
+        var dock = createTemporaryObject(dockComponent, testCase, {
+            pinned: pinnedList(),
+            autohide: true,
+            revealed: false,
+            menuOpen: false
+        })
+        verify(dock !== null)
+        wait(0)
+        verify(!dock.shown)
+
+        var spy = watch(dock, "contextMenuRequested")
+        var tile = findChild(dock, "dockItem.pinned:firefox")
+        verify(tile !== null)
+
+        mouseClick(tile, tile.width / 2, tile.height / 2, Qt.RightButton)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0].id, "firefox.desktop")
+        var rect = spy.signalArguments[0][1]
+        verify(rect !== null && rect.width > 0 && rect.height > 0)
+
+        dock.menuOpen = true
+        verify(dock.shown)
+        dock.menuOpen = false
+        verify(!dock.shown)
+    }
+
+    // --- drag-and-drop for pinned & open apps -------------------------------
+
+    function test_open_apps_order_and_drag_math() {
+        var pinned = [pin("firefox.desktop", "Firefox"), pin("kitty.desktop", "Kitty")]
+        var windows = [
+            windowOf("0x1", "nautilus", "Files", false),
+            windowOf("0x2", "gimp", "Image", false),
+            windowOf("0x3", "vlc", "Video", false)
+        ]
+
+        var custom = DockJS.model(pinned, windows, [], ["vlc", "nautilus"])
+        compare(custom.length, 5)
+        compare(custom.map(function (item) { return item.id }).join(","),
+                "firefox.desktop,kitty.desktop,vlc,nautilus,gimp")
+
+        var orderedOnly = DockJS.orderOpenApps(DockJS.openApps(windows), ["gimp", "vlc"])
+        compare(orderedOnly.map(function (item) { return item.id }).join(","), "gimp,vlc,nautilus")
+
+        var pinBounds = DockJS.dragBounds(0, 2, 5)
+        compare(pinBounds.min, 0)
+        compare(pinBounds.max, 1)
+
+        var openBounds = DockJS.dragBounds(3, 2, 5)
+        compare(openBounds.min, 2)
+        compare(openBounds.max, 4)
+
+        compare(DockJS.clampedDropIndex(0, 500, 48, 2, 5), 1)
+        compare(DockJS.clampedDropIndex(2, -500, 48, 2, 5), 2)
+        compare(DockJS.clampedDropIndex(2, 96, 48, 2, 5), 4)
+
+        compare(DockJS.dragShift(0, -1, -1, 48), 0)
+        compare(DockJS.dragShift(2, 2, 4, 48), 0)
+        compare(DockJS.dragShift(3, 2, 4, 48), -48)
+        compare(DockJS.dragShift(4, 2, 4, 48), -48)
+        compare(DockJS.dragShift(1, 2, 4, 48), 0)
+        compare(DockJS.dragShift(2, 4, 2, 48), 48)
+        compare(DockJS.dragShift(3, 4, 2, 48), 48)
+
+        var movedOpen = DockJS.moveOpen(custom, 2, 2, 4)
+        compare(movedOpen.join(","), "nautilus,gimp,vlc")
+    }
+
+    function test_dock_reorders_open_unpinned_apps_and_keeps_pinned_separate() {
+        var dock = createTemporaryObject(dockComponent, testCase, {
+            width: 480,
+            pinned: [pin("firefox.desktop", "Firefox"), pin("kitty.desktop", "Kitty")],
+            windows: [
+                windowOf("0x1", "nautilus", "Files", false),
+                windowOf("0x2", "gimp", "Image", false),
+                windowOf("0x3", "vlc", "Video", false)
+            ],
+            openOrder: ["nautilus", "gimp", "vlc"]
+        })
+        verify(dock !== null)
+        wait(0)
+
+        var pinnedSpy = watch(dock, "reordered")
+        var openSpy = watch(dock, "openReordered")
+
+        var nautilusTile = findChild(dock, "dockItem.open:nautilus")
+        var gimpTile = findChild(dock, "dockItem.open:gimp")
+        var vlcTile = findChild(dock, "dockItem.open:vlc")
+        verify(nautilusTile !== null && gimpTile !== null && vlcTile !== null)
+        compare(nautilusTile.pinnedCount, 2)
+
+        // Simulate an active drag from slot 2 (nautilus) to slot 4 (vlc)
+        nautilusTile.dragStarted()
+        nautilusTile.dragMoved(2, 4)
+        compare(dock.dragging, true)
+        compare(dock.dragFrom, 2)
+        compare(dock.dragTo, 4)
+        tryVerify(function () { return gimpTile.shiftOffset < 0 }, 1000)
+        tryVerify(function () { return vlcTile.shiftOffset < 0 }, 1000)
+
+        nautilusTile.dragEnded()
+        nautilusTile.dragFinished(2, 4)
+        compare(dock.dragging, false)
+        compare(dock.dragFrom, -1)
+        compare(pinnedSpy.count, 0)
+        compare(openSpy.count, 1)
+        compare(openSpy.signalArguments[0][0].join(","), "gimp,vlc,nautilus")
+
+        // Also verify real pointer drag in dock coordinates (pointer moves smoothly across dock)
+        dock.openOrder = openSpy.signalArguments[0][0]
+        wait(0)
+        var firstOpen = findChild(dock, "dockItem.open:gimp")
+        verify(firstOpen !== null)
+        var step = firstOpen.step
+        var origin = firstOpen.mapToItem(dock, firstOpen.width / 2, firstOpen.height / 2)
+        mousePress(dock, origin.x, origin.y, Qt.LeftButton)
+        mouseMove(dock, origin.x + 12, origin.y, 10)
+        verify(firstOpen.dragging)
+        mouseMove(dock, origin.x + step, origin.y, 10)
+        mouseMove(dock, origin.x + step * 2, origin.y, 10)
+        compare(firstOpen.dropAt, 4)
+        mouseRelease(dock, origin.x + step * 2, origin.y, Qt.LeftButton)
+        compare(openSpy.count, 2)
+        compare(openSpy.signalArguments[1][0].join(","), "vlc,nautilus,gimp")
+        compare(pinnedSpy.count, 0)
+
+        // And verify dragging a pinned app reorders pinned without touching open apps
+        var firstPinned = findChild(dock, "dockItem.pinned:firefox")
+        verify(firstPinned !== null)
+        var pinOrigin = firstPinned.mapToItem(dock, firstPinned.width / 2, firstPinned.height / 2)
+        mousePress(dock, pinOrigin.x, pinOrigin.y, Qt.LeftButton)
+        mouseMove(dock, pinOrigin.x + 12, pinOrigin.y, 10)
+        mouseMove(dock, pinOrigin.x + step, pinOrigin.y, 10)
+        compare(firstPinned.dropAt, 1)
+        mouseRelease(dock, pinOrigin.x + step, pinOrigin.y, Qt.LeftButton)
+        compare(pinnedSpy.count, 1)
+        compare(JSON.parse(pinnedSpy.signalArguments[0][0]).map(function (p) { return p.name }).join(","),
+                "Kitty,Firefox")
+        compare(openSpy.count, 2)
+    }
+
+    // --- clock widget context menu ------------------------------------------
+
+    function test_right_clicking_dock_clock_requests_widget_context_menu() {
+        var dock = createTemporaryObject(dockComponent, testCase, {
+            width: 480,
+            pinned: pinnedList(),
+            widgets: [{ id: "clock", position: "start" }],
+            strings: ({ "panel.widget.clock": "Clock" })
+        })
+        verify(dock !== null)
+        wait(0)
+
+        var spy = watch(dock, "contextMenuRequested")
+        var clockStart = findChild(dock, "dockClockStart")
+        verify(clockStart !== null && clockStart.visible)
+
+        mouseClick(clockStart, clockStart.width / 2, clockStart.height / 2, Qt.RightButton)
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0].kind, "widget")
+        compare(spy.signalArguments[0][0].id, "clock")
+        compare(spy.signalArguments[0][0].position, "start")
+        compare(spy.signalArguments[0][0].icon, "schedule")
+        var rect = spy.signalArguments[0][1]
+        verify(rect !== null && rect.width > 0 && rect.height > 0)
+
+        dock.widgets = [{ id: "clock", position: "end" }]
+        wait(0)
+        var clockEnd = findChild(dock, "dockClockEnd")
+        verify(clockEnd !== null && clockEnd.visible)
+        mouseClick(clockEnd, clockEnd.width / 2, clockEnd.height / 2, Qt.RightButton)
+        compare(spy.count, 2)
+        compare(spy.signalArguments[1][0].kind, "widget")
+        compare(spy.signalArguments[1][0].id, "clock")
+        compare(spy.signalArguments[1][0].position, "end")
+    }
+
+    function test_dock_menu_widget_actions_for_clock() {
+        var menu = createTemporaryObject(dockMenuComponent, testCase, {
+            app: { kind: "widget", id: "clock", name: "Clock", position: "start", icon: "schedule" }
+        })
+        verify(menu !== null)
+        wait(0)
+
+        compare(menu.isWidget, true)
+        var moveSpy = watch(menu, "moveWidgetRequested")
+        var editSpy = watch(menu, "editDockRequested")
+        var removeSpy = watch(menu, "removeWidgetRequested")
+
+        var moveRow = findChild(menu, "dockMenuAction.moveToEnd")
+        var editRow = findChild(menu, "dockMenuAction.editDock")
+        var hideRow = findChild(menu, "dockMenuAction.hideWidget")
+        verify(moveRow !== null && moveRow.visible)
+        verify(editRow !== null && editRow.visible)
+        verify(hideRow !== null && hideRow.visible)
+        compare(findChild(menu, "dockMenuAction.open"), null)
+        compare(findChild(menu, "dockMenuAction.openTo"), null)
+        compare(findChild(menu, "dockMenuAction.togglePin"), null)
+
+        mouseClick(moveRow, moveRow.width / 2, moveRow.height / 2)
+        compare(moveSpy.count, 1)
+        compare(moveSpy.signalArguments[0][0], "clock")
+        compare(moveSpy.signalArguments[0][1], "end")
+
+        mouseClick(editRow, editRow.width / 2, editRow.height / 2)
+        compare(editSpy.count, 1)
+
+        mouseClick(hideRow, hideRow.width / 2, hideRow.height / 2)
+        compare(removeSpy.count, 1)
+        compare(removeSpy.signalArguments[0][0], "clock")
+
+        var endMenu = createTemporaryObject(dockMenuComponent, testCase, {
+            app: { kind: "widget", id: "clock", name: "Clock", position: "end", icon: "schedule" }
+        })
+        verify(endMenu !== null)
+        wait(0)
+        var endMoveSpy = watch(endMenu, "moveWidgetRequested")
+        var moveStartRow = findChild(endMenu, "dockMenuAction.moveToStart")
+        verify(moveStartRow !== null && moveStartRow.visible)
+        mouseClick(moveStartRow, moveStartRow.width / 2, moveStartRow.height / 2)
+        compare(endMoveSpy.count, 1)
+        compare(endMoveSpy.signalArguments[0][0], "clock")
+        compare(endMoveSpy.signalArguments[0][1], "start")
     }
 }

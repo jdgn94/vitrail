@@ -32,3 +32,18 @@ function focusMonitor(name) {
         return ""
     return 'hl.dsp.focus({ monitor = "' + monitor + '" })'
 }
+
+function closeWindow(address) {
+    var hex = text(address).replace(/^0x/, "")
+    if (hex === "")
+        return ""
+    return 'hl.dsp.window.close({ window = "address:0x' + hex + '" })'
+}
+
+function moveWindowToWorkspace(address, id) {
+    var hex = text(address).replace(/^0x/, "")
+    var number = Number(id)
+    if (hex === "" || !isFinite(number) || number <= 0)
+        return ""
+    return 'hl.dsp.window.move({ workspace = ' + number + ', window = "address:0x' + hex + '" })'
+}

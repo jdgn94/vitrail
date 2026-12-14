@@ -144,5 +144,75 @@ class DockRoundTripTests(unittest.TestCase):
             self.assertEqual(prefs.read_prefs(config)["dockPinned"], document)
 
 
+class DockContextMenuTests(unittest.TestCase):
+    DOCK_MENU_KEYS = (
+        "dock.menu.open",
+        "dock.menu.newWindow",
+        "dock.menu.focus",
+        "dock.menu.openTo",
+        "dock.menu.pin",
+        "dock.menu.unpin",
+        "dock.menu.close",
+        "dock.menu.editDock",
+        "dock.menu.workspace",
+        "dock.menu.pinned",
+        "dock.menu.openStatus",
+        "dock.menu.moveToStart",
+        "dock.menu.moveToEnd",
+        "dock.menu.hideWidget",
+    )
+
+    def test_dock_menu_layer_binds_screen_via_output(self) -> None:
+        layer = (ROOT / "bar" / "dock" / "DockMenuLayer.qml").read_text(encoding="utf-8")
+        self.assertIn("required property var output", layer)
+        self.assertIn("screen: root.output", layer)
+        self.assertNotIn("required property var screen", layer)
+
+    def test_dock_menu_layer_supports_dismiss_only_and_widget_signals(self) -> None:
+        layer = (ROOT / "bar" / "dock" / "DockMenuLayer.qml").read_text(encoding="utf-8")
+        for needle in (
+            "property bool dismissOnly: false",
+            "WlrKeyboardFocus.OnDemand",
+            "onPressed: if (root.dismissOnly) root.dismissed()",
+            "signal moveWidgetRequested(string id, string position)",
+            "signal removeWidgetRequested(string id)",
+            "onMoveWidgetRequested:",
+            "onRemoveWidgetRequested:",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, layer)
+
+    def test_shell_wires_dock_context_menu_and_actions(self) -> None:
+        shell = (ROOT / "bar" / "shell.qml").read_text(encoding="utf-8")
+        for needle in (
+            "DockMenuLayer {",
+            "onContextMenuRequested",
+            "openDockAppOnWorkspace",
+            "closeDockApp",
+            "toggleDockAppPin",
+            "Hyprl.closeWindow",
+            "Hyprl.moveWindowToWorkspace",
+            "Hyprl.focusWorkspace",
+            "property var dockOpenOrder: []",
+            "openOrder: shell.dockOpenOrder",
+            "onOpenReordered:",
+            "setDockWidgetPosition(",
+            "removeDockWidget(",
+            "onMoveWidgetRequested:",
+            "onRemoveWidgetRequested:",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, shell)
+
+    def test_all_dock_menu_i18n_keys_exist_and_are_non_empty(self) -> None:
+        for lang in ("de", "en", "es", "fr", "it", "pt"):
+            data = json.loads((ROOT / "kit" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+            for key in self.DOCK_MENU_KEYS:
+                with self.subTest(lang=lang, key=key):
+                    self.assertIn(key, data)
+                    self.assertIsInstance(data[key], str)
+                    self.assertTrue(data[key].strip())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -49,6 +49,12 @@ FocusScope {
     // A menu of one app, or null.
     property var menu: null
     property int menuCurrent: 0
+    property string menuPage: "main"
+    property int menuBatchIndex: -1
+    property int activeWorkspace: 1
+    property int maxWorkspaces: 10
+    property var workspaces: []
+    property string numerals: "arabic"
     // The tile or row the menu belongs to, and where it is in `body` (kept up
     // to date while the list scrolls).
     property Item menuAnchor: null
@@ -60,9 +66,19 @@ FocusScope {
     // An app starts: its item and the row/tile it came from (screen-local), so
     // the shell can grow the launch droplet from there.
     signal launched(var item, var rect)
+    signal launchedToWorkspace(var item, int workspaceId, var rect)
     signal openPopup(string kind)
     signal openSession()
     signal dockPinRequested(var item)
+
+    onMenuPageChanged: menuCard.page = root.menuPage
+    onMenuBatchIndexChanged: menuCard.batchIndex = root.menuBatchIndex
+    onMenuChanged: {
+        if (!root.menu) {
+            root.menuPage = "main"
+            root.menuBatchIndex = -1
+        }
+    }
 
     readonly property var style: VitrailStyle.resolve("launcher", root.variant)
     readonly property var metrics: VitrailTokens.launcher[root.style.metrics]
@@ -192,6 +208,10 @@ FocusScope {
         root.expanded = clean.expanded
         root.menu = clean.menu
         root.menuCurrent = clean.menuCurrent
+        root.menuPage = "main"
+        root.menuBatchIndex = -1
+        menuCard.page = "main"
+        menuCard.batchIndex = -1
         root.calcQuery = clean.calcQuery
         root.calcText = clean.calcText
         root.fileQuery = clean.fileQuery
@@ -298,6 +318,16 @@ FocusScope {
         case "session":
             root.openSession()
             return
+        case "openTo":
+            root.menuBatchIndex = -1
+            root.menuPage = "workspaces"
+            return
+        case "launchToWorkspace":
+            root.launchedToWorkspace(run.item, run.workspaceId, root.anchorRect(root.menuAnchor))
+            if (root.store)
+                root.store.record(run.item.id)
+            root.done()
+            return
         case "pin":
             root.store.togglePin(run.id)
             root.menu = null
@@ -319,6 +349,8 @@ FocusScope {
 
     function activate(shift) {
         if (root.menu) {
+            if (root.menuPage === "workspaces")
+                return
             root.carryOut(root.menu.rows[root.menuCurrent].run, shift)
             return
         }
@@ -339,8 +371,12 @@ FocusScope {
             return
         var pinned = History.isPinned(root.state, item.id)
         var rows = (item.actions || []).map(function (action) {
-            return { title: action.name, appIcon: action.icon, glyph: "play_arrow", run: { kind: "appAction", action: action, item: item } }
+            var iconSrc = action.icon
+                ? (/^(\/|file:|qrc:)/.test(action.icon) ? action.icon : Quickshell.iconPath(action.icon, true))
+                : ""
+            return { title: action.name, appIcon: iconSrc, glyph: "play_arrow", run: { kind: "appAction", action: action, item: item } }
         })
+        rows.push({ title: root.t("dock.menu.openTo"), glyph: "grid_view", chevron: true, run: { kind: "openTo" } })
         rows.push({ title: root.t(pinned ? "launcher.unpin" : "launcher.pin"), glyph: pinned ? "keep_off" : "keep",
                     run: { kind: "pin", id: item.id } })
         rows.push(Dock.menuRow(root.prefs.dockPinned || "", item, {
@@ -350,6 +386,10 @@ FocusScope {
         rows.push({ title: root.t("launcher.hide"), glyph: "visibility_off", run: { kind: "hide", id: item.id } })
         rows.push({ title: root.t("launcher.openFolder"), glyph: "folder_open", run: { kind: "folder", exec: item.exec } })
         root.menuCurrent = 0
+        root.menuPage = "main"
+        root.menuBatchIndex = -1
+        menuCard.page = "main"
+        menuCard.batchIndex = -1
         root.menuAnchor = anchor || null
         root.placeMenu()
         root.menu = { item: item, rows: rows }
@@ -366,10 +406,22 @@ FocusScope {
 
     function move(direction) {
         if (root.menu) {
-            if (direction === "up" || direction === "down")
+            if (root.menuPage === "workspaces") {
+                if (direction === "left")
+                    root.menuPage = "main"
+                return
+            }
+            if (direction === "up" || direction === "down") {
                 root.menuCurrent = Results.step(root.menuCurrent, root.menu.rows.length, direction === "down" ? 1 : -1)
-            else if (direction === "left")
+            } else if (direction === "right") {
+                var row = root.menu.rows[root.menuCurrent]
+                if (row && row.run && row.run.kind === "openTo") {
+                    root.menuBatchIndex = -1
+                    root.menuPage = "workspaces"
+                }
+            } else if (direction === "left") {
                 root.menu = null
+            }
             return
         }
         if (root.browsing && !root.listView) {
@@ -383,7 +435,9 @@ FocusScope {
 
     // Escape: the open menu first, then the launcher itself.
     function dismiss() {
-        if (root.menu)
+        if (root.menu && root.menuPage !== "main")
+            root.menuPage = "main"
+        else if (root.menu)
             root.menu = null
         else
             root.done()
@@ -440,7 +494,7 @@ FocusScope {
             root.move("down")
         else if (key === Qt.Key_Left && (root.browsing || field.cursorPosition === 0 || root.menu))
             root.move("left")
-        else if (key === Qt.Key_Right && (root.browsing || field.cursorPosition === field.text.length))
+        else if (key === Qt.Key_Right && (root.browsing || field.cursorPosition === field.text.length || root.menu))
             root.move("right")
         else
             event.accepted = false
@@ -972,7 +1026,7 @@ FocusScope {
             }
 
             // Beside the app it belongs to.
-            Item {
+            LauncherMenu {
                 id: menuCard
 
                 readonly property var place: Results.menuPlace(root.menuSpot, { width: menuCard.width, height: menuCard.height },
@@ -980,40 +1034,28 @@ FocusScope {
 
                 x: menuCard.place.x
                 y: menuCard.place.y
-                width: Math.min(parent.width, VitrailTokens.size("display") * 8)
-                height: menuColumn.implicitHeight + 2 * VitrailTokens.gap("sm")
                 visible: root.menu !== null
-
-                VitrailSurface {
-                    anchors.fill: parent
-                    opacityLevel: VitrailTokens.opacity
-                }
-
-                Column {
-                    id: menuColumn
-
-                    x: VitrailTokens.gap("sm")
-                    y: VitrailTokens.gap("sm")
-                    width: parent.width - 2 * VitrailTokens.gap("sm")
-
-                    Repeater {
-                        model: root.menu ? root.menu.rows : []
-
-                        delegate: ResultRow {
-                            id: option
-
-                            required property var modelData
-                            required property int index
-
-                            width: menuColumn.width
-                            title: option.modelData.title
-                            appIcon: option.modelData.appIcon || ""
-                            glyph: option.modelData.glyph
-                            selected: root.menuCurrent === option.index
-                            onHoveredChanged: if (option.hovered) root.menuCurrent = option.index
-                            onClicked: root.carryOut(option.modelData.run, false)
-                        }
-                    }
+                item: root.menu ? root.menu.item : null
+                iconSource: root.menu && root.menu.item && root.menu.item.icon
+                            ? (/^(\/|file:|qrc:)/.test(root.menu.item.icon)
+                               ? root.menu.item.icon
+                               : Quickshell.iconPath(root.menu.item.icon, true))
+                            : ""
+                rows: root.menu ? root.menu.rows : []
+                selectedIndex: root.menuCurrent
+                activeWorkspace: root.activeWorkspace
+                maxWorkspaces: root.maxWorkspaces
+                workspaces: root.workspaces
+                numerals: root.numerals
+                strings: root.strings
+                onPageChanged: if (root.menuPage !== menuCard.page) root.menuPage = menuCard.page
+                onBatchIndexChanged: if (root.menuBatchIndex !== menuCard.batchIndex) root.menuBatchIndex = menuCard.batchIndex
+                onBackRequested: root.menuPage = "main"
+                onRowHovered: function (idx) { root.menuCurrent = idx }
+                onRowTriggered: function (run) { root.carryOut(run, false) }
+                onWorkspacePicked: function (wsId) {
+                    if (root.menu && root.menu.item)
+                        root.carryOut({ kind: "launchToWorkspace", item: root.menu.item, workspaceId: wsId }, false)
                 }
             }
         }

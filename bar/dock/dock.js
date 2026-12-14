@@ -148,6 +148,83 @@ function dropIndex(from, delta, step, count) {
     return Math.max(0, Math.min(count - 1, Math.round(from + delta / step)))
 }
 
+function dragBounds(slot, pinnedCount, totalCount) {
+    var total = Math.max(0, Math.round(totalCount || 0))
+    if (total <= 0)
+        return { min: 0, max: 0 }
+    var pinned = Math.max(0, Math.min(total, Math.round(pinnedCount || 0)))
+    var index = Math.max(0, Math.min(total - 1, Math.round(slot || 0)))
+    if (index < pinned)
+        return { min: 0, max: Math.max(0, pinned - 1) }
+    return { min: pinned, max: total - 1 }
+}
+
+function clampedDropIndex(from, delta, step, pinnedCount, totalCount) {
+    var total = Math.max(0, Math.round(totalCount || 0))
+    if (total <= 0)
+        return 0
+    var bounds = dragBounds(from, pinnedCount, total)
+    if (step <= 0)
+        return Math.max(bounds.min, Math.min(bounds.max, Math.round(from || 0)))
+    var raw = Math.round((from || 0) + (delta || 0) / step)
+    return Math.max(bounds.min, Math.min(bounds.max, raw))
+}
+
+function dragShift(slot, dragFrom, dragTo, step) {
+    if (dragFrom < 0 || dragTo < 0 || dragFrom === dragTo || slot === dragFrom || !step || step <= 0)
+        return 0
+    if (dragFrom < dragTo && slot > dragFrom && slot <= dragTo)
+        return -step
+    if (dragFrom > dragTo && slot >= dragTo && slot < dragFrom)
+        return step
+    return 0
+}
+
+function orderOpenApps(apps, openOrder) {
+    var list = (apps || []).slice()
+    if (!openOrder || typeof openOrder.length !== "number" || openOrder.length === 0)
+        return list
+    var rank = ({})
+    for (var i = 0; i < openOrder.length; i++) {
+        var key = keyOf(openOrder[i])
+        if (key !== "" && rank[key] === undefined)
+            rank[key] = i
+    }
+    var ordered = []
+    var rest = []
+    for (var j = 0; j < list.length; j++) {
+        var app = list[j]
+        var appKey = keyOf(app && app.id)
+        if (appKey !== "" && rank[appKey] !== undefined)
+            ordered.push({ idx: rank[appKey], app: app })
+        else
+            rest.push(app)
+    }
+    ordered.sort(function (a, b) { return a.idx - b.idx })
+    var out = []
+    for (var k = 0; k < ordered.length; k++)
+        out.push(ordered[k].app)
+    for (var r = 0; r < rest.length; r++)
+        out.push(rest[r])
+    return out
+}
+
+function moveOpen(items, pinnedCount, fromSlot, toSlot) {
+    var list = items || []
+    var start = Math.max(0, Math.round(pinnedCount || 0))
+    var openSlice = list.slice(start)
+    if (openSlice.length === 0)
+        return []
+    var moved = move(openSlice, fromSlot - start, toSlot - start)
+    var keys = []
+    for (var i = 0; i < moved.length; i++) {
+        var key = keyOf(moved[i] && moved[i].id)
+        if (key !== "")
+            keys.push(key)
+    }
+    return keys
+}
+
 // Hyprland's toplevels as the plain windows the dock groups. Each window is
 // { address, title, class, active }; a class is one dock app, however many
 // windows it has open.
@@ -257,7 +334,7 @@ function matchAlerts(alerts, candidates) {
 // The pinned apps in their stored order, then the open apps that are not
 // among them. A pinned app with a window is still one entry: it gains `open`,
 // `active` and the window to focus.
-function model(pinned, windows, alerts) {
+function model(pinned, windows, alerts, openOrder) {
     var apps = openApps(windows)
     var used = ({})
     var out = []
@@ -304,25 +381,30 @@ function model(pinned, windows, alerts) {
             attention: info.count > 0 || winUrgent || info.urgent
         })
     }
+    var unpinned = []
     for (var m = 0; m < apps.length; m++) {
-        if (used[apps[m].id] === true)
-            continue
-        var openCandidates = [apps[m].id, apps[m].name, apps[m].icon]
-        var openWinUrgent = apps[m].urgent === true
+        if (used[apps[m].id] !== true)
+            unpinned.push(apps[m])
+    }
+    var orderedOpen = orderOpenApps(unpinned, openOrder)
+    for (var n = 0; n < orderedOpen.length; n++) {
+        var openApp = orderedOpen[n]
+        var openCandidates = [openApp.id, openApp.name, openApp.icon]
+        var openWinUrgent = openApp.urgent === true
         var openInfo = matchAlerts(alerts, openCandidates)
         out.push({
             kind: "open",
-            key: "open:" + keyOf(apps[m].id),
-            id: text(apps[m].id),
+            key: "open:" + keyOf(openApp.id),
+            id: text(openApp.id),
             desktop: "",
-            name: text(apps[m].name || apps[m].title || apps[m].id),
-            icon: text(apps[m].icon),
+            name: text(openApp.name || openApp.title || openApp.id),
+            icon: text(openApp.icon),
             open: true,
-            active: apps[m].active === true,
-            address: text(apps[m].address),
-            workspace: Number(apps[m].workspace) || 0,
-            title: text(apps[m].title),
-            windows: [apps[m]],
+            active: openApp.active === true,
+            address: text(openApp.address),
+            workspace: Number(openApp.workspace) || 0,
+            title: text(openApp.title),
+            windows: [openApp],
             notifications: openInfo.count,
             urgent: openWinUrgent || openInfo.urgent,
             attention: openInfo.count > 0 || openWinUrgent || openInfo.urgent
@@ -528,4 +610,102 @@ function widgetsAt(list, position) {
             out.push({ id: text(entry.id).trim(), position: pos })
     }
     return out
+}
+
+// --- context menu -----------------------------------------------------------
+
+// Ten consecutive workspace ids (1-10, 11-20, ...) for the dock's "Open to"
+// submenu, anchored to the active workspace's batch unless overridden.
+function workspaceBatch(activeWorkspaceId, maxWorkspaces, occupiedList, blockOverride) {
+    var active = Math.floor(Number(activeWorkspaceId))
+    if (!isFinite(active) || active < 1)
+        active = 1
+    var activeBlock = Math.floor((active - 1) / 10)
+
+    var maxCount = Math.round(Number(maxWorkspaces) / 10) * 10
+    if (!isFinite(maxCount) || maxCount < 10)
+        maxCount = 10
+    maxCount = Math.min(1000, maxCount)
+
+    var occupiedById = ({})
+    var maxOccupiedBlock = 0
+    if (occupiedList && typeof occupiedList.length === "number") {
+        for (var i = 0; i < occupiedList.length; i++) {
+            var entry = occupiedList[i]
+            if (!entry)
+                continue
+            var wsId = Math.floor(Number(entry.id))
+            if (!isFinite(wsId) || wsId < 1)
+                continue
+            var occ = entry.occupied === true
+                      || Number(entry.windows) > 0
+                      || (entry.toplevels && entry.toplevels.length > 0)
+            if (occ) {
+                occupiedById[wsId] = true
+                maxOccupiedBlock = Math.max(maxOccupiedBlock, Math.floor((wsId - 1) / 10))
+            }
+        }
+    }
+
+    var totalBlocks = Math.max(1, Math.ceil(maxCount / 10), activeBlock + 1, maxOccupiedBlock + 1)
+    var hasOverride = blockOverride !== undefined && blockOverride !== null && blockOverride !== ""
+                      && isFinite(Number(blockOverride)) && Number(blockOverride) >= 0
+    var block = hasOverride
+                ? Math.max(0, Math.min(totalBlocks - 1, Math.floor(Number(blockOverride))))
+                : activeBlock
+
+    var start = block * 10 + 1
+    var end = start + 9
+    var items = []
+    for (var id = start; id <= end; id++) {
+        items.push({
+            id: id,
+            active: id === active,
+            occupied: occupiedById[id] === true
+        })
+    }
+    return {
+        block: block,
+        totalBlocks: totalBlocks,
+        start: start,
+        end: end,
+        items: items
+    }
+}
+
+// Places the dock context menu beside the clicked tile on the active edge,
+// clamped within [margin, screen - menu - margin].
+function menuAnchor(edge, tileRect, menuWidth, menuHeight, screenWidth, screenHeight, margin, gap) {
+    var m = isFinite(Number(margin)) ? Number(margin) : 0
+    var g = isFinite(Number(gap)) ? Number(gap) : 0
+    var mw = Math.max(0, Number(menuWidth) || 0)
+    var mh = Math.max(0, Number(menuHeight) || 0)
+    var sw = Math.max(0, Number(screenWidth) || 0)
+    var sh = Math.max(0, Number(screenHeight) || 0)
+    var rect = tileRect || ({ x: 0, y: 0, width: 0, height: 0 })
+    var rx = Number(rect.x) || 0
+    var ry = Number(rect.y) || 0
+    var rw = Number(rect.width) || 0
+    var rh = Number(rect.height) || 0
+    var cx = rx + rw / 2
+    var cy = ry + rh / 2
+
+    var x = cx - mw / 2
+    var y = ry - g - mh
+    if (edge === "top") {
+        y = ry + rh + g
+    } else if (edge === "left") {
+        x = rx + rw + g
+        y = cy - mh / 2
+    } else if (edge === "right") {
+        x = rx - g - mw
+        y = cy - mh / 2
+    }
+
+    var maxX = Math.max(m, sw - mw - m)
+    var maxY = Math.max(m, sh - mh - m)
+    return {
+        x: Math.max(m, Math.min(maxX, x)),
+        y: Math.max(m, Math.min(maxY, y))
+    }
 }

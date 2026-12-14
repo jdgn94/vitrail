@@ -1885,5 +1885,19 @@
   "studio.bar.dist.centeredIsland": "Single island",
   "studio.dock.enabled": "Enabled",
   "studio.dock.disabled": "Hidden",
-  "studio.dock.look": "Look"
+  "studio.dock.look": "Look",
+  "dock.menu.open": "Open",
+  "dock.menu.newWindow": "New window",
+  "dock.menu.focus": "Focus window",
+  "dock.menu.openTo": "Open to",
+  "dock.menu.pin": "Pin to dock",
+  "dock.menu.unpin": "Remove from dock",
+  "dock.menu.close": "Close",
+  "dock.menu.editDock": "Edit dock",
+  "dock.menu.workspace": "Workspace",
+  "dock.menu.pinned": "Pinned",
+  "dock.menu.openStatus": "Open",
+  "dock.menu.moveToStart": "Move to start",
+  "dock.menu.moveToEnd": "Move to end",
+  "dock.menu.hideWidget": "Hide widget"
 }

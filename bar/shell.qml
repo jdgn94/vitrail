@@ -210,6 +210,10 @@ ShellRoot {
     property real desktopMenuX: 0
     property real desktopMenuY: 0
     readonly property bool desktopMenuEnabled: shell.prefBool("desktopMenu", true)
+    property bool dockMenuOpen: false
+    property var dockMenuApp: null
+    property var dockMenuScreen: null
+    property rect dockMenuRect: Qt.rect(0, 0, 0, 0)
 
     // What the notification centre remembers, in its own file
     // (vitrail/notify.py): the rows, the per-app counts and the snoozes. A
@@ -451,6 +455,7 @@ ShellRoot {
         // Every opening re-reads the application folders, so an app installed
         // while the shell was running shows up.
         launcherScan.run(Commands.scanDesktop(), "")
+        shell.closeDockMenu()
         shell.closePopup()
         shell.sessionOpen = false
         shell.launcherMode = ""
@@ -1044,6 +1049,7 @@ ShellRoot {
     }
 
     function closePopup() {
+        shell.closeDockMenu()
         shell.popupByHover = false
         shell.trayMenuItem = null
         shell.popupOpen = false
@@ -1055,6 +1061,7 @@ ShellRoot {
     function openDesktopMenu(screen, x, y) {
         if (!shell.desktopMenuEnabled || !screen)
             return
+        shell.closeDockMenu()
         shell.desktopMenuScreen = screen
         shell.desktopMenuX = x
         shell.desktopMenuY = y
@@ -1064,6 +1071,28 @@ ShellRoot {
     function closeDesktopMenu() {
         shell.desktopMenuOpen = false
         shell.desktopMenuScreen = null
+    }
+
+    function openDockMenu(app, rect, screen) {
+        if (!app || !screen || shell.editMode)
+            return
+        shell.closeDesktopMenu()
+        shell.closePopup()
+        shell.notificationsOpen = false
+        shell.launcherOpen = false
+        shell.sessionOpen = false
+        shell.clipboardOpen = false
+        shell.dockMenuApp = app
+        shell.dockMenuScreen = screen
+        shell.dockMenuRect = rect || Qt.rect(0, 0, 0, 0)
+        shell.dockMenuOpen = true
+    }
+
+    function closeDockMenu() {
+        shell.dockMenuOpen = false
+        shell.dockMenuApp = null
+        shell.dockMenuScreen = null
+        shell.dockMenuRect = Qt.rect(0, 0, 0, 0)
     }
 
     // A picture from the menu's strip: the wallpaper changes with its usual
@@ -1101,6 +1130,7 @@ ShellRoot {
     function startDesktopEdit(screen, tab, element) {
         if (!screen)
             return
+        shell.closeDockMenu()
         shell.closeDesktopMenu()
         shell.closePopup()
         shell.notificationsOpen = false
@@ -2650,6 +2680,7 @@ ShellRoot {
     // open. The dock shows both; the editor and the launcher only write the
     // first. The dock's own layer reads these as the preference files change.
     readonly property var dockPinnedList: DockJS.parsePinned(shell.prefs.dockPinned || "")
+    property var dockOpenOrder: []
     readonly property var dockWindows: DockJS.windowsOf(
         Hyprland.toplevels.values,
         Hyprland.activeToplevel ? Hyprland.activeToplevel.address : "")
@@ -2680,6 +2711,50 @@ ShellRoot {
         shell.setDockPinned(DockJS.serializePinned(DockJS.togglePin(shell.dockPinnedList, item)))
     }
 
+    function setDockWidgetPosition(id, position) {
+        var widgets = DockJS.parseWidgets(shell.prefs.dockWidgets || "[]")
+        var text = DockJS.serializeWidgets(DockJS.setWidget(widgets, id, true, position))
+        if (text !== String(shell.prefs.dockWidgets || ""))
+            shell.setPref("dockWidgets", text)
+    }
+
+    function removeDockWidget(id) {
+        var widgets = DockJS.parseWidgets(shell.prefs.dockWidgets || "[]")
+        var text = DockJS.serializeWidgets(DockJS.setWidget(widgets, id, false))
+        if (text !== String(shell.prefs.dockWidgets || ""))
+            shell.setPref("dockWidgets", text)
+    }
+
+    function desktopEntryForDockApp(app) {
+        if (!app)
+            return null
+        var entries = DesktopEntries.applications.values
+        var candidates = [
+            DockJS.keyOf(app.desktop || app.id),
+            DockJS.keyOf(app.id),
+            DockJS.keyOf(app.icon)
+        ].filter(function (k) { return k !== "" })
+        for (var c = 0; c < candidates.length; c++) {
+            var wanted = candidates[c]
+            for (var i = 0; i < entries.length; i++) {
+                var entry = entries[i]
+                if (entry && DockJS.keyOf(entry.id) === wanted)
+                    return entry
+            }
+        }
+        var fallback = Workspaces.iconFor(entries, String(app.desktop || app.id || app.icon || ""))
+        var fallbackKey = DockJS.keyOf(fallback)
+        if (fallbackKey !== "") {
+            for (var j = 0; j < entries.length; j++) {
+                var item = entries[j]
+                if (item && (DockJS.keyOf(item.icon) === fallbackKey
+                             || DockJS.keyOf(item.id) === fallbackKey))
+                    return item
+            }
+        }
+        return null
+    }
+
     // A pinned app that is not open: reserve its space and grow the drop from
     // the icon. The shell runs its desktop entry after the opening animation.
     function launchDockApp(app, rect, screen) {
@@ -2691,18 +2766,110 @@ ShellRoot {
         var focusMonitor = Hyprl.focusMonitor(screen ? screen.name : "")
         if (focusMonitor !== "")
             Hyprland.dispatch(focusMonitor)
-        var entries = DesktopEntries.applications.values
         var wanted = DockJS.keyOf(app.desktop || app.id)
+        var entries = DesktopEntries.applications.values
         for (var i = 0; i < entries.length; i++) {
             if (DockJS.keyOf(entries[i].id) === wanted) {
                 shell.beginLaunch(app, rect, screen, entries[i])
                 return
             }
         }
+        var entry = shell.desktopEntryForDockApp(app)
+        if (entry)
+            shell.beginLaunch(app, rect, screen, entry)
+    }
+
+    function openDockAppOnWorkspace(app, workspaceId, rect, screen) {
+        if (!app)
+            return
+        toasts.markSeenForKeys([app.id, app.desktop, app.name, app.icon], DesktopEntries.applications.values)
+        var focusMonitor = Hyprl.focusMonitor(screen ? screen.name : "")
+        if (focusMonitor !== "")
+            Hyprland.dispatch(focusMonitor)
+        var focusWorkspace = Hyprl.focusWorkspace(workspaceId)
+        if (focusWorkspace !== "")
+            Hyprland.dispatch(focusWorkspace)
+        var entry = shell.desktopEntryForDockApp(app)
+        if (entry) {
+            shell.beginLaunch(app, rect, screen, entry)
+        } else if (app.open && String(app.address || "") !== "") {
+            var moveCmd = Hyprl.moveWindowToWorkspace(app.address, workspaceId)
+            if (moveCmd !== "")
+                Hyprland.dispatch(moveCmd)
+            var focusWindow = Hyprl.focusWindow(app.address)
+            if (focusWindow !== "")
+                Hyprland.dispatch(focusWindow)
+        }
+    }
+
+    function closeDockApp(app) {
+        if (!app)
+            return
+        var seen = ({})
+        var targets = []
+        function addAddress(value) {
+            var addr = String(value || "").trim()
+            if (addr === "" || seen[addr] === true)
+                return
+            seen[addr] = true
+            targets.push(addr)
+        }
+        var wins = app.windows || []
+        for (var i = 0; i < wins.length; i++) {
+            var win = wins[i]
+            if (!win)
+                continue
+            var list = win.addresses || []
+            for (var j = 0; j < list.length; j++)
+                addAddress(list[j])
+            addAddress(win.address)
+        }
+        addAddress(app.address)
+        for (var k = 0; k < targets.length; k++) {
+            var closeCmd = Hyprl.closeWindow(targets[k])
+            if (closeCmd !== "")
+                Hyprland.dispatch(closeCmd)
+        }
+    }
+
+    function toggleDockAppPin(app) {
+        if (!app)
+            return
+        var entry = shell.desktopEntryForDockApp(app)
+        var alreadyPinned = app.kind === "pinned" || DockJS.isPinned(shell.dockPinnedList, app.id || app.desktop)
+        var item = alreadyPinned ? {
+            id: String(app.id || app.desktop || ""),
+            desktop: String(app.desktop || app.id || ""),
+            name: String(app.name || (entry ? entry.name : "") || app.id || ""),
+            icon: String(app.icon || (entry ? entry.icon : "") || "")
+        } : (entry ? {
+            id: String(entry.id || app.desktop || app.id || ""),
+            desktop: String(entry.id || app.desktop || app.id || ""),
+            name: String(entry.name || app.name || entry.id || app.id || ""),
+            icon: String(entry.icon || app.icon || "")
+        } : {
+            id: String(app.id || app.desktop || ""),
+            desktop: String(app.desktop || app.id || ""),
+            name: String(app.name || app.id || ""),
+            icon: String(app.icon || "")
+        })
+        shell.toggleDockPin(item)
     }
 
     // An app chosen in the launcher: the row's rect is already window-local.
     function launchFromLauncher(item, rect, screen) {
+        shell.beginLaunch(item, rect, screen, item.entry)
+    }
+
+    function launchFromLauncherToWorkspace(item, workspaceId, rect, screen) {
+        if (!item)
+            return
+        var focusMonitor = Hyprl.focusMonitor(screen ? screen.name : "")
+        if (focusMonitor !== "")
+            Hyprland.dispatch(focusMonitor)
+        var focusWorkspace = Hyprl.focusWorkspace(workspaceId)
+        if (focusWorkspace !== "")
+            Hyprland.dispatch(focusWorkspace)
         shell.beginLaunch(item, rect, screen, item.entry)
     }
 
@@ -4282,6 +4449,25 @@ ShellRoot {
         function onActiveToplevelChanged() {
             if (shell.popupOpen && !shell.pointerInsidePopup())
                 shell.closePopup()
+            var top = Hyprland.activeToplevel
+            var topMonitor = top ? (top.monitor || (top.workspace ? top.workspace.monitor : null)) : null
+            if (!topMonitor)
+                return
+            if (shell.desktopMenuOpen && shell.desktopMenuScreen
+                    && Hyprland.monitorFor(shell.desktopMenuScreen) !== topMonitor)
+                shell.closeDesktopMenu()
+            if (shell.dockMenuOpen && shell.dockMenuScreen
+                    && Hyprland.monitorFor(shell.dockMenuScreen) !== topMonitor)
+                shell.closeDockMenu()
+            if (shell.launcherOpen && shell.launcherScreen
+                    && Hyprland.monitorFor(shell.launcherScreen) !== topMonitor)
+                shell.launcherOpen = false
+            if (shell.sessionOpen && shell.sessionScreen
+                    && Hyprland.monitorFor(shell.sessionScreen) !== topMonitor)
+                shell.sessionOpen = false
+            if (shell.clipboardOpen && shell.clipboardScreen
+                    && Hyprland.monitorFor(shell.clipboardScreen) !== topMonitor)
+                shell.clipboardOpen = false
         }
     }
 
@@ -5731,7 +5917,9 @@ ShellRoot {
                     windows: shell.dockWindows
                     widgets: DockJS.parseWidgets(shell.prefs.dockWidgets || "[]")
                     alerts: shell.notificationAlerts
+                    openOrder: shell.dockOpenOrder
                     notify: shell.prefBool("dockNotify", true)
+                    menuOpen: shell.dockMenuOpen && shell.dockMenuScreen === monitor.modelData
                     language: shell.prefs.language || "en"
                     clock: shell.clockConfig
                     strings: shell.strings
@@ -5747,8 +5935,69 @@ ShellRoot {
                     }
                     onLaunchRequested: function (app, rect) { shell.launchDockApp(app, rect, monitor.modelData) }
                     onFocusRequested: function (app) { shell.focusDockApp(app) }
+                    onContextMenuRequested: function (app, rect) { shell.openDockMenu(app, rect, monitor.modelData) }
                     onReordered: function (text) { shell.setDockPinned(text) }
+                    onOpenReordered: function (order) { shell.dockOpenOrder = order }
                     onHovered: function (item, on) { tooltips.hover(item, on) }
+                }
+
+                DockMenuLayer {
+                    output: monitor.modelData
+                    open: shell.dockMenuOpen && shell.dockMenuScreen === monitor.modelData
+                    dismissOnly: shell.dockMenuOpen && shell.dockMenuScreen !== monitor.modelData
+                    edge: shell.prefs.dockEdge || "bottom"
+                    anchorRect: shell.dockMenuRect
+                    app: shell.dockMenuApp
+                    canLaunch: shell.desktopEntryForDockApp(shell.dockMenuApp) !== null
+                    iconSource: {
+                        if (!shell.dockMenuApp)
+                            return ""
+                        var name = shell.dockMenuApp.icon || shell.dockMenuApp.desktop || shell.dockMenuApp.id || ""
+                        if (String(name) === "")
+                            return ""
+                        var icon = Workspaces.iconFor(DesktopEntries.applications.values, String(name))
+                        return icon === "" ? "" : Quickshell.iconPath(icon, true)
+                    }
+                    activeWorkspace: monitor.hyprMonitor && monitor.hyprMonitor.activeWorkspace
+                                     ? Number(monitor.hyprMonitor.activeWorkspace.id) || (shell.activeWorkspaceId || 1)
+                                     : (shell.activeWorkspaceId || 1)
+                    maxWorkspaces: shell.prefNumber("workspacesMax",
+                                                    VitrailTokens.ranges.workspacesMax.value)
+                    workspaces: shell.workspaceEntries
+                    numerals: shell.prefs.workspacesNumerals || "arabic"
+                    strings: shell.strings
+                    onOpenRequested: function (app) {
+                        var rect = shell.dockMenuRect
+                        shell.closeDockMenu()
+                        shell.launchDockApp(app, rect, monitor.modelData)
+                    }
+                    onFocusRequested: function (app) {
+                        shell.closeDockMenu()
+                        shell.focusDockApp(app)
+                    }
+                    onOpenToWorkspaceRequested: function (app, workspaceId) {
+                        var rect = shell.dockMenuRect
+                        shell.closeDockMenu()
+                        shell.openDockAppOnWorkspace(app, workspaceId, rect, monitor.modelData)
+                    }
+                    onTogglePinRequested: function (app) {
+                        shell.closeDockMenu()
+                        shell.toggleDockAppPin(app)
+                    }
+                    onCloseRequested: function (app) {
+                        shell.closeDockMenu()
+                        shell.closeDockApp(app)
+                    }
+                    onEditDockRequested: shell.startDesktopEdit(monitor.modelData, "desktop")
+                    onMoveWidgetRequested: function (id, pos) {
+                        shell.closeDockMenu()
+                        shell.setDockWidgetPosition(id, pos)
+                    }
+                    onRemoveWidgetRequested: function (id) {
+                        shell.closeDockMenu()
+                        shell.removeDockWidget(id)
+                    }
+                    onDismissed: shell.closeDockMenu()
                 }
 
                 // The in-place editor: an overlay above the bar, under the
@@ -5880,6 +6129,7 @@ ShellRoot {
                 DesktopMenuLayer {
                     output: monitor.modelData
                     open: shell.desktopMenuOpen && shell.desktopMenuScreen === monitor.modelData
+                    dismissOnly: shell.desktopMenuOpen && shell.desktopMenuScreen !== monitor.modelData
                     anchorX: shell.desktopMenuX
                     anchorY: shell.desktopMenuY
                     strings: shell.strings
@@ -6662,8 +6912,16 @@ ShellRoot {
                         initialMode: shell.launcherMode
                         screenWidth: monitor.modelData.width
                         screenHeight: monitor.modelData.height
+                        activeWorkspace: monitor.hyprMonitor && monitor.hyprMonitor.activeWorkspace
+                                         ? Number(monitor.hyprMonitor.activeWorkspace.id) || (shell.activeWorkspaceId || 1)
+                                         : (shell.activeWorkspaceId || 1)
+                        maxWorkspaces: shell.prefNumber("workspacesMax",
+                                                        VitrailTokens.ranges.workspacesMax.value)
+                        workspaces: shell.workspaceEntries
+                        numerals: shell.prefs.workspacesNumerals || "arabic"
                         onDone: shell.closePopup()
                         onLaunched: function (item, rect) { shell.launchFromLauncher(item, rect, monitor.modelData) }
+                        onLaunchedToWorkspace: function (item, workspaceId, rect) { shell.launchFromLauncherToWorkspace(item, workspaceId, rect, monitor.modelData) }
                         onOpenPopup: function (kind) { shell.openPopup(kind, null, monitor.modelData) }
                         onOpenSession: shell.toggleSession(monitor.modelData)
                         onDockPinRequested: function (item) { shell.toggleDockPin(item) }
@@ -7267,10 +7525,29 @@ ShellRoot {
                     id: launcherLayer
 
                     readonly property bool shown: shell.launcherOpen && shell.launcherScreen === monitor.modelData
+                    readonly property bool dismissOnly: shell.launcherOpen && shell.launcherScreen !== monitor.modelData
+                    property bool grabbing: false
+
+                    onShownChanged: {
+                        if (launcherLayer.shown) {
+                            launcherLayer.grabbing = true
+                            launcherGrabTimer.restart()
+                        } else {
+                            launcherGrabTimer.stop()
+                            launcherLayer.grabbing = false
+                        }
+                    }
+
+                    Timer {
+                        id: launcherGrabTimer
+
+                        interval: VitrailTokens.duration("fast")
+                        onTriggered: launcherLayer.grabbing = false
+                    }
 
                     screen: monitor.modelData
                     // Stays up while it fades out.
-                    visible: launcherLayer.shown || launcherFull.opacity > 0
+                    visible: launcherLayer.shown || launcherFull.opacity > 0 || launcherLayer.dismissOnly
                     anchors {
                         top: true
                         bottom: true
@@ -7281,20 +7558,37 @@ ShellRoot {
                     exclusionMode: ExclusionMode.Ignore
                     WlrLayershell.namespace: "vitrail-launcher"
                     WlrLayershell.layer: WlrLayer.Overlay
-                    WlrLayershell.keyboardFocus: launcherLayer.visible ? WlrKeyboardFocus.Exclusive
-                                                                       : WlrKeyboardFocus.None
+                    WlrLayershell.keyboardFocus: !launcherLayer.shown ? WlrKeyboardFocus.None
+                                                 : launcherLayer.grabbing ? WlrKeyboardFocus.Exclusive
+                                                 : WlrKeyboardFocus.OnDemand
+
+                    MouseArea {
+                        visible: launcherLayer.dismissOnly
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        onPressed: shell.launcherOpen = false
+                    }
 
                     LauncherScreen {
                         id: launcherFull
 
+                        visible: launcherLayer.shown || launcherFull.opacity > 0
                         anchors.fill: parent
                         open: launcherLayer.shown
                         strings: shell.strings
                         prefs: shell.prefs
                         store: launcherStore
                         initialMode: shell.launcherMode
+                        activeWorkspace: monitor.hyprMonitor && monitor.hyprMonitor.activeWorkspace
+                                         ? Number(monitor.hyprMonitor.activeWorkspace.id) || (shell.activeWorkspaceId || 1)
+                                         : (shell.activeWorkspaceId || 1)
+                        maxWorkspaces: shell.prefNumber("workspacesMax",
+                                                        VitrailTokens.ranges.workspacesMax.value)
+                        workspaces: shell.workspaceEntries
+                        numerals: shell.prefs.workspacesNumerals || "arabic"
                         onDismissed: shell.launcherOpen = false
                         onLaunched: function (item, rect) { shell.launchFromLauncher(item, rect, monitor.modelData) }
+                        onLaunchedToWorkspace: function (item, workspaceId, rect) { shell.launchFromLauncherToWorkspace(item, workspaceId, rect, monitor.modelData) }
                         onOpenPopup: function (kind) { shell.openPopup(kind, null, monitor.modelData) }
                         onOpenSession: shell.toggleSession(monitor.modelData)
                         onDockPinRequested: function (item) { shell.toggleDockPin(item) }
@@ -7316,11 +7610,31 @@ ShellRoot {
 
                     readonly property bool shown: shell.sessionOpen
                                                   && shell.sessionScreen === monitor.modelData
+                    readonly property bool dismissOnly: shell.sessionOpen
+                                                        && shell.sessionScreen !== monitor.modelData
+                    property bool grabbing: false
+
+                    onShownChanged: {
+                        if (sessionLayer.shown) {
+                            sessionLayer.grabbing = true
+                            sessionGrabTimer.restart()
+                        } else {
+                            sessionGrabTimer.stop()
+                            sessionLayer.grabbing = false
+                        }
+                    }
+
+                    Timer {
+                        id: sessionGrabTimer
+
+                        interval: VitrailTokens.duration("fast")
+                        onTriggered: sessionLayer.grabbing = false
+                    }
 
                     screen: monitor.modelData
                     // Only while the menu is up; idle, the window is unmapped
                     // so it can never swallow a click.
-                    visible: sessionLayer.shown || sessionMenu.opacity > 0
+                    visible: sessionLayer.shown || sessionMenu.opacity > 0 || sessionLayer.dismissOnly
                     anchors {
                         top: true
                         bottom: true
@@ -7331,11 +7645,21 @@ ShellRoot {
                     exclusionMode: ExclusionMode.Ignore
                     WlrLayershell.namespace: "vitrail-session"
                     WlrLayershell.layer: WlrLayer.Overlay
-                    WlrLayershell.keyboardFocus: sessionLayer.visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                    WlrLayershell.keyboardFocus: !sessionLayer.shown ? WlrKeyboardFocus.None
+                                                 : sessionLayer.grabbing ? WlrKeyboardFocus.Exclusive
+                                                 : WlrKeyboardFocus.OnDemand
+
+                    MouseArea {
+                        visible: sessionLayer.dismissOnly
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        onPressed: shell.sessionOpen = false
+                    }
 
                     SessionMenu {
                         id: sessionMenu
 
+                        visible: sessionLayer.shown || sessionMenu.opacity > 0
                         anchors.fill: parent
                         open: sessionLayer.shown
                         strings: shell.strings
@@ -7502,13 +7826,33 @@ ShellRoot {
                     id: clipboardLayer
 
                     readonly property bool here: monitor.modelData === shell.clipboardScreen
+                    readonly property bool shown: shell.clipboardOpen && clipboardLayer.here
+                    readonly property bool dismissOnly: shell.clipboardOpen && !clipboardLayer.here
+                    property bool grabbing: false
                     readonly property var place: Clipboard.clamp(
                         shell.clipboardX - monitor.modelData.x, shell.clipboardY - monitor.modelData.y,
                         clipboardCard.implicitWidth, clipboardCard.implicitHeight,
                         monitor.modelData.width, monitor.modelData.height, VitrailTokens.gap("md"))
 
+                    onShownChanged: {
+                        if (clipboardLayer.shown) {
+                            clipboardLayer.grabbing = true
+                            clipboardGrabTimer.restart()
+                        } else {
+                            clipboardGrabTimer.stop()
+                            clipboardLayer.grabbing = false
+                        }
+                    }
+
+                    Timer {
+                        id: clipboardGrabTimer
+
+                        interval: VitrailTokens.duration("fast")
+                        onTriggered: clipboardLayer.grabbing = false
+                    }
+
                     screen: monitor.modelData
-                    visible: shell.clipboardOpen && clipboardLayer.here
+                    visible: shell.clipboardOpen && (clipboardLayer.here || clipboardLayer.dismissOnly)
                     anchors {
                         top: true
                         bottom: true
@@ -7519,19 +7863,23 @@ ShellRoot {
                     exclusionMode: ExclusionMode.Ignore
                     WlrLayershell.namespace: "vitrail-clipboard"
                     WlrLayershell.layer: WlrLayer.Overlay
-                    WlrLayershell.keyboardFocus: clipboardLayer.visible ? WlrKeyboardFocus.Exclusive
-                                                                       : WlrKeyboardFocus.None
+                    WlrLayershell.keyboardFocus: !clipboardLayer.shown ? WlrKeyboardFocus.None
+                                                 : clipboardLayer.grabbing ? WlrKeyboardFocus.Exclusive
+                                                 : WlrKeyboardFocus.OnDemand
                     // The whole screen takes the click that closes it.
                     mask: Region {}
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: shell.clipboardOpen = false
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        onPressed: if (clipboardLayer.dismissOnly) shell.clipboardOpen = false
+                        onClicked: if (clipboardLayer.here) shell.clipboardOpen = false
                     }
 
                     ClipboardPanel {
                         id: clipboardCard
 
+                        visible: clipboardLayer.here
                         x: clipboardLayer.place.x
                         y: clipboardLayer.place.y
                         active: shell.clipboardOpen
