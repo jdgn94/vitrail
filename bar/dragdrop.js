@@ -159,6 +159,78 @@ function apply(doc, id, raw) {
              chips: doc.chips }
 }
 
+function isActiveEntry(entry, hidden) {
+    if (Layouts.isChipToken(entry) || Layouts.isDivider(entry))
+        return true
+    return !hidden || hidden.indexOf(entry) < 0
+}
+
+// Active entries in one order group: every chip, every divider, and every
+// element not in `hidden`.
+function activeEntries(orderGroup, hidden) {
+    var list = Array.isArray(orderGroup) ? orderGroup : []
+    var hid = Array.isArray(hidden) ? hidden : []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+        if (isActiveEntry(list[i], hid))
+            out.push(list[i])
+    }
+    return out
+}
+
+// Map a visual insertion index among active entries in `orderGroup` to the
+// exact insertion index inside `orderGroup`, skipping hidden entries cleanly.
+function documentIndex(orderGroup, hidden, visibleIndex) {
+    var list = Array.isArray(orderGroup) ? orderGroup : []
+    var hid = Array.isArray(hidden) ? hidden : []
+    var target = whole(visibleIndex)
+    if (target === null || target <= 0)
+        return 0
+    var seen = 0
+    for (var i = 0; i < list.length; i++) {
+        if (!isActiveEntry(list[i], hid))
+            continue
+        if (seen === target)
+            return i
+        seen++
+    }
+    return list.length
+}
+
+// All unique non-chip, non-divider elements across `doc.order` (and not
+// inside any chip) that are currently in `doc.hidden`.
+function hiddenEntries(doc) {
+    var order = doc && doc.order ? doc.order : {}
+    var hid = doc && Array.isArray(doc.hidden) ? doc.hidden : []
+    var chips = doc && doc.chips ? doc.chips : {}
+    if (hid.length === 0)
+        return []
+    var out = []
+    var seen = {}
+    var groupNames = Layouts.groups("bar")
+    for (var key in order) {
+        if (groupNames.indexOf(key) < 0)
+            groupNames.push(key)
+    }
+    for (var g = 0; g < groupNames.length; g++) {
+        var list = order[groupNames[g]]
+        if (!Array.isArray(list))
+            continue
+        for (var i = 0; i < list.length; i++) {
+            var entry = list[i]
+            if (seen[entry] || Layouts.isChipToken(entry) || Layouts.isDivider(entry))
+                continue
+            if (Layouts.chipOf(chips, entry) !== null)
+                continue
+            if (hid.indexOf(entry) >= 0) {
+                seen[entry] = true
+                out.push(entry)
+            }
+        }
+    }
+    return out
+}
+
 // The document the bar would show with the drop applied, for the preview
 // strip; null when the target is refused. The input is never changed.
 function preview(doc, id, raw) {

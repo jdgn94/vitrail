@@ -6,6 +6,7 @@ import ".."
 import "../kit"
 import "../kit/base"
 import "../kit/presets.js" as Presets
+import "../lock/lock.js" as Lock
 
 // Right-side floating rounded M3E drawer for the Studio Editor's visual style:
 // presets, wallpapers, colors and surface for Desktop; wallpaper sync and
@@ -79,6 +80,7 @@ Rectangle {
     readonly property bool lockSyncWallpaper: root.boolPref("lockscreenSyncWallpaper", true)
     readonly property bool lockVideoPause: root.boolPref("lockscreenVideoPause", true)
     readonly property bool lockPrivacy: root.boolPref("lockscreenPrivacy", false)
+    readonly property bool lockAutoLock: root.boolPref("lockscreenAutoLock", false)
     readonly property bool aodEnabled: root.boolPref("aodEnabled", false)
     readonly property bool aodPrivacy: root.boolPref("aodPrivacy", true)
 
@@ -182,7 +184,7 @@ Rectangle {
 
             VitrailButton {
                 objectName: "studioStyleClose"
-                variant: "text"
+                variant: "plain"
                 size: "sm"
                 icon: "close"
                 enabled: !root.busy
@@ -376,6 +378,7 @@ Rectangle {
                                         VitrailButton {
                                             objectName: "studioPresetSaveBtn"
                                             Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
                                             variant: "tonal"
                                             size: "sm"
                                             icon: "save"
@@ -386,6 +389,8 @@ Rectangle {
 
                                         VitrailButton {
                                             objectName: "studioPresetCancelBtn"
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
                                             variant: "text"
                                             size: "sm"
                                             text: root.t("dialog.cancel")
@@ -605,10 +610,21 @@ Rectangle {
                                 text: root.t("studio.style.wallpapers")
                             }
 
-                            VitrailText {
-                                variant: "label"
-                                opacity: 0.65
-                                text: String(root.selection.length)
+                            Rectangle {
+                                implicitHeight: VitrailTokens.popup.pillHeight
+                                implicitWidth: wallpaperCountText.implicitWidth + 2 * VitrailTokens.popup.pillPadX
+                                radius: height / 2
+                                color: VitrailTokens.solid("primary", VitrailTokens.popup.badgeAlpha)
+
+                                VitrailText {
+                                    id: wallpaperCountText
+
+                                    anchors.centerIn: parent
+                                    variant: "label"
+                                    fontWeight: "demibold"
+                                    color: VitrailTokens.color("primary")
+                                    text: String(root.selection.length)
+                                }
                             }
                         }
 
@@ -937,6 +953,32 @@ Rectangle {
                             value: Math.round(root.numPref("lockscreenDim", VitrailTokens.ranges.lockscreenDim.value) * 100)
                             onMoved: (value) => root.choose("lockscreenDim", Math.round(value) / 100)
                         }
+
+                        PopupCard {
+                            icon: "schedule"
+                            active: root.lockAutoLock
+                            title: root.t("bar.lockscreen.autoLock")
+                            caption: root.t("bar.lockscreen.autoLock.help")
+
+                            trailing: VitrailSwitch {
+                                objectName: "studioLockAutoLock"
+                                enabled: !root.busy
+                                checked: root.lockAutoLock
+                                onToggled: (value) => root.choose("lockscreenAutoLock", value)
+                            }
+                        }
+
+                        VitrailSelect {
+                            objectName: "studioLockTimeout"
+                            Layout.fillWidth: true
+                            enabled: root.lockAutoLock && !root.busy
+                            label: root.t("bar.lockscreen.timeout")
+                            options: Lock.timerOptions(Lock.LOCK_TIMEOUTS)
+                            current: Lock.nearestPresetKey(
+                                         root.numPref("lockscreenTimeout", VitrailTokens.ranges.lockscreenTimeout.value),
+                                         Lock.LOCK_TIMEOUTS)
+                            onSelected: (key) => root.choose("lockscreenTimeout", Number(key))
+                        }
                     }
                 }
 
@@ -1009,6 +1051,18 @@ Rectangle {
                         stepSize: Math.round(VitrailTokens.ranges.aodBrightness.step * 100)
                         value: Math.round(root.numPref("aodBrightness", VitrailTokens.ranges.aodBrightness.value) * 100)
                         onMoved: (value) => root.choose("aodBrightness", Math.round(value) / 100)
+                    }
+
+                    VitrailSelect {
+                        objectName: "studioAodTimeout"
+                        Layout.fillWidth: true
+                        enabled: root.aodEnabled && !root.busy
+                        label: root.t("bar.aod.timeout")
+                        options: Lock.timerOptions(Lock.AOD_TIMEOUTS)
+                        current: Lock.nearestPresetKey(
+                                     root.numPref("aodTimeout", VitrailTokens.ranges.aodTimeout.value),
+                                     Lock.AOD_TIMEOUTS)
+                        onSelected: (key) => root.choose("aodTimeout", Number(key))
                     }
                 }
             }

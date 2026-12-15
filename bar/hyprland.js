@@ -47,3 +47,7 @@ function moveWindowToWorkspace(address, id) {
         return ""
     return 'hl.dsp.window.move({ workspace = ' + number + ', window = "address:0x' + hex + '" })'
 }
+
+function setDpms(on) {
+    return 'hl.dsp.dpms("' + (on ? "on" : "off") + '")'
+}

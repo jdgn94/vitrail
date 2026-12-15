@@ -79,9 +79,12 @@ TestCase {
         "bar.editor.divider.add": "Add divider",
         "bar.editor.chip.add": "New chip",
         "bar.editor.chip": "Chip",
+        "bar.editor.chip.dropHint": "Drag elements here",
         "bar.editor.group.start": "Start",
         "bar.editor.group.center": "Center",
         "bar.editor.group.end": "End",
+        "studio.bar.hidden": "Available / Hidden",
+        "studio.bar.emptyGroup": "Drop elements here",
         "bar.trayStyle": "Tray apps",
         "bar.trayStyle.inline": "Fold out",
         "bar.trayStyle.popup": "Popup",
@@ -227,6 +230,18 @@ TestCase {
             height: 760
             strings: ({})
             prefs: ({})
+        }
+    }
+
+    Component {
+        id: stripComponent
+
+        StudioEdgeStrip {
+            width: 900
+            kind: "bar"
+            edge: "top"
+            barVariant: "docked"
+            strings: testCase.testStrings
         }
     }
 
@@ -566,12 +581,25 @@ TestCase {
         var docAfterHide = Layouts.sanitize(layoutSpy.signalArguments[0][0], "bar")
         verify(docAfterHide.hidden.indexOf("clock") >= 0)
 
-        clickCenter(clockToggle)
+        // Clock moved to the Available / Hidden section; re-find its toggle there.
+        waitForRendering(drawer)
+        var hiddenSection = findChild(drawer, "studioBarHiddenSection")
+        verify(hiddenSection !== null && hiddenSection.visible)
+        var hiddenClockRow = findChild(hiddenSection, "studioBarElementRow-clock")
+        verify(hiddenClockRow !== null)
+        var clockRestore = findChild(hiddenSection, "studioBarElementToggle-clock")
+        verify(clockRestore !== null)
+        drawer.scrollToEntry("clock")
+        waitForRendering(drawer)
+        clickCenter(clockRestore)
         compare(layoutSpy.count, 2)
         var docAfterShow = Layouts.sanitize(layoutSpy.signalArguments[1][0], "bar")
         verify(docAfterShow.hidden.indexOf("clock") < 0)
 
         // Gear button emits configureElementRequested
+        waitForRendering(drawer)
+        drawer.scrollToEntry("clock")
+        waitForRendering(drawer)
         var clockGear = findChild(drawer, "studioBarElementGear-clock")
         clickCenter(clockGear)
         compare(configSpy.count, 1)
@@ -593,6 +621,189 @@ TestCase {
         var countBefore = prefSpy.count
         mouseClick(busyOverlay, busyOverlay.width / 2, busyOverlay.height / 2)
         compare(prefSpy.count, countBefore)
+    }
+
+    function test_bar_drawer_add_chip_expands_and_renders_empty_zone() {
+        var drawer = createTemporaryObject(barDrawerComponent, testCase)
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var subTabs = findChild(drawer, "studioBarSubTabs")
+        clickCenter(findChild(subTabs, "tab1"))
+        waitForRendering(drawer)
+
+        var layoutSpy = watch(drawer, "barLayoutChanged")
+        var addChipBtn = findChild(drawer, "studioBarAddChipBtn")
+        clickCenter(addChipBtn)
+        compare(layoutSpy.count, 1)
+
+        var chipId = "chip-1"
+        verify(drawer.barDoc.chips[chipId] !== undefined)
+        compare(drawer.isChipExpanded(chipId), true)
+        waitForRendering(drawer)
+
+        var chipBody = findChild(drawer, "studioBarChipBody-" + chipId)
+        var chipEmpty = findChild(drawer, "studioBarChipEmpty-" + chipId)
+        verify(chipBody !== null && chipBody.visible)
+        verify(chipEmpty !== null && chipEmpty.visible)
+    }
+
+    function test_bar_drawer_chip_collapse_and_expand() {
+        var drawer = createTemporaryObject(barDrawerComponent, testCase)
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var subTabs = findChild(drawer, "studioBarSubTabs")
+        clickCenter(findChild(subTabs, "tab1"))
+        waitForRendering(drawer)
+
+        var expandBtn = findChild(drawer, "studioBarChipExpand-connections")
+        var chipBody = findChild(drawer, "studioBarChipBody-connections")
+        verify(expandBtn !== null)
+        verify(chipBody !== null)
+        compare(drawer.isChipExpanded("connections"), false)
+        verify(!chipBody.visible)
+
+        drawer.scrollToEntry("@connections")
+        waitForRendering(drawer)
+        clickCenter(expandBtn)
+        waitForRendering(drawer)
+        compare(drawer.isChipExpanded("connections"), true)
+        verify(chipBody.visible)
+        var netMember = findChild(drawer, "studioBarChipMember-network")
+        verify(netMember !== null && netMember.visible)
+
+        clickCenter(expandBtn)
+        waitForRendering(drawer)
+        compare(drawer.isChipExpanded("connections"), false)
+        verify(!chipBody.visible)
+    }
+
+    function test_bar_drawer_drag_drop_chips_groups_and_hidden() {
+        var drawer = createTemporaryObject(barDrawerComponent, testCase)
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var subTabs = findChild(drawer, "studioBarSubTabs")
+        clickCenter(findChild(subTabs, "tab1"))
+        waitForRendering(drawer)
+
+        // Expand @connections so its drop body and member rows are visible.
+        drawer.setChipExpanded("connections", true)
+        waitForRendering(drawer)
+
+        // 1. Move "clock" from center into @connections chip body.
+        var profileMember = findChild(drawer, "studioBarChipMember-profile")
+        verify(profileMember !== null)
+        var ptInDrawer = profileMember.mapToItem(drawer, profileMember.width / 2, profileMember.height - 2)
+        drawer.beginDrag("clock", false)
+        drawer.updateDrag(ptInDrawer.x, ptInDrawer.y)
+        verify(drawer.dropTarget !== null && drawer.dropTarget.valid)
+        compare(drawer.dropTarget.kind, "chip")
+        compare(drawer.dropTarget.chip, "connections")
+        var previewPill = findChild(drawer, "studioBarDropPreview")
+        verify(previewPill !== null && previewPill.visible)
+        drawer.finishDrag()
+        waitForRendering(drawer)
+        verify(drawer.barDoc.chips.connections.members.indexOf("clock") >= 0)
+        compare(drawer.barDoc.order.center.indexOf("clock"), -1)
+
+        // 2. Reorder "network" inside @connections.
+        var profileRow = findChild(drawer, "studioBarChipMember-profile")
+        var reorderPt = profileRow.mapToItem(drawer, profileRow.width / 2, profileRow.height - 2)
+        drawer.beginDrag("network", false)
+        drawer.updateDrag(reorderPt.x, reorderPt.y)
+        verify(drawer.dropTarget !== null && drawer.dropTarget.valid)
+        compare(drawer.dropTarget.kind, "chip")
+        drawer.finishDrag()
+        waitForRendering(drawer)
+        verify(drawer.barDoc.chips.connections.members.indexOf("network")
+               > drawer.barDoc.chips.connections.members.indexOf("bluetooth"))
+
+        // 3. Move "network" out of @connections into start group before "workspaces".
+        drawer.scrollToEntry("workspaces")
+        waitForRendering(drawer)
+        var wsRow = findChild(drawer, "studioBarElementRow-workspaces")
+        verify(wsRow !== null)
+        var wsPt = wsRow.mapToItem(drawer, wsRow.width / 2, 2)
+        drawer.beginDrag("network", false)
+        drawer.updateDrag(wsPt.x, wsPt.y)
+        verify(drawer.dropTarget !== null && drawer.dropTarget.valid)
+        compare(drawer.dropTarget.kind, "group")
+        compare(drawer.dropTarget.group, "start")
+        drawer.finishDrag()
+        waitForRendering(drawer)
+        verify(drawer.barDoc.order.start.indexOf("network") >= 0)
+        compare(drawer.barDoc.chips.connections.members.indexOf("network"), -1)
+
+        // 4. Refuse dropping a chip or divider into a chip, and fixed element into another group.
+        drawer.scrollToEntry("@connections")
+        waitForRendering(drawer)
+        var btRow = findChild(drawer, "studioBarChipMember-bluetooth")
+        var btPt = btRow.mapToItem(drawer, btRow.width / 2, btRow.height / 2)
+        drawer.beginDrag("@connections", false)
+        drawer.updateDrag(btPt.x, btPt.y)
+        verify(drawer.dropTarget !== null && !drawer.dropTarget.valid)
+        drawer.cancelDrag()
+
+        // Add divider first and test dropping it into a chip is invalid.
+        drawer.addDivider()
+        waitForRendering(drawer)
+        drawer.scrollToEntry("@connections")
+        waitForRendering(drawer)
+        btRow = findChild(drawer, "studioBarChipMember-bluetooth")
+        btPt = btRow.mapToItem(drawer, btRow.width / 2, btRow.height / 2)
+        drawer.beginDrag("divider", false)
+        drawer.updateDrag(btPt.x, btPt.y)
+        verify(drawer.dropTarget !== null && !drawer.dropTarget.valid)
+        drawer.cancelDrag()
+
+        // Fixed element "launcher" dropped on "power" (end) -> invalid with reason "fixed".
+        drawer.scrollToEntry("power")
+        waitForRendering(drawer)
+        var powerRow = findChild(drawer, "studioBarElementRow-power")
+        var powerPt = powerRow.mapToItem(drawer, powerRow.width / 2, 2)
+        drawer.beginDrag("launcher", false)
+        drawer.updateDrag(powerPt.x, powerPt.y)
+        verify(drawer.dropTarget !== null && !drawer.dropTarget.valid)
+        compare(drawer.dropTarget.reason, "fixed")
+        drawer.cancelDrag()
+
+        // 5. Drag a hidden element ("weather") from Available / Hidden into start group.
+        drawer.scrollToEntry("workspaces")
+        waitForRendering(drawer)
+        wsRow = findChild(drawer, "studioBarElementRow-workspaces")
+        wsPt = wsRow.mapToItem(drawer, wsRow.width / 2, 2)
+        drawer.beginDrag("weather", true)
+        drawer.updateDrag(wsPt.x, wsPt.y)
+        verify(drawer.dropTarget !== null && drawer.dropTarget.valid)
+        drawer.finishDrag()
+        waitForRendering(drawer)
+        compare(drawer.barDoc.hidden.indexOf("weather"), -1)
+        verify(drawer.barDoc.order.start.indexOf("weather") >= 0)
+    }
+
+    function test_edge_strip_shows_empty_chip_only_in_edit_mode() {
+        var doc = Layouts.sanitize("", "bar")
+        var made = Layouts.newChip(doc.order, doc.chips, "end", "bar")
+        var strip = createTemporaryObject(stripComponent, testCase, {
+            previewMode: false
+        })
+        verify(strip !== null)
+        strip.barDoc = { order: made.order, chips: made.chips, hidden: doc.hidden }
+        waitForRendering(strip)
+
+        var chipToken = "@" + made.id
+        var placeholder = findChild(strip, "studioStripItem-" + chipToken)
+        var removeBadge = findChild(strip, "studioStripRemove-" + chipToken)
+        verify(placeholder !== null, "endNodes=" + JSON.stringify(strip.endNodes))
+        verify(placeholder.visible, "placeholder.visible=false")
+        verify(removeBadge !== null, "removeBadge===null")
+        verify(removeBadge.visible, "removeBadge.visible=false")
+
+        strip.previewMode = true
+        waitForRendering(strip)
+        verify(findChild(strip, "studioStripItem-" + chipToken) === null)
     }
 
     // --- StudioDockDrawer ---------------------------------------------------

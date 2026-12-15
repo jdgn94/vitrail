@@ -581,6 +581,18 @@ class RecordTests(unittest.TestCase):
         capture.status_file(self.runtime).write_text('{"pid": 999999, "path": "x"}', encoding="utf-8")
         self.assertEqual(capture.status(self.runtime, alive=lambda pid: False), {})
 
+    def test_start_stores_audio_flag_and_started_timestamp(self) -> None:
+        self.record("start", audio=True, now=NOW)
+        doc_on = json.loads(capture.status_file(self.runtime).read_text(encoding="utf-8"))
+        self.assertEqual(doc_on["started"], NOW)
+        self.assertIs(doc_on["audio"], True)
+        self.record("stop")
+
+        self.record("start", audio=False, now=NOW + 42)
+        doc_off = json.loads(capture.status_file(self.runtime).read_text(encoding="utf-8"))
+        self.assertEqual(doc_off["started"], NOW + 42)
+        self.assertIs(doc_off["audio"], False)
+
 
 TESSERACT_LANGS = 'List of available languages in "/usr/share/tessdata/" (3):\neng\nosd\nspa\n'
 
@@ -1243,6 +1255,23 @@ class EntryTests(unittest.TestCase):
         ):
             self.assertEqual(capture.main(["ask", "--geometry", "0,0,10,10", "--text", "x"]), 1)
         self.assertEqual(json.loads(out.getvalue()), {"error": "ai mode is off"})
+
+    def test_record_audio_cli_flags_override_preference(self) -> None:
+        recorded: list[bool] = []
+
+        def fake_record(action, **kwargs):
+            recorded.append(kwargs["audio"])
+            return {"recording": True, "path": "/tmp/r.mp4"}
+
+        with mock.patch.object(capture, "record", side_effect=fake_record), contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.object(capture, "_preferences", return_value={"captureRecordAudio": "false"}):
+                self.assertEqual(capture.main(["record", "start", "--audio"]), 0)
+            with mock.patch.object(capture, "_preferences", return_value={"captureRecordAudio": "true"}):
+                self.assertEqual(capture.main(["record", "start", "--no-audio"]), 0)
+            with mock.patch.object(capture, "_preferences", return_value={"captureRecordAudio": "true"}):
+                self.assertEqual(capture.main(["record", "start"]), 0)
+
+        self.assertEqual(recorded, [True, False, True])
 
 
 if __name__ == "__main__":

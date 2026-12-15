@@ -244,4 +244,46 @@ TestCase {
         compare(turned.rotation, 90)
         compare(textOf(row[1], false).rotation, 0, "the label stays upright")
     }
+
+    function test_wide_control_distributes_space_equally_across_options() {
+        var box2 = createTemporaryObject(control, testCase, {
+            width: 312,
+            current: "comfortable",
+            options: [
+                { key: "comfortable", label: "Comfortable" },
+                { key: "compact", label: "Compact" }
+            ]
+        })
+        verify(box2)
+        waitForRendering(box2)
+        var row2 = box2.currentItem.parent.children
+        var seg0 = row2[0]
+        var seg1 = row2[1]
+        tryVerify(function () { return seg0.width > 0 && seg1.width > 0 })
+        verify(Math.abs(seg0.width - seg1.width) <= 2,
+               "2 segments should have equal width, got " + seg0.width + " vs " + seg1.width)
+        verify(seg0.width + seg1.width + 4 >= box2.width - 10,
+               "2 segments + gap should fill track width, got " + (seg0.width + seg1.width + 4) + " vs " + box2.width)
+
+        var box3 = createTemporaryObject(control, testCase, {
+            width: 312,
+            current: "light",
+            options: [
+                { key: "light", label: "Light" },
+                { key: "dark", label: "Dark" },
+                { key: "auto", label: "Auto" }
+            ]
+        })
+        verify(box3)
+        waitForRendering(box3)
+        var row3 = box3.currentItem.parent.children
+        var s0 = row3[0]
+        var s1 = row3[1]
+        var s2 = row3[2]
+        tryVerify(function () { return s0.width > 0 && s1.width > 0 && s2.width > 0 })
+        verify(Math.abs(s0.width - s1.width) <= 2 && Math.abs(s1.width - s2.width) <= 2,
+               "3 segments should have equal width, got " + s0.width + ", " + s1.width + ", " + s2.width)
+        verify(s0.width + s1.width + s2.width + 8 >= box3.width - 10,
+               "3 segments + gaps should fill track width, got " + (s0.width + s1.width + s2.width + 8) + " vs " + box3.width)
+    }
 }

@@ -211,7 +211,7 @@ class GlassLayerRuleTests(unittest.TestCase):
             for path in sorted((ROOT / "bar").rglob("*.qml"))
             if not path.is_relative_to(ROOT / "bar" / "kit")
         )
-        used = set(re.findall(r'namespace:\s*"vitrail-(\w+)"', layers)) - {"wallpaper", "reserve"}
+        used = set(re.findall(r'namespace:\s*"vitrail-(\w+)"', layers)) - {"wallpaper", "reserve", "screensaver"}
         for path in (ROOT / "dots" / ".config" / "hypr" / "hyprland.lua", ROOT / "scripts" / "apply-settings.sh"):
             match = re.search(r"\^vitrail-\(([\w|]+)\)", path.read_text(encoding="utf-8"))
             self.assertIsNotNone(match, path.name)

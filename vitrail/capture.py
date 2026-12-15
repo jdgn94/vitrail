@@ -1131,7 +1131,15 @@ def record(
     path = folder / f"Recording_{stamp}.mp4"
     command = ["wf-recorder"] + (["-a"] if audio else []) + (["-g", area] if area else []) + ["-f", str(path)]
     pid = spawner(command, (runtime or runtime_dir()) / "record.log")
-    _write_status({"pid": pid, "path": str(path), "started": int(time.time())}, runtime)
+    _write_status(
+        {
+            "pid": pid,
+            "path": str(path),
+            "started": int(now if now is not None else time.time()),
+            "audio": bool(audio),
+        },
+        runtime,
+    )
     return {"recording": True, "path": str(path)}
 
 
@@ -1155,7 +1163,7 @@ def _flag(value: object, fallback: bool) -> bool:
 
 USAGE = (
     "usage: capture freeze | grab --geometry <X,Y,W,H> [--copy] [--save]"
-    " | record <start|stop|toggle> [--geometry <WxH+X+Y>] [--audio]"
+    " | record <start|stop|toggle> [--geometry <WxH+X+Y>] [--audio|--no-audio]"
     " | ocr|detect|qr|palette|translate|pin|edit --geometry <X,Y,W,H> | ask --geometry <X,Y,W,H> --text <question>"
     " | finish <edited.png> --save|--copy [--size <WxH>] | open <link>"
     " | window <x> <y> | status"
@@ -1287,12 +1295,18 @@ def main(argv: list[str] | None = None) -> int:
             size=size,
         )
     elif args[:1] == ["record"] and len(args) >= 2:
+        if "--audio" in args:
+            record_audio = True
+        elif "--no-audio" in args:
+            record_audio = False
+        else:
+            record_audio = _flag(values.get("captureRecordAudio"), False)
         result = record(
             args[1],
             directory=values.get("captureRecordDir") or videos(),
             geometry=geometry_text(geometry) if geometry else None,
             monitors=read_frozen().get("monitors"),
-            audio=_flag(values.get("captureRecordAudio"), False),
+            audio=record_audio,
         )
     elif args[:1] == ["status"]:
         print(json.dumps(status(), separators=(",", ":")))

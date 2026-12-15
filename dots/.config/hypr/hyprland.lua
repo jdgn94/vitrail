@@ -47,7 +47,11 @@ hl.config({
     },
     animations = { enabled = true },
     dwindle = { preserve_split = true },
-    misc = { focus_on_activate = false },
+    misc = {
+        focus_on_activate = false,
+        mouse_move_enables_dpms = true,
+        key_press_enables_dpms = true,
+    },
     input = {
         follow_mouse = 1,
         kb_layout = "us",
@@ -98,14 +102,17 @@ hl.bind(mod .. " + RETURN", hl.dsp.exec_cmd("kitty"), { description = "apps/term
 local launcher = home .. "/.local/bin/vitrail-bar ipc call launcher toggle"
 hl.bind(mod .. " + SUPER_L", hl.dsp.exec_cmd(launcher), { release = true, description = "apps/launcher" })
 hl.bind(mod .. " + comma", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-settings"), { description = "shell/settings" })
-hl.bind(mod .. " + L", hl.dsp.exec_cmd("hyprlock"), { description = "shell/lock" })
+hl.bind(mod .. " + L", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-lock"), { description = "shell/lock" })
 -- The clipboard: V for the history, the period for the emoji set, P for the
 -- colour picker and Shift + P to pick a colour off the screen.
 hl.bind(mod .. " + V", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call clipboard toggle"), { description = "shell/clipboard" })
 hl.bind(mod .. " + period", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call clipboard emoji"), { description = "shell/clipboard-emoji" })
 hl.bind(mod .. " + P", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call clipboard colors"), { description = "shell/clipboard-colors" })
 hl.bind(mod .. " + SHIFT + P", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call clipboard pick"), { description = "shell/clipboard-pick" })
-hl.bind(mod .. " + slash", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-binds"), { description = "shell/shortcuts" })
+-- Shortcuts cheatsheet: Ctrl+/ and Numpad / so Spanish keyboards (where
+-- '/' is Shift+7) do not collide with Super+7 workspace switching.
+hl.bind("CTRL + slash", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-binds"), { description = "shell/shortcuts" })
+hl.bind("CTRL + KP_Divide", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-binds"), { description = "shell/shortcuts" })
 
 -- Focus.
 hl.bind(mod .. " + left", hl.dsp.focus({ direction = "left" }), { description = "focus/left" })
@@ -126,6 +133,7 @@ for workspace = 1, 9 do
 end
 hl.bind(mod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }), { description = "workspace/next" })
 hl.bind(mod .. " + mouse_up", hl.dsp.focus({ workspace = "e-1" }), { description = "workspace/prev" })
+hl.bind(mod .. " + Tab", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call overview toggle"), { description = "workspace/overview" })
 
 -- Mouse.
 hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true, description = "mouse/drag" })
@@ -152,6 +160,7 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-ba
 -- layout already selected.
 hl.bind("PRINT", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call capture open region"), { description = "screenshot/region" })
 hl.bind(mod .. " + PRINT", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call capture open full"), { description = "screenshot/screen" })
+hl.bind(mod .. " + SHIFT + R", hl.dsp.exec_cmd(home .. "/.local/bin/vitrail-bar ipc call capture open record"), { description = "screenshot/record" })
 
 -- Vitrail's own windows (settings, gallery) run on the QML runtime, whose
 -- class is generic (qml6 names it org.qt-project.qml6). They open floating,
@@ -178,7 +187,7 @@ hl.window_rule({
 -- when the surface style is solid.
 hl.layer_rule({
     name = "vitrail-glass",
-    match = { namespace = "^vitrail-(bar|popup|notifications|dialog|session|tooltip|launcher|osd|clipboard|keyboard|capture|pin|editor|droplet)$" },
+    match = { namespace = "^vitrail-(bar|popup|notifications|dialog|session|tooltip|launcher|osd|clipboard|keyboard|capture|pin|editor|droplet|overview)$" },
     blur = true,
     ignore_alpha = 0.01,
 })

@@ -128,26 +128,28 @@ Window {
     // Grouped from what the user sees most to how the system behaves.
     readonly property var categories: [
         { key: "appearance", group: "look", glyph: "palette", label: app.t("nav.appearance"), badge: app.t("badge.live") },
-        { key: "fonts", group: "look", glyph: "font_download", label: app.t("section.fonts"), badge: app.t("badge.live") },
         { key: "wallpaper", group: "look", glyph: "wallpaper", label: app.t("section.wallpaper"), badge: app.t("badge.live") },
+        { key: "fonts", group: "look", glyph: "font_download", label: app.t("section.fonts"), badge: app.t("badge.live") },
         { key: "design", group: "look", glyph: "design_services", label: app.t("section.design"), badge: app.t("badge.live") },
         { key: "presets", group: "look", glyph: "auto_awesome", label: app.t("section.presets"), badge: app.t("badge.live") },
-        { key: "modes", group: "look", glyph: "bolt", label: app.t("section.modes"), badge: app.t("badge.live") },
         { key: "bar", group: "desktop", glyph: "toolbar", label: app.t("section.bar"), badge: app.t("badge.live") },
         { key: "windows", group: "desktop", glyph: "view_quilt", label: app.t("section.windows"), badge: app.t("badge.live") },
-        { key: "monitors", group: "desktop", glyph: "monitor", label: app.t("section.monitors"), badge: app.t("badge.live") },
-        { key: "terminal", group: "desktop", glyph: "terminal", label: app.t("section.terminal"), badge: app.t("badge.live") },
         { key: "launcher", group: "desktop", glyph: "apps", label: app.t("section.launcher"), badge: app.t("badge.live") },
-        { key: "input", group: "system", glyph: "keyboard", label: app.t("section.input"), badge: app.t("badge.live") },
-        { key: "sound", group: "system", glyph: "graphic_eq", label: app.t("section.sound"), badge: app.t("badge.live") },
-        { key: "language", group: "system", glyph: "translate", label: app.t("section.language"), badge: app.t("badge.saved") },
-        { key: "datetime", group: "system", glyph: "schedule", label: app.t("section.datetime"), badge: "" },
+        { key: "terminal", group: "desktop", glyph: "terminal", label: app.t("section.terminal"), badge: app.t("badge.live") },
+        { key: "modes", group: "desktop", glyph: "bolt", label: app.t("section.modes"), badge: app.t("badge.live") },
+        { key: "monitors", group: "power", glyph: "monitor", label: app.t("section.monitors"), badge: app.t("badge.live") },
+        { key: "lockscreen", group: "power", glyph: "lock", label: app.t("section.lockscreen"), badge: app.t("badge.live") },
         { key: "connection", group: "system", glyph: "settings_ethernet", label: app.t("section.connection"), badge: "" },
+        { key: "sound", group: "system", glyph: "graphic_eq", label: app.t("section.sound"), badge: app.t("badge.live") },
+        { key: "input", group: "system", glyph: "keyboard", label: app.t("section.input"), badge: app.t("badge.live") },
+        { key: "datetime", group: "system", glyph: "schedule", label: app.t("section.datetime"), badge: "" },
+        { key: "language", group: "system", glyph: "translate", label: app.t("section.language"), badge: app.t("badge.saved") },
         { key: "plugins", group: "system", glyph: "extension", label: app.t("section.plugins"), badge: "" }
     ]
     readonly property var groups: ({
         look: app.t("nav.group.look"),
         desktop: app.t("nav.group.desktop"),
+        power: app.t("nav.group.power"),
         system: app.t("nav.group.system")
     })
     readonly property var currentCategory: app.categories.find(function (category) {
@@ -645,9 +647,17 @@ Window {
                                             app.jumpTab = ""
                                             app.category = key
                                         }
-                                        onOpenWallpaperLight: {
-                                            app.jumpTab = "light"
-                                            app.category = "wallpaper"
+                                        onOpenLockscreen: {
+                                            app.jumpTab = "lock"
+                                            app.category = "lockscreen"
+                                        }
+                                        onOpenScreensaver: {
+                                            app.jumpTab = "screensaver"
+                                            app.category = "lockscreen"
+                                        }
+                                        onOpenAod: {
+                                            app.jumpTab = "power"
+                                            app.category = "lockscreen"
                                         }
                                     }
                                 }
@@ -676,6 +686,18 @@ Window {
                                         strings: app.strings
                                         tab: Args.value("--tab", "frame")
                                         monitors: app.monitors
+                                    }
+                                }
+
+                                LazyPage {
+                                    shown: app.category === "lockscreen"
+                                    jumpTab: app.category === "lockscreen" ? app.jumpTab : ""
+
+                                    LockPowerPage {
+                                        palette: app.theme
+                                        prefs: app.store
+                                        strings: app.strings
+                                        tab: Args.value("--tab", "lock")
                                     }
                                 }
 

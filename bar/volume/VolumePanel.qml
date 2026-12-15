@@ -45,6 +45,7 @@ Item {
     // The listed streams' ids: it changes only when the list does, so the
     // rows (and a slider being dragged) survive a poll.
     property var streamIds: []
+    property var inputStreamIds: []
     readonly property real streamsMax: VitrailTokens.size("display") * 8
 
     function t(key) {
@@ -61,10 +62,22 @@ Item {
         return ({})
     }
 
+    function inputStreamById(id) {
+        var list = root.snapshot.inputStreams || []
+        for (var i = 0; i < list.length; i++) {
+            if (String(list[i].id) === String(id))
+                return list[i]
+        }
+        return ({})
+    }
+
     function syncStreams() {
         var ids = Volume.streams(root.snapshot, root.hideSilent).map(function (stream) { return String(stream.id) })
         if (JSON.stringify(ids) !== JSON.stringify(root.streamIds))
             root.streamIds = ids
+        var inIds = Volume.inputStreams(root.snapshot, root.hideSilent).map(function (stream) { return String(stream.id) })
+        if (JSON.stringify(inIds) !== JSON.stringify(root.inputStreamIds))
+            root.inputStreamIds = inIds
     }
 
     // The same content is not a change: a new array would rebuild the list.
@@ -165,12 +178,37 @@ Item {
             }
         }
 
-        VitrailText {
+        RowLayout {
             Layout.fillWidth: true
             visible: root.ready
-            variant: "label"
-            opacity: 0.72
-            text: root.t("bar.volume.apps")
+            spacing: VitrailTokens.gap("sm")
+
+            VitrailText {
+                Layout.fillWidth: true
+                variant: "label"
+                opacity: 0.72
+                text: root.t("bar.volume.apps")
+            }
+
+            Rectangle {
+                visible: root.streamIds.length > 0
+                Layout.alignment: Qt.AlignVCenter
+                implicitHeight: VitrailTokens.popup.pillHeight
+                implicitWidth: Math.max(VitrailTokens.popup.pillHeight,
+                                        streamCountText.implicitWidth + 2 * VitrailTokens.popup.pillPadX)
+                radius: height / 2
+                color: VitrailTokens.solid("primary", VitrailTokens.popup.badgeAlpha)
+
+                VitrailText {
+                    id: streamCountText
+
+                    anchors.centerIn: parent
+                    variant: "label"
+                    font.weight: Font.DemiBold
+                    color: VitrailTokens.color("primary")
+                    text: String(root.streamIds.length)
+                }
+            }
         }
 
         VitrailText {
@@ -227,6 +265,7 @@ Item {
                             anchors.topMargin: VitrailTokens.popup.cardPadY
                             anchors.bottomMargin: VitrailTokens.popup.cardPadY
                             name: streamCard.stream.app || ""
+                            subtitle: Volume.streamSubtitle(streamCard.stream)
                             iconSource: streamCard.stream.icon ? root.iconPath(streamCard.stream.icon) : ""
                             glyph: "apps"
                             muteGlyph: streamCard.stream.muted ? "volume_off" : "volume_up"
@@ -243,6 +282,113 @@ Item {
                                 var name = Volume.sinkName(root.snapshot, key)
                                 if (name !== "")
                                     root.audioAction(Volume.moveArgs(streamCard.stream, name))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            objectName: "inputStreamsSection"
+
+            Layout.fillWidth: true
+            visible: root.ready && root.inputStreamIds.length > 0
+            spacing: VitrailTokens.gap("sm")
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: VitrailTokens.gap("sm")
+
+                VitrailText {
+                    Layout.fillWidth: true
+                    variant: "label"
+                    opacity: 0.72
+                    text: root.t("bar.volume.inputApps")
+                }
+
+                Rectangle {
+                    visible: root.inputStreamIds.length > 0
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: VitrailTokens.popup.pillHeight
+                    implicitWidth: Math.max(VitrailTokens.popup.pillHeight,
+                                            inputCountText.implicitWidth + 2 * VitrailTokens.popup.pillPadX)
+                    radius: height / 2
+                    color: VitrailTokens.solid("primary", VitrailTokens.popup.badgeAlpha)
+
+                    VitrailText {
+                        id: inputCountText
+
+                        anchors.centerIn: parent
+                        variant: "label"
+                        font.weight: Font.DemiBold
+                        color: VitrailTokens.color("primary")
+                        text: String(root.inputStreamIds.length)
+                    }
+                }
+            }
+
+            Flickable {
+                id: inList
+
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(inRows.implicitHeight, root.streamsMax)
+                contentWidth: width
+                contentHeight: inRows.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+
+                ColumnLayout {
+                    id: inRows
+
+                    width: inList.width
+                    spacing: VitrailTokens.popup.cardGap
+
+                    Repeater {
+                        model: root.inputStreamIds
+
+                        delegate: Rectangle {
+                            id: inCard
+
+                            required property string modelData
+                            readonly property var stream: root.inputStreamById(inCard.modelData)
+
+                            Layout.fillWidth: true
+                            implicitHeight: inLine.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                            color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                            border.width: 1
+                            border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
+
+                            VolumeRow {
+                                id: inLine
+
+                                objectName: "inputStream"
+
+                                anchors.fill: parent
+                                anchors.leftMargin: VitrailTokens.gap("md")
+                                anchors.rightMargin: VitrailTokens.gap("md")
+                                anchors.topMargin: VitrailTokens.popup.cardPadY
+                                anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                                name: inCard.stream.app || ""
+                                subtitle: Volume.streamSubtitle(inCard.stream)
+                                iconSource: inCard.stream.icon ? root.iconPath(inCard.stream.icon) : ""
+                                glyph: "mic"
+                                muteGlyph: inCard.stream.muted ? "mic_off" : "mic"
+                                volume: inCard.stream.volume || 0
+                                muted: !!inCard.stream.muted
+                                wheelStep: root.step
+                                options: root.sourceOptions
+                                current: Volume.streamSource(inCard.stream)
+                                outputLabel: root.t("bar.volume.recordFrom")
+                                onOutputOpened: root.refreshDeviceLists()
+                                onVolumeRequested: function (value) { root.audioAction(Volume.volumeArgs(inCard.stream.id, value)) }
+                                onMuteRequested: root.audioAction(Volume.muteArgs(inCard.stream.id))
+                                onOutputRequested: function (key) {
+                                    var name = Volume.sourceName(root.snapshot, key)
+                                    if (name !== "")
+                                        root.audioAction(Volume.moveInputArgs(inCard.stream, name))
+                                }
                             }
                         }
                     }
@@ -333,6 +479,34 @@ Item {
 
                         checked: root.source ? root.source.muted : false
                         onToggled: root.audioAction(Volume.muteArgs("source"))
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.ready && root.source !== null
+                    spacing: VitrailTokens.gap("sm")
+
+                    VitrailSlider {
+                        objectName: "micSlider"
+
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        size: "sm"
+                        from: 0
+                        to: 100
+                        stepSize: root.step
+                        wheelStep: root.step
+                        value: root.source ? root.source.volume : 0
+                        accent: root.source && root.source.muted ? VitrailTokens.color("muted") : VitrailTokens.color("primary")
+                        onMoved: function (value) { root.audioAction(Volume.volumeArgs("source", value)) }
+                    }
+
+                    VitrailText {
+                        Layout.preferredWidth: Math.round(VitrailTokens.size("label") * 3.2)
+                        horizontalAlignment: Text.AlignRight
+                        variant: "label"
+                        text: Math.round(root.source ? root.source.volume : 0) + "%"
                     }
                 }
             }

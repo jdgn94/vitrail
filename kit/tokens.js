@@ -67,10 +67,16 @@ var ranges = {
     transition: { min: 200, max: 10000, step: 100, value: 1600 },
     // The pointer's size in pixels.
     cursor: { min: 16, max: 64, step: 2, value: 24 },
-    // The lock screen and Always-On Display (AOD) sliders.
+    // The lock screen, Always-On Display (AOD), and display power-off sliders.
     lockscreenBlur: { min: 0, max: 12, step: 1, value: 6 },
     lockscreenDim: { min: 0, max: 0.85, step: 0.05, value: 0.30 },
-    aodBrightness: { min: 0.25, max: 1.0, step: 0.05, value: 0.70 }
+    lockscreenTimeout: { min: 60, max: 3600, step: 60, value: 600 },
+    aodBrightness: { min: 0.25, max: 1.0, step: 0.05, value: 0.70 },
+    aodTimeout: { min: 5, max: 120, step: 5, value: 15 },
+    displayOffTimeout: { min: 60, max: 3600, step: 60, value: 900 },
+    // Per-monitor static-aware screensaver timeout (seconds) and animation speed.
+    screensaverTimeout: { min: 30, max: 1800, step: 30, value: 300 },
+    screensaverSpeed: { min: 0.5, max: 2.0, step: 0.25, value: 1.0 }
 }
 
 // Typography is a scale over the base size the user picks.

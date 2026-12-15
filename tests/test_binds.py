@@ -19,14 +19,22 @@ from vitrail import binds, cli
 
 ROOT = Path(__file__).resolve().parent.parent
 
-SAMPLE = json.dumps([
-    {"modmask": 64, "key": "Q", "dispatcher": "__lua", "arg": "5", "description": "window/close"},
-    {"modmask": 65, "key": "left", "dispatcher": "__lua", "arg": "41", "description": "move/left"},
-    {"modmask": 72, "key": "period", "dispatcher": "__lua", "arg": "25", "description": "shell/clipboard-colors"},
-    {"modmask": 0, "key": "XF86AudioRaiseVolume", "dispatcher": "__lua", "arg": "93", "description": "media/volume-up"},
-    {"modmask": 64, "key": "mouse:272", "dispatcher": "__lua", "arg": "89", "description": "mouse/drag"},
-    {"modmask": 64, "key": "mouse_down", "dispatcher": "__lua", "arg": "85", "description": "workspace/next"},
-])
+SAMPLE = json.dumps(
+    [
+        {"modmask": 64, "key": "Q", "dispatcher": "__lua", "arg": "5", "description": "window/close"},
+        {"modmask": 65, "key": "left", "dispatcher": "__lua", "arg": "41", "description": "move/left"},
+        {"modmask": 72, "key": "period", "dispatcher": "__lua", "arg": "25", "description": "shell/clipboard-colors"},
+        {
+            "modmask": 0,
+            "key": "XF86AudioRaiseVolume",
+            "dispatcher": "__lua",
+            "arg": "93",
+            "description": "media/volume-up",
+        },
+        {"modmask": 64, "key": "mouse:272", "dispatcher": "__lua", "arg": "89", "description": "mouse/drag"},
+        {"modmask": 64, "key": "mouse_down", "dispatcher": "__lua", "arg": "85", "description": "workspace/next"},
+    ]
+)
 
 
 class ModifierTests(unittest.TestCase):
@@ -72,14 +80,35 @@ class KeyTests(unittest.TestCase):
         self.assertEqual(binds.key_label("mouse:273"), "Right Click")
         self.assertEqual(binds.key_label("XF86AudioRaiseVolume"), "Volume Up")
 
+    def test_numpad_and_super_keys_are_spelled_out(self) -> None:
+        self.assertEqual(binds.key_label("KP_Divide"), "Num /")
+        self.assertEqual(binds.key_label("kp_divide"), "Num /")
+        self.assertEqual(binds.key_label("KP_Multiply"), "Num *")
+        self.assertEqual(binds.key_label("kp_multiply"), "Num *")
+        self.assertEqual(binds.key_label("KP_Subtract"), "Num -")
+        self.assertEqual(binds.key_label("kp_subtract"), "Num -")
+        self.assertEqual(binds.key_label("KP_Add"), "Num +")
+        self.assertEqual(binds.key_label("kp_add"), "Num +")
+        self.assertEqual(binds.key_label("KP_Enter"), "Num Enter")
+        self.assertEqual(binds.key_label("kp_enter"), "Num Enter")
+        self.assertEqual(binds.key_label("SUPER_L"), "Super")
+        self.assertEqual(binds.key_label("Super_L"), "Super")
+
 
 class RowTests(unittest.TestCase):
     def test_rows_carry_everything_the_overlay_shows(self) -> None:
         rows = binds.rows(SAMPLE)
         self.assertEqual(len(rows), 6)
-        self.assertEqual(rows[0], {
-            "mods": "Super", "key": "Q", "dispatcher": "__lua", "arg": "5", "description": "window/close",
-        })
+        self.assertEqual(
+            rows[0],
+            {
+                "mods": "Super",
+                "key": "Q",
+                "dispatcher": "__lua",
+                "arg": "5",
+                "description": "window/close",
+            },
+        )
         self.assertEqual(rows[1]["mods"], "Super+Shift")
         self.assertEqual(rows[1]["key"], "←")
         self.assertEqual(rows[2]["mods"], "Super+Alt")
@@ -142,10 +171,11 @@ class PackagingTests(unittest.TestCase):
         text = (ROOT / "install.sh").read_text(encoding="utf-8")
         self.assertIn("vitrail-binds", text)
 
-    def test_super_slash_opens_the_cheatsheet(self) -> None:
+    def test_ctrl_slash_and_kp_divide_open_the_cheatsheet(self) -> None:
         text = (ROOT / "dots" / ".config" / "hypr" / "hyprland.lua").read_text(encoding="utf-8")
-        self.assertIn('mod .. " + slash"', text)
-        self.assertIn("vitrail-binds", text)
+        self.assertNotIn('mod .. " + slash"', text)
+        self.assertRegex(text, r'hl\.bind\("CTRL \+ slash",\s*hl\.dsp\.exec_cmd\([^)]*vitrail-binds[^)]*\)')
+        self.assertRegex(text, r'hl\.bind\("CTRL \+ KP_Divide",\s*hl\.dsp\.exec_cmd\([^)]*vitrail-binds[^)]*\)')
 
 
 if __name__ == "__main__":

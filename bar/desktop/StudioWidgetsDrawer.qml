@@ -600,7 +600,7 @@ Rectangle {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: VitrailTokens.gap("xs")
+                    spacing: VitrailTokens.popup.rowGap
 
                     Repeater {
                         model: root.availableWidgets
@@ -609,15 +609,21 @@ Rectangle {
                             id: catalogCard
 
                             required property var modelData
+                            required property int index
 
                             readonly property bool added: root.isPlaced(catalogCard.modelData.id)
                             readonly property bool selected: root.selectedId === catalogCard.modelData.id
                             readonly property bool active: catalogCard.selected || (catalogCard.added && root.selectedId === "")
+                            readonly property bool isFirst: catalogCard.index === 0
+                            readonly property bool isLast: catalogCard.index === root.availableWidgets.length - 1
 
                             objectName: "studioWidgetCatalog-" + catalogCard.modelData.id
                             Layout.fillWidth: true
                             implicitHeight: catalogRow.implicitHeight + 2 * VitrailTokens.popup.cardPadY
-                            radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                            topLeftRadius: isFirst ? VitrailTokens.popup.rowRadiusOuter : VitrailTokens.popup.rowRadiusInner
+                            topRightRadius: isFirst ? VitrailTokens.popup.rowRadiusOuter : VitrailTokens.popup.rowRadiusInner
+                            bottomLeftRadius: isLast ? VitrailTokens.popup.rowRadiusOuter : VitrailTokens.popup.rowRadiusInner
+                            bottomRightRadius: isLast ? VitrailTokens.popup.rowRadiusOuter : VitrailTokens.popup.rowRadiusInner
                             color: catalogCard.active
                                    ? VitrailTokens.solid("primary", catalogHover.hovered
                                                                     ? VitrailTokens.popup.cardActiveHoverAlpha

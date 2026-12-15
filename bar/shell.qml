@@ -17,6 +17,7 @@ import "effects.js" as Effects
 import "hyprland.js" as Hyprl
 import "prefs.js" as Prefs
 import "desktop/editorprefs.js" as EditorPrefs
+import "desktop/studioSession.js" as StudioSession
 import "barview.js" as BarView
 import "layouts.js" as Layouts
 import "elements.js" as Elements
@@ -47,11 +48,14 @@ import "notes/notes.js" as Notes
 import "clipboard"
 import "dashboard"
 import "desktop"
+import "lock/lock.js" as LockJS
 import "desktop/policy.js" as DesktopPolicy
 import "dock"
 import "dock/dock.js" as DockJS
 import "workspaces"
 import "workspaces/workspaces.js" as Workspaces
+import "overview"
+import "overview/overview.js" as OverviewJS
 import "window"
 import "droplet"
 import "droplet/droplet.js" as DropletJS
@@ -91,6 +95,9 @@ import "caffeine"
 import "modes"
 import "dnd/dnd.js" as Dnd
 import "caffeine/caffeine.js" as Caffeine
+import "lock"
+import "screensaver"
+import "screensaver/screensaver.js" as ScreensaverJS
 
 // Vitrail desktop layer, per monitor: wallpaper, screen frame, system bar and
 // side panel. The preference files are watched, so the settings window applies live.
@@ -131,6 +138,7 @@ ShellRoot {
     readonly property var editorPrefs: EditorPrefs.model(
         shell.prefs, shell.barPrefKeys,
         function (key, value) {
+            shell.markEditKey(key)
             shell.prefs[key] = value
             shell.setPref(key, String(value))
             shell.editorPrefRevision++
@@ -204,6 +212,8 @@ ShellRoot {
     // The bar's per-monitor placements while the editor is open (bar.ini
     // `barMonitors`), so a selector moves the bar before the file reloads.
     property string barMonitorsEditLayout: "{}"
+    property var editSnapshot: null
+    property var editTouchedKeys: ({})
     // The right-click menu and the point it came from.
     property bool desktopMenuOpen: false
     property var desktopMenuScreen: null
@@ -442,6 +452,32 @@ ShellRoot {
     // An active close finishes before a newer launch takes the overlay.
     readonly property var dropletRequest: shell.closeRequest || shell.launchRequest
 
+    // Full-screen workspace overview (Expose), across monitors or on the focused one.
+    property bool overviewOpen: false
+    property var overviewScreen: null
+
+    function closeOverview() {
+        shell.overviewOpen = false
+    }
+
+    function toggleOverview(screen) {
+        if (shell.editMode)
+            return
+        var target = screen || shell.focusedScreen
+        if (shell.overviewOpen && (!screen || shell.overviewScreen === target)) {
+            shell.closeOverview()
+            return
+        }
+        shell.closeDockMenu()
+        shell.closeDesktopMenu()
+        shell.closePopup()
+        shell.launcherOpen = false
+        shell.sessionOpen = false
+        shell.clipboardOpen = false
+        shell.overviewScreen = target
+        shell.overviewOpen = true
+    }
+
     // Left click and Super: the full-screen launcher on that monitor (the
     // focused one without a screen); the popout is the right click.
     function toggleLauncher(screen, mode) {
@@ -457,6 +493,7 @@ ShellRoot {
         launcherScan.run(Commands.scanDesktop(), "")
         shell.closeDockMenu()
         shell.closePopup()
+        shell.closeOverview()
         shell.sessionOpen = false
         shell.launcherMode = ""
         shell.launcherMode = mode || ""
@@ -776,6 +813,7 @@ ShellRoot {
         var screen = shell.focusedScreen
         if (!screen)
             return
+        shell.closeOverview()
         shell.clipboardMode = mode || "history"
         if (shell.clipboardMode === "emoji")
             shell.ensureEmojis()
@@ -993,6 +1031,7 @@ ShellRoot {
             return
         shell.popupByHover = false
         shell.launcherOpen = false
+        shell.closeOverview()
         if (shell.keyboardOskOpen)
             shell.closeKeyboardOsk()
         // A fresh popup gets its full leave grace, not the one left over from
@@ -1082,6 +1121,7 @@ ShellRoot {
         shell.launcherOpen = false
         shell.sessionOpen = false
         shell.clipboardOpen = false
+        shell.closeOverview()
         shell.dockMenuApp = app
         shell.dockMenuScreen = screen
         shell.dockMenuRect = rect || Qt.rect(0, 0, 0, 0)
@@ -1125,6 +1165,11 @@ ShellRoot {
         editBusyGuard.restart()
     }
 
+    function markEditKey(key) {
+        if (shell.editMode && key)
+            shell.editTouchedKeys[String(key)] = true
+    }
+
     // The editor is modal: every other floating surface leaves first, and the
     // notification panel stays out of the way while it is open.
     function startDesktopEdit(screen, tab, element) {
@@ -1137,6 +1182,9 @@ ShellRoot {
         shell.launcherOpen = false
         shell.sessionOpen = false
         shell.clipboardOpen = false
+        shell.closeOverview()
+        shell.editSnapshot = StudioSession.cloneSnapshot(shell.prefs)
+        shell.editTouchedKeys = ({})
         shell.desktopEditLayout = shell.prefs.desktopLayout || "{}"
         shell.lockscreenEditLayout = shell.prefs.lockscreenLayout || "{}"
         shell.aodEditLayout = shell.prefs.aodLayout || "{}"
@@ -1154,6 +1202,29 @@ ShellRoot {
         shell.editTab = tab || "desktop"
         shell.editElement = element || ""
         shell.editMode = true
+    }
+
+    function confirmDesktopEdit() {
+        shell.editSnapshot = null
+        shell.editTouchedKeys = ({})
+        shell.stopDesktopEdit()
+    }
+
+    function cancelDesktopEdit() {
+        if (shell.editSnapshot) {
+            var restore = StudioSession.diffToRestore(shell.editSnapshot, shell.prefs, shell.editTouchedKeys)
+            for (var i = 0; i < restore.length; i++)
+                shell.setPref(restore[i].key, restore[i].value)
+            shell.desktopEditLayout = shell.editSnapshot.desktopLayout || "{}"
+            shell.lockscreenEditLayout = shell.editSnapshot.lockscreenLayout || "{}"
+            shell.aodEditLayout = shell.editSnapshot.aodLayout || "{}"
+            shell.barEditLayout = shell.editSnapshot.barLayout || ""
+            shell.panelEditLayout = shell.editSnapshot.panelLayout || ""
+            shell.barMonitorsEditLayout = shell.editSnapshot.barMonitors || "{}"
+        }
+        shell.editSnapshot = null
+        shell.editTouchedKeys = ({})
+        shell.stopDesktopEdit()
     }
 
     function stopDesktopEdit() {
@@ -1205,12 +1276,171 @@ ShellRoot {
     // Cancel returns to the full-screen menu only when the action came from it.
     property bool sessionFromMenu: false
     readonly property bool sessionAlertShown: Session.alertVisible(shell.sessionPending)
+    property bool locked: false
+    property bool lockAodActive: false
+    property bool displaysOff: false
+
+    // Per-monitor static-aware screensaver state.
+    property var screensaverState: ({})
+    property bool screensaverManual: false
+    property var monitorActivity: ({})
+    property int screensaverSeedCounter: 1
+    property int screensaverSampleIndex: 0
+    readonly property bool screensaverAnyActive: {
+        var keys = Object.keys(shell.screensaverState || {})
+        for (var i = 0; i < keys.length; i++) {
+            var entry = shell.screensaverState[keys[i]]
+            if (entry && entry.active)
+                return true
+        }
+        return false
+    }
+
+    function touchMonitor(name) {
+        if (!name)
+            return
+        var next = Object.assign({}, shell.monitorActivity)
+        next[name] = Date.now()
+        shell.monitorActivity = next
+        if (shell.screensaverState[name] && shell.screensaverState[name].active)
+            shell.wakeScreensaver(name)
+    }
+
+    function activateScreensaverEntry(outputName, style, seed, snapshotPath) {
+        var next = Object.assign({}, shell.screensaverState)
+        next[outputName] = {
+            active: true,
+            style: style,
+            seed: seed,
+            snapshot: snapshotPath || ""
+        }
+        shell.screensaverState = next
+    }
+
+    function queueScreensaverReset(outputName) {
+        if (!outputName)
+            return
+        if (screensaverResetProc.queue.indexOf(outputName) < 0)
+            screensaverResetProc.queue.push(outputName)
+        if (!screensaverResetProc.running)
+            shell.runNextScreensaverReset()
+    }
+
+    function runNextScreensaverReset() {
+        if (screensaverResetProc.running)
+            return
+        var next = screensaverResetProc.queue.shift()
+        if (!next)
+            return
+        screensaverResetProc.command = ["python3", "-m", "vitrail.screensaver", "reset", next]
+        screensaverResetProc.running = true
+    }
+
+    function runNextScreensaverSnapshot() {
+        if (screensaverSnapshotProc.running)
+            return
+        var job = screensaverSnapshotProc.queue.shift()
+        if (!job)
+            return
+        screensaverSnapshotProc.currentJob = job
+        screensaverSnapshotProc.outputText = ""
+        screensaverSnapshotProc.command = ["python3", "-m", "vitrail.screensaver", "snapshot", job.output]
+        screensaverSnapshotProc.running = true
+    }
+
+    function startScreensaverMonitor(outputName, styleOverride, manual) {
+        if (!outputName)
+            return
+        if (manual === true)
+            shell.screensaverManual = true
+        var seed = ++shell.screensaverSeedCounter
+        var resolved = ScreensaverJS.resolveStyle(styleOverride || shell.prefs.screensaverStyle || "asciiMorph", seed)
+        if (resolved === "rainPuddle") {
+            screensaverSnapshotProc.queue.push({ output: outputName, style: resolved, seed: seed })
+            shell.runNextScreensaverSnapshot()
+            return
+        }
+        shell.activateScreensaverEntry(outputName, resolved, seed, "")
+    }
+
+    function startScreensaverAll(styleOverride, manual) {
+        if (manual === true)
+            shell.screensaverManual = true
+        var screens = Quickshell.screens
+        for (var i = 0; i < screens.length; i++)
+            shell.startScreensaverMonitor(screens[i].name, styleOverride, manual)
+    }
+
+    function wakeScreensaver(outputName) {
+        var scope = shell.prefs.screensaverScope || "static"
+        var wasManual = shell.screensaverManual
+        var hadActive = shell.screensaverAnyActive
+        if (!hadActive) {
+            if (!outputName)
+                shell.screensaverManual = false
+            return
+        }
+        var nowMs = Date.now()
+        if (!outputName || scope === "all" || wasManual) {
+            var activeOutputs = Object.keys(shell.screensaverState || {})
+            var act = Object.assign({}, shell.monitorActivity)
+            for (var i = 0; i < activeOutputs.length; i++) {
+                act[activeOutputs[i]] = nowMs
+                shell.queueScreensaverReset(activeOutputs[i])
+            }
+            shell.monitorActivity = act
+            shell.screensaverState = ({})
+            shell.screensaverManual = false
+        } else {
+            var next = Object.assign({}, shell.screensaverState)
+            delete next[outputName]
+            shell.screensaverState = next
+            var nextAct = Object.assign({}, shell.monitorActivity)
+            nextAct[outputName] = nowMs
+            shell.monitorActivity = nextAct
+            shell.queueScreensaverReset(outputName)
+        }
+        if (!wasManual && shell.prefBool("screensaverLockOnWake", false) && !shell.screensaverAnyActive && !shell.locked)
+            shell.lockScreen(false)
+    }
+
+    onLockAodActiveChanged: {
+        if (sessionLockLayer.aodActive !== shell.lockAodActive)
+            sessionLockLayer.aodActive = shell.lockAodActive
+    }
+
+    function setDisplayPower(on) {
+        shell.displaysOff = !on
+        Hyprland.dispatch(Hyprl.setDpms(on))
+    }
+
+    function lockScreen(startInAod) {
+        shell.screensaverState = ({})
+        shell.screensaverManual = false
+        if (shell.editMode)
+            shell.cancelDesktopEdit()
+        shell.closePopup()
+        shell.closeDesktopMenu()
+        shell.closeDockMenu()
+        shell.closeOverview()
+        if (shell.keyboardOskOpen)
+            shell.closeKeyboardOsk()
+        shell.launcherOpen = false
+        shell.sessionOpen = false
+        shell.sessionPending = null
+        shell.sessionFromMenu = false
+        shell.notificationsOpen = false
+        shell.clipboardOpen = false
+        shell.lockAodActive = startInAod === true && shell.prefBool("aodEnabled", false)
+        shell.locked = true
+    }
 
     function toggleSession(screen) {
         if (shell.editMode)
             return
         shell.closePopup()
         shell.launcherOpen = false
+        shell.closeOverview()
         shell.sessionScreen = screen || shell.focusedScreen
         shell.sessionOpen = !shell.sessionOpen
     }
@@ -1288,6 +1518,10 @@ ShellRoot {
     }
 
     function executeSession(key) {
+        if (key === "lock") {
+            shell.lockScreen(false)
+            return
+        }
         var action = Session.find(key)
         shell.sessionPending = null
         shell.sessionOpen = false
@@ -1316,11 +1550,13 @@ ShellRoot {
     property string captureMode: "region"
     property var capture: ({})
     property var capturePending: null
+    property bool captureSessionAudio: false
 
     function openCapture(mode) {
         shell.closePopup()
         shell.captureMode = mode || "region"
         shell.capturePending = null
+        shell.captureSessionAudio = shell.prefBool("captureRecordAudio", false)
         // The panel was over the screen: let it finish closing first.
         captureSettle.restart()
     }
@@ -1368,6 +1604,7 @@ ShellRoot {
         shell.capturePending = ({
             action: action,
             text: text || "",
+            audio: shell.captureSessionAudio,
             geometry: Math.round(selection.w) + "x" + Math.round(selection.h)
                 + "+" + Math.round(selection.x) + "+" + Math.round(selection.y),
             rect: ({ x: Math.round(selection.x), y: Math.round(selection.y),
@@ -1397,7 +1634,8 @@ ShellRoot {
         }
         if (pending.action === "record") {
             captureRecord.exec(["python3", "-m", "vitrail.capture", "record", "start",
-                                "--geometry", pending.geometry])
+                                "--geometry", pending.geometry,
+                                pending.audio ? "--audio" : "--no-audio"])
             return
         }
         if (pending.action === "pin") {
@@ -1691,9 +1929,13 @@ ShellRoot {
             var document = JSON.parse(text)
             shell.recording = document.pid !== undefined
             shell.recordPath = document.path || ""
+            shell.recordStarted = shell.recording ? (Number(document.started) || 0) : 0
+            shell.recordAudio = shell.recording ? !!document.audio : false
         } catch (error) {
             shell.recording = false
             shell.recordPath = ""
+            shell.recordStarted = 0
+            shell.recordAudio = false
         }
     }
 
@@ -1813,6 +2055,7 @@ ShellRoot {
         return !!(monitor && monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen)
     }
     readonly property bool wallpaperExternallyHeld: Boolean(shell.activeMode && shell.activeMode.actions && shell.activeMode.actions.pauseWallpaper)
+        || (shell.locked && shell.prefBool("lockscreenVideoPause", true))
     readonly property bool holdFullscreen: shell.prefBool("wallpaperPauseFullscreen", true)
     readonly property bool fullscreenAnywhere: {
         var screens = Quickshell.screens
@@ -1969,7 +2212,7 @@ ShellRoot {
     DesktopData {
         id: desktopData
 
-        active: shell.desktopWidgetsActive
+        active: shell.desktopWidgetsActive || shell.locked
     }
 
     // The elements that show only while active (bar.ini `barActiveOnly`).
@@ -2458,6 +2701,8 @@ ShellRoot {
     // --- the window and its workspaces ---------------------------------------
     // The active toplevel names the title in the centre of the bar; its IPC
     // object carries the class Hyprland does not expose as a property.
+    readonly property string activeWindowAddress: Hyprland.activeToplevel
+                                                    ? String(Hyprland.activeToplevel.address || "") : ""
     readonly property string activeWindowTitle: Hyprland.activeToplevel
                                                   ? String(Hyprland.activeToplevel.title || "") : ""
     readonly property string activeWindowClass: {
@@ -2466,6 +2711,10 @@ ShellRoot {
             return ""
         var ipc = top.lastIpcObject || ({})
         return String(ipc["class"] || "")
+    }
+    function workspaceIcon(klass) {
+        var icon = Workspaces.iconFor(DesktopEntries.applications.values, klass)
+        return icon === "" ? "" : Quickshell.iconPath(icon, true)
     }
     readonly property var notificationAlerts: {
         var rev = toasts.alertRevision
@@ -3953,6 +4202,8 @@ ShellRoot {
     // A recording is running: its state file is written by vitrail-capture.
     property bool recording: false
     property string recordPath: ""
+    property real recordStarted: 0
+    property bool recordAudio: false
     // The monitor the settings window is editing, from the small file the
     // Monitors page writes (<cache>/system/monitor-edit.ini).
     property var monitorEdit: ({})
@@ -4042,7 +4293,7 @@ ShellRoot {
         }
     }
 
-    // The keybind cheatsheet (bin/vitrail-binds, Super+/).
+    // The keybind cheatsheet (bin/vitrail-binds, Ctrl+/ or Ctrl+KP_Divide).
     IpcHandler {
         target: "binds"
 
@@ -4076,6 +4327,23 @@ ShellRoot {
                 var gone = this.text.split("\n")
                 shell.hyprDialogs = shell.hyprDialogs.filter(function (dialog) { return gone.indexOf(dialog.id) < 0 })
             }
+        }
+    }
+
+    IpcHandler {
+        target: "overview"
+
+        function toggle(): void {
+            shell.toggleOverview(null)
+        }
+
+        function open(): void {
+            if (!shell.overviewOpen)
+                shell.toggleOverview(null)
+        }
+
+        function close(): void {
+            shell.closeOverview()
         }
     }
 
@@ -4379,6 +4647,11 @@ ShellRoot {
             item.ai = shell.prefBool("captureAi", true)
             item.languages = shell.prefs.ocrLanguages || ""
             item.detect = shell.prefBool("captureDetect", true)
+            item.recordAudio = shell.captureSessionAudio
+            item.recordAudioChanged.connect(function () {
+                if (overlayLoader.item)
+                    shell.captureSessionAudio = overlayLoader.item.recordAudio
+            })
             item.detectRequested.connect(shell.runDetect)
             item.inspect.connect(shell.runInspect)
             item.copyRequested.connect(shell.captureCopied)
@@ -4400,6 +4673,10 @@ ShellRoot {
 
         function cancel(): void {
             overlayLoader.active = false
+        }
+
+        function record(): void {
+            shell.toggleRecording()
         }
     }
 
@@ -4427,6 +4704,247 @@ ShellRoot {
         }
     }
 
+    IpcHandler {
+        target: "lock"
+
+        function lock(): void {
+            shell.lockScreen(false)
+        }
+
+        function aod(): void {
+            shell.lockScreen(true)
+        }
+
+        function status(): string {
+            return shell.locked ? (shell.lockAodActive ? "aod" : "locked") : "unlocked"
+        }
+    }
+
+    IpcHandler {
+        target: "screensaver"
+
+        function start(style: string): void {
+            shell.startScreensaverAll(style || "", true)
+        }
+
+        function startMonitor(output: string, style: string): void {
+            shell.startScreensaverMonitor(output, style || "", true)
+        }
+
+        function stop(): void {
+            shell.wakeScreensaver("")
+        }
+
+        function status(): string {
+            return JSON.stringify(shell.screensaverState)
+        }
+    }
+
+    IdleMonitor {
+        id: screensaverGlobalIdle
+
+        enabled: shell.prefBool("screensaverEnabled", false)
+                 && (shell.prefs.screensaverScope || "static") === "all"
+                 && !shell.locked && !shell.caffeineOn && !shell.fullscreenAnywhere
+                 && !shell.screensaverAnyActive
+        timeout: Math.max(30, shell.prefNumber("screensaverTimeout", 300))
+        respectInhibitors: true
+        onIsIdleChanged: {
+            if (isIdle)
+                shell.startScreensaverAll("", false)
+        }
+    }
+
+    IdleMonitor {
+        id: autoLockIdle
+
+        enabled: shell.prefBool("lockscreenAutoLock", false)
+                 && !shell.locked && !shell.caffeineOn && !shell.fullscreenAnywhere
+        timeout: Math.max(60, shell.prefNumber("lockscreenTimeout", 600))
+        respectInhibitors: true
+        onIsIdleChanged: {
+            if (isIdle)
+                shell.lockScreen(false)
+        }
+    }
+
+    IdleMonitor {
+        id: displayOffIdle
+
+        enabled: shell.prefBool("displayOffEnabled", false)
+                 && !shell.caffeineOn
+                 && (shell.locked || !shell.fullscreenAnywhere)
+        timeout: Math.max(60, shell.prefNumber("displayOffTimeout", 900))
+        respectInhibitors: !shell.locked
+        onIsIdleChanged: shell.setDisplayPower(!isIdle)
+    }
+
+    IdleMonitor {
+        id: idlePowerIdle
+
+        readonly property string action: String(shell.prefs.idlePowerAction || "none")
+        readonly property bool canRun: action !== "" && action !== "none" && (action !== "hibernate" || shell.canHibernate)
+
+        enabled: idlePowerIdle.canRun && !shell.caffeineOn && (shell.locked || !shell.fullscreenAnywhere)
+        timeout: Math.max(60, shell.prefNumber("idlePowerTimeout", 1800))
+        respectInhibitors: !shell.locked
+        onIsIdleChanged: {
+            if (!isIdle)
+                return
+            var cmd = LockJS.idlePowerCommand(idlePowerIdle.action)
+            if (cmd.length > 0) {
+                sessionRun.command = cmd
+                sessionRun.startDetached()
+            }
+        }
+    }
+
+    Process {
+        id: screensaverSnapshotProc
+
+        property var queue: []
+        property var currentJob: null
+        property string outputText: ""
+
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: screensaverSnapshotProc.outputText = this.text
+        }
+        onExited: function (exitCode) {
+            var job = screensaverSnapshotProc.currentJob
+            screensaverSnapshotProc.currentJob = null
+            if (job) {
+                var snapPath = ""
+                if (exitCode === 0) {
+                    try {
+                        var parsed = JSON.parse(screensaverSnapshotProc.outputText)
+                        if (parsed && typeof parsed.path === "string")
+                            snapPath = parsed.path
+                    } catch (e) {}
+                }
+                shell.activateScreensaverEntry(job.output, job.style, job.seed, snapPath)
+            }
+            Qt.callLater(shell.runNextScreensaverSnapshot)
+        }
+    }
+
+    Process {
+        id: screensaverResetProc
+
+        property var queue: []
+
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        onExited: Qt.callLater(shell.runNextScreensaverReset)
+    }
+
+    Process {
+        id: screensaverSampleProc
+
+        property string targetOutput: ""
+        property string outputText: ""
+
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: screensaverSampleProc.outputText = this.text
+        }
+        onExited: function (exitCode) {
+            var out = screensaverSampleProc.targetOutput
+            screensaverSampleProc.targetOutput = ""
+            if (!out || exitCode !== 0)
+                return
+            var doc = null
+            try {
+                doc = JSON.parse(screensaverSampleProc.outputText)
+            } catch (e) {
+                return
+            }
+            var nowMs = Date.now()
+            if (doc && doc.changed === true) {
+                var act = Object.assign({}, shell.monitorActivity)
+                act[out] = nowMs
+                shell.monitorActivity = act
+                return
+            }
+            var screens = Quickshell.screens
+            var targetScr = null
+            for (var i = 0; i < screens.length; i++) {
+                if (screens[i].name === out) {
+                    targetScr = screens[i]
+                    break
+                }
+            }
+            if (!targetScr)
+                return
+            var focusedName = shell.focusedScreen ? shell.focusedScreen.name : ""
+            var isActive = Boolean(shell.screensaverState[out] && shell.screensaverState[out].active)
+            var lastMs = shell.monitorActivity[out] !== undefined ? shell.monitorActivity[out] : nowMs
+            var timeoutMs = Math.max(30, shell.prefNumber("screensaverTimeout", 300)) * 1000
+            if (ScreensaverJS.shouldActivateStaticMonitor({
+                    enabled: shell.prefBool("screensaverEnabled", false),
+                    locked: shell.locked,
+                    inhibited: false,
+                    caffeine: shell.caffeineOn,
+                    fullscreen: shell.screenFullscreen(targetScr),
+                    focused: focusedName === out,
+                    pointerInside: false,
+                    active: isActive,
+                    lastActivityMs: lastMs
+                }, nowMs, timeoutMs)) {
+                shell.startScreensaverMonitor(out, "", false)
+            }
+        }
+    }
+
+    Timer {
+        id: screensaverSampleTimer
+
+        interval: 8000
+        repeat: true
+        running: shell.prefBool("screensaverEnabled", false)
+                 && (shell.prefs.screensaverScope || "static") === "static"
+                 && !shell.locked && !shell.caffeineOn
+        onTriggered: {
+            if (screensaverSampleProc.running)
+                return
+            var focusedName = shell.focusedScreen ? shell.focusedScreen.name : ""
+            var screens = Quickshell.screens
+            var candidates = []
+            var nowMs = Date.now()
+            var actChanged = false
+            var act = Object.assign({}, shell.monitorActivity)
+            for (var i = 0; i < screens.length; i++) {
+                var scr = screens[i]
+                var out = scr.name
+                if (out === focusedName) {
+                    if (act[out] !== nowMs) {
+                        act[out] = nowMs
+                        actChanged = true
+                    }
+                    continue
+                }
+                if (act[out] === undefined) {
+                    act[out] = nowMs
+                    actChanged = true
+                }
+                if (shell.screenFullscreen(scr))
+                    continue
+                if (shell.screensaverState[out] && shell.screensaverState[out].active)
+                    continue
+                candidates.push(out)
+            }
+            if (actChanged)
+                shell.monitorActivity = act
+            if (candidates.length === 0)
+                return
+            var chosen = candidates[shell.screensaverSampleIndex % candidates.length]
+            shell.screensaverSampleIndex = (shell.screensaverSampleIndex + 1) % candidates.length
+            screensaverSampleProc.targetOutput = chosen
+            screensaverSampleProc.outputText = ""
+            screensaverSampleProc.command = ["python3", "-m", "vitrail.screensaver", "sample", chosen]
+            screensaverSampleProc.running = true
+        }
+    }
+
     Process {
         id: paletteJson
 
@@ -4446,7 +4964,14 @@ ShellRoot {
     Connections {
         target: Hyprland
 
+        function onFocusedMonitorChanged() {
+            if (shell.focusedScreen)
+                shell.touchMonitor(shell.focusedScreen.name)
+        }
+
         function onActiveToplevelChanged() {
+            if (shell.focusedScreen)
+                shell.touchMonitor(shell.focusedScreen.name)
             if (shell.popupOpen && !shell.pointerInsidePopup())
                 shell.closePopup()
             var top = Hyprland.activeToplevel
@@ -4518,6 +5043,53 @@ ShellRoot {
         running: true
         repeat: true
         onTriggered: shell.now = new Date()
+    }
+
+    SessionLockLayer {
+        id: sessionLockLayer
+
+        locked: shell.locked
+        initialMonitor: shell.focusedScreen ? shell.focusedScreen.name : ""
+        onAodActiveChanged: {
+            if (shell.lockAodActive !== sessionLockLayer.aodActive)
+                shell.lockAodActive = sessionLockLayer.aodActive
+        }
+        strings: shell.strings
+        username: Quickshell.env("USER") || ""
+        language: shell.prefs.language || "en"
+        wallpaperFor: function (name) { return shell.wallpaperFor(name) }
+        lockscreenWallpaper: shell.prefs.lockscreenWallpaper || ""
+        syncWallpaper: shell.prefBool("lockscreenSyncWallpaper", true)
+        videoPaused: shell.prefBool("lockscreenVideoPause", true)
+        blurLevel: shell.prefNumber("lockscreenBlur", VitrailTokens.ranges.lockscreenBlur.value)
+        dimLevel: shell.prefNumber("lockscreenDim", VitrailTokens.ranges.lockscreenDim.value)
+        privacy: shell.prefBool("lockscreenPrivacy", false)
+        lockscreenLayout: shell.prefs.lockscreenLayout || ""
+        desktopLayout: shell.prefs.desktopLayout || ""
+        syncDesktop: shell.prefBool("lockscreenSyncDesktop", false)
+        syncMonitors: shell.prefBool("lockscreenSyncMonitors", true)
+        aodEnabled: shell.prefBool("aodEnabled", false)
+        aodLayout: shell.prefs.aodLayout || ""
+        aodSyncMonitors: shell.prefBool("aodSyncMonitors", true)
+        aodBrightness: shell.prefNumber("aodBrightness", VitrailTokens.ranges.aodBrightness.value)
+        aodPrivacy: shell.prefBool("aodPrivacy", true)
+        aodTimeout: Math.round(shell.prefNumber("aodTimeout", VitrailTokens.ranges.aodTimeout.value))
+        keyboardLayout: Keyboard.language(Keyboard.activeCode(shell.keyboards))
+        clock: shell.clockConfig
+        weather: desktopData.weather
+        resourcesData: desktopData.resources
+        timerEngine: focusTimers
+        mediaPlayer: shell.mprisPlayer
+        mediaPlayers: shell.mprisPlayers
+        mediaIndex: shell.mprisIndex
+        mediaStyle: shell.prefs.mediaStyle || "disc"
+        notes: shell.notes
+        imageSource: shell.wallpaperSource
+        onUnlocked: {
+            shell.locked = false
+            shell.lockAodActive = false
+        }
+        onPowerActionRequested: function (key) { shell.executeSession(key) }
     }
 
     Variants {
@@ -4718,11 +5290,9 @@ ShellRoot {
                         emptyMode: shell.prefs.workspacesEmpty || "number"
                         occupiedMode: shell.prefs.workspacesOccupied || "icon"
                         numerals: shell.prefs.workspacesNumerals || "arabic"
-                        iconProvider: function (klass) {
-                            var icon = Workspaces.iconFor(DesktopEntries.applications.values, klass)
-                            return icon === "" ? "" : Quickshell.iconPath(icon, true)
-                        }
+                        iconProvider: shell.workspaceIcon
                         onClicked: function (id) { Hyprland.dispatch(Hyprl.focusWorkspace(id)) }
+                        onOverviewRequested: shell.toggleOverview(monitor.modelData)
                         onHovered: function (item, on) { tooltips.hover(item, on) }
                     }
                 }
@@ -4821,14 +5391,15 @@ ShellRoot {
                 Component {
                     id: recordingWidget
 
-                    VitrailButton {
+                    RecordingButton {
                         id: recordingButton
 
-                        visible: shell.recording
-                        variant: "plain"
-                        tone: "error"
-                        icon: "stop_circle"
-                        property string tooltip: shell.t("bar.widget.recording")
+                        recording: shell.recording
+                        started: shell.recordStarted
+                        audio: shell.recordAudio
+                        recordPath: shell.recordPath
+                        vertical: bar.vertical
+                        strings: shell.strings
                         onClicked: shell.toggleRecording()
                         onHoveredChanged: tooltips.hover(recordingButton, hovered)
                     }
@@ -6051,13 +6622,21 @@ ShellRoot {
                     }
                     onWallpaperPicked: function (path) {
                         shell.beginHeavyEdit()
+                        for (var i = 0; i < StudioSession.WALLPAPER_KEYS.length; i++)
+                            shell.markEditKey(StudioSession.WALLPAPER_KEYS[i])
                         shell.pickWallpaper(path)
                     }
                     onLockscreenWallpaperPicked: function (path) {
+                        shell.markEditKey("lockscreenWallpaper")
                         shell.setPref("lockscreenWallpaper", String(path))
                     }
                     onPresetApplied: function (values) {
                         shell.beginHeavyEdit()
+                        if (values) {
+                            var keys = Object.keys(values)
+                            for (var i = 0; i < keys.length; i++)
+                                shell.markEditKey(keys[i])
+                        }
                         shell.applyLook(values)
                     }
                     bar: ({
@@ -6097,22 +6676,28 @@ ShellRoot {
                             if (text === "" || text === "{}")
                                 return
                             shell.barEditLayout = text
+                            shell.markEditKey("barLayout")
                             shell.setPref("barLayout", text)
                         } else if (surface === "panel") {
                             shell.panelEditLayout = text
+                            shell.markEditKey("panelLayout")
                             shell.setPref("panelLayout", text)
                         } else if (surface === "lockscreen") {
                             shell.lockscreenEditLayout = text
+                            shell.markEditKey("lockscreenLayout")
                             shell.setPref("lockscreenLayout", text)
                         } else if (surface === "aod") {
                             shell.aodEditLayout = text
+                            shell.markEditKey("aodLayout")
                             shell.setPref("aodLayout", text)
                         } else {
                             shell.desktopEditLayout = text
+                            shell.markEditKey("desktopLayout")
                             shell.setPref("desktopLayout", text)
                         }
                     }
                     onPrefChanged: function (key, value) {
+                        shell.markEditKey(key)
                         if (key === "barMonitors")
                             shell.barMonitorsEditLayout = String(value)
                         if (key === "appearance" || key === "colorScheme" || key === "colorContrast"
@@ -6122,7 +6707,8 @@ ShellRoot {
                             shell.beginHeavyEdit()
                         shell.setPref(key, String(value))
                     }
-                    onFinished: shell.stopDesktopEdit()
+                    onFinished: shell.confirmDesktopEdit()
+                    onCancelled: shell.cancelDesktopEdit()
                 }
 
                 // The desktop's right-click menu, above the editor it opens.
@@ -6163,7 +6749,7 @@ ShellRoot {
                     offset: bar.layout.face
                     opacityLevel: shell.barOpacity
                     popupOpen: shell.popupOpen || shell.launcherOpen || shell.sessionOpen
-                               || shell.sessionAlertShown
+                               || shell.sessionAlertShown || shell.overviewOpen
                 }
 
                 // Volume, microphone and brightness, on the edge opposite the
@@ -7671,6 +8257,45 @@ ShellRoot {
                     }
                 }
 
+                // Multi-monitor workspace overview (Expose).
+                WorkspaceOverviewLayer {
+                    id: overviewLayer
+
+                    screen: monitor.modelData
+                    open: shell.overviewOpen
+                    focused: shell.overviewOpen && shell.overviewScreen === monitor.modelData
+                    allMonitors: shell.prefBool("overviewAllMonitors", true)
+                    showEmpty: shell.prefBool("overviewShowEmpty", true)
+                    monitorName: monitor.modelData ? monitor.modelData.name : ""
+                    strings: shell.strings
+                    workspaces: shell.workspaceEntries
+                    windows: shell.overviewOpen
+                             ? OverviewJS.collectWindows(Hyprland.toplevels, shell.activeWindowAddress)
+                             : []
+                    activeWorkspaceId: monitor.hyprMonitor && monitor.hyprMonitor.activeWorkspace
+                                       ? Number(monitor.hyprMonitor.activeWorkspace.id) || (shell.activeWorkspaceId || 1)
+                                       : (shell.activeWorkspaceId || 1)
+                    maxWorkspaces: shell.prefNumber("workspacesMax",
+                                                    VitrailTokens.ranges.workspacesMax.value)
+                    numerals: shell.prefs.workspacesNumerals || "arabic"
+                    iconProvider: shell.workspaceIcon
+                    onWorkspaceActivated: function (id) {
+                        shell.closeOverview()
+                        Hyprland.dispatch(Hyprl.focusWorkspace(id))
+                    }
+                    onWindowActivated: function (address, workspaceId) {
+                        shell.closeOverview()
+                        Hyprland.dispatch(Hyprl.focusWindow(address))
+                    }
+                    onWindowMoved: function (address, workspaceId) {
+                        Hyprland.dispatch(Hyprl.moveWindowToWorkspace(address, workspaceId))
+                    }
+                    onWindowClosed: function (address) {
+                        Hyprland.dispatch(Hyprl.closeWindow(address))
+                    }
+                    onDismissed: shell.closeOverview()
+                }
+
                 // Session alerts and confirmations: a layer of their own, so
                 // they show with the menu closed (a popout action) and stay
                 // above the full-screen menu and every application. Created
@@ -7943,6 +8568,23 @@ ShellRoot {
                             WlrLayershell.namespace: "vitrail-reserve"
                         }
                     }
+                }
+
+                ScreensaverLayer {
+                    screen: monitor.modelData
+                    active: Boolean(shell.screensaverState[monitor.modelData.name] && shell.screensaverState[monitor.modelData.name].active)
+                    allMonitorsMode: (shell.prefs.screensaverScope || "static") === "all" || shell.screensaverManual
+                    style: (shell.screensaverState[monitor.modelData.name] && shell.screensaverState[monitor.modelData.name].style)
+                           || shell.prefs.screensaverStyle || "asciiMorph"
+                    seed: (shell.screensaverState[monitor.modelData.name] && shell.screensaverState[monitor.modelData.name].seed) || 1
+                    paletteMode: shell.prefs.screensaverPalette || "theme"
+                    speed: shell.prefNumber("screensaverSpeed", VitrailTokens.ranges.screensaverSpeed.value)
+                    showClock: shell.prefBool("screensaverShowClock", true)
+                    snapshotPath: (shell.screensaverState[monitor.modelData.name] && shell.screensaverState[monitor.modelData.name].snapshot) || ""
+                    wallpaperPath: shell.wallpaperFor(monitor.modelData.name)
+                    monoFont: shell.prefs.fontConsole || "monospace"
+                    strings: shell.strings
+                    onWakeRequested: shell.wakeScreensaver(monitor.modelData.name)
                 }
             }
         }

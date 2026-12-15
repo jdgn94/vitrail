@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens or closes the keybind cheatsheet (Super+=slash in the Lua config),
+# Opens or closes the keybind cheatsheet (Ctrl+/ or Ctrl+KP_Divide in the Lua config),
 # through the bar's IPC so the popup comes and goes like every other one.
 set -euo pipefail
 

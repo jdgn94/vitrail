@@ -110,6 +110,12 @@ TestCase {
     }
 
     Component {
+        id: cancelledSpyComponent
+
+        SignalSpy { signalName: "cancelled" }
+    }
+
+    Component {
         id: menuSpyComponent
 
         SignalSpy { signalName: "menuRequested" }
@@ -559,16 +565,46 @@ TestCase {
 
     function test_done_and_escape_both_close_the_editor() {
         var mode = makeMode({ active: true })
-        var spy = watch(finishedSpyComponent, mode)
+        var finishedSpy = watch(finishedSpyComponent, mode)
+        var cancelledSpy = watch(cancelledSpyComponent, mode)
         wait(20)
         mode.forceActiveFocus()
         wait(20)
+
+        var dialog = findChild(mode, "studioConfirmDialog")
+        verify(dialog !== null)
+        compare(dialog.open, false)
+
+        // Escape opens cancel confirmation modal; confirming emits cancelled
         keyPress(Qt.Key_Escape)
-        compare(spy.count, 1)
+        compare(mode.confirmMode, "cancel")
+        compare(dialog.open, true)
+        compare(dialog.mode, "cancel")
+        compare(cancelledSpy.count, 0)
+        compare(finishedSpy.count, 0)
+        tryCompare(dialog, "opacity", 1, 1000)
+
+        var acceptBtn = findChild(dialog, "studioConfirmAccept")
+        verify(acceptBtn !== null)
+        mouseClick(acceptBtn, acceptBtn.width / 2, acceptBtn.height / 2)
+        compare(cancelledSpy.count, 1)
+        compare(finishedSpy.count, 0)
+        compare(mode.confirmMode, "")
+
+        // Done button opens apply confirmation modal; confirming emits finished
         var done = findChild(mode, "desktopEditDone")
         verify(done !== null)
         mouseClick(done, done.width / 2, done.height / 2)
-        compare(spy.count, 2)
+        compare(mode.confirmMode, "apply")
+        compare(dialog.open, true)
+        compare(dialog.mode, "apply")
+        compare(finishedSpy.count, 0)
+        tryCompare(dialog, "opacity", 1, 1000)
+
+        mouseClick(acceptBtn, acceptBtn.width / 2, acceptBtn.height / 2)
+        compare(finishedSpy.count, 1)
+        compare(cancelledSpy.count, 1)
+        compare(mode.confirmMode, "")
     }
 
     function test_placed_clock_renders_live_preview_and_updates_style_in_editor() {

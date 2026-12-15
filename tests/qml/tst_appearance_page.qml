@@ -32,9 +32,16 @@ TestCase {
         property string wallpaper: ""
         property string wallpaperDir: ""
         property string lockscreenWallpaper: ""
+        property bool lockscreenSyncWallpaper: true
         property string wallpaperLight: ""
         property bool wallpaperSplit: false
         property string wallpaperLightSelection: ""
+        property bool screensaverEnabled: false
+        property string screensaverStyle: "asciiMorph"
+        property bool aodEnabled: false
+        property int aodTimeout: 15
+        property string activeModeManual: ""
+        property string systemModes: ""
     }
 
     Component {
@@ -61,7 +68,16 @@ TestCase {
                 "palette.contrast.low": "Low",
                 "palette.contrast.standard": "Standard",
                 "palette.contrast.high": "High",
-                "appearance.applying": "Applying colors…"
+                "appearance.applying": "Applying colors…",
+                "appearance.lockScreen": "Lock screen",
+                "appearance.lockScreen.same": "Same as the desktop. Click to pick another",
+                "bar.section.screensaver": "Screensaver",
+                "screensaver.style.asciiMorph": "ASCII Morph",
+                "screensaver.style.aurora": "Aurora",
+                "desktop.edit.tab.aod": "Always-On",
+                "section.modes": "Modes",
+                "fonts.design.off": "Off",
+                "modes.default.gaming": "Gaming"
             })
         }
     }
@@ -72,8 +88,18 @@ TestCase {
     }
 
     SignalSpy {
-        id: lightSpy
-        signalName: "openWallpaperLight"
+        id: lockSpy
+        signalName: "openLockscreen"
+    }
+
+    SignalSpy {
+        id: screensaverSpy
+        signalName: "openScreensaver"
+    }
+
+    SignalSpy {
+        id: aodSpy
+        signalName: "openAod"
     }
 
     function initTestCase() {
@@ -104,9 +130,16 @@ TestCase {
         store.wallpaper = ""
         store.wallpaperDir = ""
         store.lockscreenWallpaper = ""
+        store.lockscreenSyncWallpaper = true
         store.wallpaperLight = ""
         store.wallpaperSplit = false
         store.wallpaperLightSelection = ""
+        store.screensaverEnabled = false
+        store.screensaverStyle = "asciiMorph"
+        store.aodEnabled = false
+        store.aodTimeout = 15
+        store.activeModeManual = ""
+        store.systemModes = ""
     }
 
     function makePage(props) {
@@ -427,16 +460,150 @@ TestCase {
         tryCompare(page, "colorApplying", false, 500)
     }
 
-    function test_clicking_light_mode_card_enables_split_and_emits_open_wallpaper_light() {
+    function test_light_mode_card_removed() {
         var page = makePage()
-        lightSpy.target = page
-        lightSpy.clear()
+        compare(findChild(page, "lightModeCard"), null)
+    }
 
-        var card = findChild(page, "lightModeCard")
+    function test_quick_access_grid_equal_tiles_and_no_overlap() {
+        var page = makePage()
+        var lockCard = findChild(page, "lockscreenCard")
+        var ssCard = findChild(page, "screensaverCard")
+        var aodCard = findChild(page, "aodCard")
+        var modesCard = findChild(page, "modesCard")
+        verify(lockCard !== null)
+        verify(ssCard !== null)
+        verify(aodCard !== null)
+        verify(modesCard !== null)
+
+        verify(lockCard.width > 0 && lockCard.height > 0)
+        verify(Math.abs(lockCard.width - ssCard.width) <= 1)
+        verify(Math.abs(lockCard.width - aodCard.width) <= 1)
+        verify(Math.abs(lockCard.width - modesCard.width) <= 1)
+        verify(Math.abs(lockCard.height - ssCard.height) <= 1)
+        verify(Math.abs(lockCard.height - aodCard.height) <= 1)
+        verify(Math.abs(lockCard.height - modesCard.height) <= 1)
+
+        var pLock = lockCard.mapToItem(page, 0, 0)
+        var pSs = ssCard.mapToItem(page, 0, 0)
+        var pAod = aodCard.mapToItem(page, 0, 0)
+        var pModes = modesCard.mapToItem(page, 0, 0)
+
+        verify(pLock.x + lockCard.width <= pSs.x)
+        verify(pAod.x + aodCard.width <= pModes.x)
+        verify(pLock.y + lockCard.height <= pAod.y)
+        verify(pSs.y + ssCard.height <= pModes.y)
+    }
+
+    function test_lockscreen_card_emits_open_lockscreen() {
+        var page = makePage()
+        lockSpy.target = page
+        lockSpy.clear()
+
+        var card = findChild(page, "lockscreenCard")
         verify(card !== null)
         mouseClick(card)
 
-        compare(store.wallpaperSplit, true)
-        compare(lightSpy.count, 1)
+        compare(lockSpy.count, 1)
+    }
+
+    function test_lockscreen_card_subtitle_respects_sync_wallpaper() {
+        var page = makePage()
+        var card = findChild(page, "lockscreenCard")
+        var subtitle = findChild(page, "lockscreenSubtitle")
+        verify(card !== null)
+        verify(subtitle !== null)
+
+        compare(card.lockActive, false)
+        compare(subtitle.text, "Same as the desktop. Click to pick another")
+
+        store.lockscreenWallpaper = "/tmp/lock.png"
+        compare(card.lockActive, false)
+        compare(subtitle.text, "Same as the desktop. Click to pick another")
+
+        store.lockscreenSyncWallpaper = false
+        compare(card.lockActive, true)
+        compare(subtitle.text, "lock.png")
+
+        store.lockscreenWallpaper = ""
+        compare(card.lockActive, false)
+        compare(subtitle.text, "Same as the desktop. Click to pick another")
+    }
+
+    function test_screensaver_card_emits_and_reflects_state() {
+        var page = makePage()
+        screensaverSpy.target = page
+        screensaverSpy.clear()
+
+        var card = findChild(page, "screensaverCard")
+        var subtitle = findChild(page, "screensaverSubtitle")
+        verify(card !== null)
+        verify(subtitle !== null)
+
+        compare(card.tileActive, false)
+        compare(subtitle.text, "Off")
+
+        store.screensaverEnabled = true
+        compare(card.tileActive, true)
+        compare(subtitle.text, "ASCII Morph")
+
+        store.screensaverStyle = "aurora"
+        compare(subtitle.text, "Aurora")
+
+        mouseClick(card)
+        compare(screensaverSpy.count, 1)
+    }
+
+    function test_aod_card_emits_and_reflects_state() {
+        var page = makePage()
+        aodSpy.target = page
+        aodSpy.clear()
+
+        var card = findChild(page, "aodCard")
+        var subtitle = findChild(page, "aodSubtitle")
+        verify(card !== null)
+        verify(subtitle !== null)
+
+        compare(card.tileActive, false)
+        compare(subtitle.text, "Off")
+
+        store.aodEnabled = true
+        compare(card.tileActive, true)
+        compare(subtitle.text, "15 s")
+
+        store.aodTimeout = 120
+        compare(subtitle.text, "2 min")
+
+        mouseClick(card)
+        compare(aodSpy.count, 1)
+    }
+
+    function test_modes_card_emits_and_reflects_state() {
+        var page = makePage()
+        categorySpy.target = page
+        categorySpy.clear()
+
+        var card = findChild(page, "modesCard")
+        var subtitle = findChild(page, "modesSubtitle")
+        verify(card !== null)
+        verify(subtitle !== null)
+
+        compare(card.tileActive, false)
+        compare(subtitle.text, "Automatic")
+
+        store.activeModeManual = "gaming"
+        compare(card.tileActive, true)
+        compare(subtitle.text, "Gaming")
+
+        store.systemModes = JSON.stringify([
+            { id: "focus", name: "Deep Focus", icon: "bolt", enabled: true }
+        ])
+        store.activeModeManual = "focus"
+        compare(card.tileActive, true)
+        compare(subtitle.text, "Deep Focus")
+
+        mouseClick(card)
+        compare(categorySpy.count, 1)
+        compare(categorySpy.signalArguments[0][0], "modes")
     }
 }

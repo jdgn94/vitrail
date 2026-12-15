@@ -1,17 +1,17 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import QtQuick.Effects
 import QtQuick.Shapes
-import Qt.labs.folderlistmodel
 import "../../kit"
 import "../../kit/base"
 import "../../kit/composed"
 import "../../kit/shapes.js" as Shapes
 import "../../kit/themes.js" as Themes
+import "../../kit/modes.js" as Modes
+import "../../bar/lock/lock.js" as Lock
 
-// Colors & themes category: desktop, lock screen & light mode wallpapers at top,
+// Colors & themes category: desktop wallpaper & 2x2 quick-access grid at top,
 // colour schemes, curated themes, custom themes, system color & contrast, and surface tuning below.
 Item {
     id: page
@@ -31,7 +31,9 @@ Item {
     property bool colorApplyReading: false
 
     signal openCategory(string key)
-    signal openWallpaperLight()
+    signal openLockscreen()
+    signal openScreensaver()
+    signal openAod()
     signal refreshPalette()
 
     readonly property string activeTab: {
@@ -48,8 +50,6 @@ Item {
         page.dark
     )
     readonly property var summary: Themes.activeSummary(page.prefs, page.customThemes, page.t)
-    readonly property string library: (page.prefs && page.prefs.wallpaperDir)
-                                      || (page.configDir !== "" ? page.configDir + "/wallpapers" : "")
     readonly property var materialColors: [
         "#f44336", "#e91e63", "#9c27b0", "#673ab7", "#3f51b5", "#2196f3",
         "#03a9f4", "#00bcd4", "#009688", "#4caf50", "#8bc34a", "#cddc39",
@@ -115,6 +115,83 @@ Item {
         if (page.isVideo(text))
             return page.cacheDir !== "" ? "file://" + page.cacheDir + "/previews/videos/" + page.stemOf(text) + ".jpg" : ""
         return "file://" + text
+    }
+
+    function activeModeLabel() {
+        if (!page.prefs || !page.prefs.activeModeManual)
+            return ""
+        var target = String(page.prefs.activeModeManual)
+        var list = Modes.decode(page.prefs.systemModes || "")
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].id === target)
+                return Modes.displayName(list[i], page.t)
+        }
+        return target
+    }
+
+    function quickTileActive(key) {
+        if (!page.prefs)
+            return false
+        if (key === "lockscreen")
+            return Boolean(page.prefs.lockscreenSyncWallpaper === false && page.prefs.lockscreenWallpaper)
+        if (key === "screensaver")
+            return page.prefs.screensaverEnabled === true
+        if (key === "aod")
+            return page.prefs.aodEnabled === true
+        if (key === "modes")
+            return Boolean(page.prefs.activeModeManual && String(page.prefs.activeModeManual) !== "")
+        return false
+    }
+
+    function quickTileIcon(key) {
+        if (key === "lockscreen")
+            return "lock"
+        if (key === "screensaver")
+            return "auto_awesome"
+        if (key === "aod")
+            return "bedtime"
+        return "bolt"
+    }
+
+    function quickTileTitle(key) {
+        if (key === "lockscreen")
+            return page.t("appearance.lockScreen")
+        if (key === "screensaver")
+            return page.t("bar.section.screensaver")
+        if (key === "aod")
+            return page.t("desktop.edit.tab.aod")
+        return page.t("section.modes")
+    }
+
+    function quickTileSubtitle(key) {
+        var active = page.quickTileActive(key)
+        if (key === "lockscreen")
+            return active ? page.basename(page.prefs.lockscreenWallpaper) : page.t("appearance.lockScreen.same")
+        if (key === "screensaver") {
+            if (!active)
+                return page.t("fonts.design.off")
+            var style = (page.prefs && page.prefs.screensaverStyle) ? String(page.prefs.screensaverStyle) : "asciiMorph"
+            return page.t("screensaver.style." + style)
+        }
+        if (key === "aod") {
+            if (!active)
+                return page.t("fonts.design.off")
+            var timeout = (page.prefs && page.prefs.aodTimeout !== undefined)
+                          ? page.prefs.aodTimeout : VitrailTokens.ranges.aodTimeout.value
+            return Lock.formatPresetDuration(timeout, page.t)
+        }
+        return active ? page.activeModeLabel() : page.t("wallpaper.systemColor.auto")
+    }
+
+    function triggerQuickTile(key) {
+        if (key === "lockscreen")
+            page.openLockscreen()
+        else if (key === "screensaver")
+            page.openScreensaver()
+        else if (key === "aod")
+            page.openAod()
+        else
+            page.openCategory("modes")
     }
 
     function applyWallpaperScheme(key) {
@@ -302,15 +379,6 @@ Item {
                     colorApplyGrace.restart()
             }
         }
-    }
-
-    FolderListModel {
-        id: libraryImages
-
-        folder: page.library !== "" ? "file://" + page.library + "/images" : ""
-        nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"]
-        showDirs: false
-        sortField: FolderListModel.Name
     }
 
     Flickable {
@@ -530,205 +598,144 @@ Item {
                     }
                 }
 
-                // Right companion cards panel: Lock screen + Light mode wallpaper.
+                // Right companion quick-access 2x2 grid: Lock screen, Screensaver, AOD, Modes.
                 Rectangle {
+                    id: quickAccessCard
+
+                    readonly property real cornerRadius: VitrailTokens.radius * VitrailTokens.card.radiusFactor
+
                     Layout.fillWidth: true
                     Layout.preferredWidth: 10
                     Layout.preferredHeight: VitrailTokens.swatch.heroHeight
-                    radius: VitrailTokens.radius * VitrailTokens.card.radiusFactor
+                    radius: quickAccessCard.cornerRadius
                     color: VitrailTokens.solid("foreground", VitrailTokens.card.fillAlpha, page.palette.surfaceHigh)
                     border.width: 1
                     border.color: page.palette.outline
 
-                    ColumnLayout {
+                    GridLayout {
                         anchors.fill: parent
-                        spacing: 0
+                        columns: 2
+                        rows: 2
+                        rowSpacing: 1
+                        columnSpacing: 1
 
-                        Item {
-                            id: lockscreenCard
+                        Repeater {
+                            model: ["lockscreen", "screensaver", "aod", "modes"]
 
-                            objectName: "lockscreenCard"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
+                            Item {
+                                id: quickTile
 
-                            HoverHandler { id: lockHover }
+                                required property string modelData
+                                required property int index
 
-                            Rectangle {
-                                anchors.fill: parent
-                                topLeftRadius: VitrailTokens.radius * VitrailTokens.card.radiusFactor
-                                topRightRadius: VitrailTokens.radius * VitrailTokens.card.radiusFactor
-                                color: VitrailTokens.solid("primary", 0.08, page.palette.surfaceHigh)
-                                opacity: lockHover.hovered ? 1 : 0
+                                readonly property bool tileActive: page.quickTileActive(quickTile.modelData)
+                                readonly property bool lockActive: quickTile.modelData === "lockscreen" ? quickTile.tileActive : false
 
-                                Behavior on opacity {
-                                    NumberAnimation {
-                                        duration: VitrailTokens.duration("fast")
-                                        easing.type: Easing.OutCubic
-                                    }
-                                }
-                            }
+                                objectName: quickTile.modelData + "Card"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: 1
+                                Layout.preferredHeight: 1
 
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                width: parent.width - 2 * VitrailTokens.gap("md")
-                                spacing: VitrailTokens.gap("xs")
+                                HoverHandler { id: tileHover }
 
-                                Item {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    width: VitrailTokens.card.sectionBadge
-                                    height: VitrailTokens.card.sectionBadge
+                                Rectangle {
+                                    anchors.fill: parent
+                                    topLeftRadius: quickTile.index === 0 ? quickAccessCard.cornerRadius : 0
+                                    topRightRadius: quickTile.index === 1 ? quickAccessCard.cornerRadius : 0
+                                    bottomLeftRadius: quickTile.index === 2 ? quickAccessCard.cornerRadius : 0
+                                    bottomRightRadius: quickTile.index === 3 ? quickAccessCard.cornerRadius : 0
+                                    color: VitrailTokens.solid("primary", 0.08, page.palette.surfaceHigh)
+                                    opacity: tileHover.hovered ? 1 : 0
 
-                                    VitrailShape {
-                                        anchors.fill: parent
-                                        kind: "cookie9"
-                                        fill: VitrailTokens.solid(
-                                            "primary",
-                                            page.prefs && page.prefs.lockscreenWallpaper ? 0.28 : VitrailTokens.card.badgeAlpha,
-                                            page.palette.surfaceHigh
-                                        )
-                                    }
-
-                                    VitrailIcon {
-                                        anchors.centerIn: parent
-                                        icon: "lock"
-                                        pixelSize: VitrailTokens.size("subtitle")
-                                        color: page.palette.primary
+                                    Behavior on opacity {
+                                        NumberAnimation {
+                                            duration: VitrailTokens.duration("fast")
+                                            easing.type: Easing.OutCubic
+                                        }
                                     }
                                 }
 
-                                VitrailText {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    variant: "body"
-                                    font.weight: Font.Medium
-                                    color: page.palette.foreground
-                                    text: page.t("appearance.lockScreen")
-                                }
+                                ColumnLayout {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 2 * VitrailTokens.gap("sm")
+                                    spacing: VitrailTokens.gap("xs")
 
-                                VitrailText {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    variant: "label"
-                                    color: page.palette.muted
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                    text: page.prefs && page.prefs.lockscreenWallpaper
-                                          ? page.basename(page.prefs.lockscreenWallpaper)
-                                          : page.t("appearance.lockScreen.same")
-                                }
-                            }
+                                    Item {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        width: VitrailTokens.card.sectionBadge
+                                        height: VitrailTokens.card.sectionBadge
 
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: wallpaperPickPopup.open()
-                            }
-                        }
+                                        VitrailShape {
+                                            anchors.fill: parent
+                                            kind: "cookie9"
+                                            fill: VitrailTokens.solid(
+                                                "primary",
+                                                quickTile.tileActive ? 0.28 : VitrailTokens.card.badgeAlpha,
+                                                page.palette.surfaceHigh
+                                            )
+                                        }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: VitrailTokens.gap("md")
-                            Layout.rightMargin: VitrailTokens.gap("md")
-                            Layout.preferredHeight: 1
-                            color: page.palette.outline
-                        }
-
-                        Item {
-                            id: lightModeCard
-
-                            readonly property var lightList: page.prefs && page.prefs.wallpaperLightSelection
-                                ? String(page.prefs.wallpaperLightSelection).split("|").filter(function (p) { return p !== "" })
-                                : []
-                            readonly property bool lightActive: Boolean(
-                                page.prefs && page.prefs.wallpaperSplit
-                                && (page.prefs.wallpaperLight || lightModeCard.lightList.length > 0)
-                            )
-
-                            objectName: "lightModeCard"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            HoverHandler { id: lightHover }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                bottomLeftRadius: VitrailTokens.radius * VitrailTokens.card.radiusFactor
-                                bottomRightRadius: VitrailTokens.radius * VitrailTokens.card.radiusFactor
-                                color: VitrailTokens.solid("primary", 0.08, page.palette.surfaceHigh)
-                                opacity: lightHover.hovered ? 1 : 0
-
-                                Behavior on opacity {
-                                    NumberAnimation {
-                                        duration: VitrailTokens.duration("fast")
-                                        easing.type: Easing.OutCubic
-                                    }
-                                }
-                            }
-
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                width: parent.width - 2 * VitrailTokens.gap("md")
-                                spacing: VitrailTokens.gap("xs")
-
-                                Item {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    width: VitrailTokens.card.sectionBadge
-                                    height: VitrailTokens.card.sectionBadge
-
-                                    VitrailShape {
-                                        anchors.fill: parent
-                                        kind: "cookie9"
-                                        fill: VitrailTokens.solid(
-                                            "primary",
-                                            lightModeCard.lightActive ? 0.28 : VitrailTokens.card.badgeAlpha,
-                                            page.palette.surfaceHigh
-                                        )
+                                        VitrailIcon {
+                                            anchors.centerIn: parent
+                                            icon: page.quickTileIcon(quickTile.modelData)
+                                            pixelSize: VitrailTokens.size("subtitle")
+                                            color: page.palette.primary
+                                        }
                                     }
 
-                                    VitrailIcon {
-                                        anchors.centerIn: parent
-                                        icon: "light_mode"
-                                        pixelSize: VitrailTokens.size("subtitle")
-                                        color: page.palette.primary
+                                    VitrailText {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        variant: "body"
+                                        font.weight: Font.Medium
+                                        color: page.palette.foreground
+                                        maximumLineCount: 1
+                                        elide: Text.ElideRight
+                                        text: page.quickTileTitle(quickTile.modelData)
+                                    }
+
+                                    VitrailText {
+                                        objectName: quickTile.modelData + "Subtitle"
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        variant: "label"
+                                        color: page.palette.muted
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                        text: page.quickTileSubtitle(quickTile.modelData)
                                     }
                                 }
 
-                                VitrailText {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    variant: "body"
-                                    font.weight: Font.Medium
-                                    color: page.palette.foreground
-                                    text: page.t("appearance.lightMode")
-                                }
-
-                                VitrailText {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    variant: "label"
-                                    color: page.palette.muted
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                    text: page.prefs && page.prefs.wallpaperSplit && lightModeCard.lightList.length > 1
-                                          ? page.t("appearance.lightMode.count").replace("%1", lightModeCard.lightList.length)
-                                          : (page.prefs && page.prefs.wallpaperSplit && page.prefs.wallpaperLight
-                                             ? page.basename(page.prefs.wallpaperLight)
-                                             : page.t("appearance.lightMode.same"))
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (page.prefs)
-                                        page.prefs.wallpaperSplit = true
-                                    page.openWallpaperLight()
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: page.triggerQuickTile(quickTile.modelData)
                                 }
                             }
                         }
+                    }
+
+                    // Crisp 1px horizontal and vertical hairline dividers inside the 2x2 gaps.
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: VitrailTokens.gap("md")
+                        anchors.rightMargin: VitrailTokens.gap("md")
+                        height: 1
+                        color: page.palette.outline
+                    }
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.topMargin: VitrailTokens.gap("md")
+                        anchors.bottomMargin: VitrailTokens.gap("md")
+                        width: 1
+                        color: page.palette.outline
                     }
                 }
             }
@@ -1673,221 +1680,6 @@ Item {
                     }
                 }
             }
-        }
-    }
-
-    // Wallpaper picker popup for Lock screen.
-    Popup {
-        id: wallpaperPickPopup
-
-        function assignPath(path) {
-            if (!page.prefs)
-                return
-            page.prefs.lockscreenWallpaper = path
-            wallpaperPickPopup.close()
-        }
-
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        dim: false
-        padding: VitrailTokens.gap("lg")
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        width: Math.min(540, page.width - 2 * VitrailTokens.gap("lg"))
-        height: Math.min(460, contentItem.implicitHeight + 2 * wallpaperPickPopup.padding)
-
-        enter: Transition {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic }
-            NumberAnimation { property: "scale"; from: VitrailTokens.motion.smooth.scale; to: 1; duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic }
-        }
-
-        exit: Transition {
-            NumberAnimation { property: "opacity"; to: 0; duration: VitrailTokens.duration("fast") }
-        }
-
-        background: Rectangle {
-            radius: VitrailTokens.radius * VitrailTokens.card.radiusFactor
-            color: page.palette.surfaceHigh
-            border.width: 1
-            border.color: page.palette.outline
-        }
-
-        contentItem: ColumnLayout {
-            spacing: VitrailTokens.gap("md")
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: VitrailTokens.gap("md")
-
-                Item {
-                    width: VitrailTokens.card.sectionBadge
-                    height: VitrailTokens.card.sectionBadge
-
-                    VitrailShape {
-                        anchors.fill: parent
-                        kind: "cookie9"
-                        fill: VitrailTokens.solid("primary", VitrailTokens.card.badgeAlpha, page.palette.surfaceHigh)
-                    }
-
-                    VitrailIcon {
-                        anchors.centerIn: parent
-                        icon: "lock"
-                        pixelSize: VitrailTokens.size("subtitle")
-                        color: page.palette.primary
-                    }
-                }
-
-                VitrailText {
-                    Layout.fillWidth: true
-                    variant: "subtitle"
-                    font.weight: Font.DemiBold
-                    color: page.palette.foreground
-                    text: page.t("appearance.lockScreen")
-                }
-
-                VitrailButton {
-                    variant: "plain"
-                    tone: "secondary"
-                    size: "sm"
-                    icon: "close"
-                    onClicked: wallpaperPickPopup.close()
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                color: page.palette.outline
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: VitrailTokens.gap("sm")
-
-                VitrailButton {
-                    variant: "outlined"
-                    tone: "secondary"
-                    size: "sm"
-                    icon: "restart_alt"
-                    text: page.t("appearance.pick.useDesktop")
-                    onClicked: wallpaperPickPopup.assignPath("")
-                }
-
-                Item { Layout.fillWidth: true }
-
-                VitrailButton {
-                    variant: "tonal"
-                    tone: "primary"
-                    size: "sm"
-                    icon: "folder_open"
-                    text: page.t("appearance.pick.browse")
-                    onClicked: wallpaperFileDialog.open()
-                }
-            }
-
-            VitrailText {
-                visible: libraryImages.count === 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: 120
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
-                variant: "content"
-                color: page.palette.muted
-                wrapMode: Text.WordWrap
-                text: page.t("appearance.pick.empty")
-            }
-
-            GridView {
-                visible: libraryImages.count > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: 260
-                clip: true
-                cellWidth: Math.floor(width / 3)
-                cellHeight: 96
-                model: libraryImages
-
-                delegate: Item {
-                    id: pickCell
-
-                    required property string filePath
-                    required property string fileName
-
-                    readonly property bool chosen: Boolean(page.prefs
-                                                   && page.prefs.lockscreenWallpaper === pickCell.filePath)
-
-                    width: GridView.view.cellWidth
-                    height: GridView.view.cellHeight
-
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 4
-                        radius: VitrailTokens.radius * 0.7
-                        color: page.palette.surface
-                        border.width: pickCell.chosen ? 2 : 1
-                        border.color: pickCell.chosen ? page.palette.primary : page.palette.outline
-
-                        Item {
-                            id: pickArt
-
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            visible: false
-                            layer.enabled: true
-
-                            Image {
-                                anchors.fill: parent
-                                source: "file://" + pickCell.filePath
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                sourceSize: Qt.size(220, 140)
-                            }
-                        }
-
-                        MultiEffect {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            source: pickArt
-                            maskEnabled: true
-                            maskSource: pickMask
-                        }
-
-                        Item {
-                            id: pickMask
-
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            visible: false
-                            layer.enabled: true
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: VitrailTokens.radius * 0.6
-                                color: "black"
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: wallpaperPickPopup.assignPath(pickCell.filePath)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    FileDialog {
-        id: wallpaperFileDialog
-
-        title: page.t("appearance.pick.browse")
-        fileMode: FileDialog.OpenFile
-        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp)"]
-        onAccepted: {
-            var local = decodeURIComponent(String(wallpaperFileDialog.selectedFile).replace(/^file:\/\//, ""))
-            if (local !== "")
-                wallpaperPickPopup.assignPath(local)
         }
     }
 

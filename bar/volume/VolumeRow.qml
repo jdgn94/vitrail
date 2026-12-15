@@ -14,6 +14,7 @@ ColumnLayout {
     id: root
 
     property string name: ""
+    property string subtitle: ""
     // The app's icon file ("" draws `glyph`).
     property string iconSource: ""
     property string glyph: "volume_up"
@@ -108,11 +109,28 @@ ColumnLayout {
             }
         }
 
-        VitrailText {
+        ColumnLayout {
             Layout.fillWidth: true
-            variant: "body"
-            elide: Text.ElideRight
-            text: root.name
+            spacing: 0
+
+            VitrailText {
+                Layout.fillWidth: true
+                variant: "body"
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+                text: root.name
+            }
+
+            VitrailText {
+                objectName: "subtitle"
+
+                Layout.fillWidth: true
+                visible: root.subtitle !== ""
+                variant: "label"
+                opacity: 0.68
+                elide: Text.ElideRight
+                text: root.subtitle
+            }
         }
 
         VitrailButton {

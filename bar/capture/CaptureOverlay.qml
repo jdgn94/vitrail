@@ -56,6 +56,7 @@ Item {
     // Background detection of text and codes in the selection (preference
     // captureDetect); off, every action is offered.
     property bool detect: true
+    property bool recordAudio: false
 
     property var t: function (key) {
         return key
@@ -221,6 +222,10 @@ Item {
 
     function cycleTimer() {
         root.timer = root.timer === 0 ? 3 : root.timer === 3 ? 5 : 0
+    }
+
+    function toggleAudio() {
+        root.recordAudio = !root.recordAudio
     }
 
     function activate(action, text) {
@@ -823,6 +828,7 @@ Item {
                     detecting: root.detecting
                     hasText: root.found.text
                     hasCode: root.found.codes > 0
+                    recordAudio: root.recordAudio
                     onShot: root.activate("copy")
                     onSave: root.activate("save")
                     onEdit: root.activate("edit")
@@ -833,6 +839,7 @@ Item {
                     onPalette: root.startPalette()
                     onAsk: root.beginAsk(surface.record)
                     onRecord: root.activate("record")
+                    onAudioToggled: root.toggleAudio()
                     onTimerCycled: root.cycleTimer()
                     onWindowMode: root.toggleWindowMode()
                     onFullScreen: root.selectAll()

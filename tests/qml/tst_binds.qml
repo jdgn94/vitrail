@@ -33,6 +33,8 @@ TestCase {
         "binds.count": "%1 shortcuts",
         "binds.hint.navigate": "↑↓ Move",
         "binds.hint.close": "Esc Close",
+        "binds.group.all": "All",
+        "binds.group.other": "Other",
         "binds.group.window": "Windows",
         "binds.group.move": "Move windows",
         "binds.group.media": "Media"
@@ -166,5 +168,68 @@ TestCase {
         box.handleKey(escape)
         compare(escape.accepted, true)
         compare(dismissed.count, 1)
+    }
+
+    function test_group_of_extracts_lowercased_prefix_or_other() {
+        compare(Binds.groupOf(sample[0]), "window")
+        compare(Binds.groupOf({ description: "Window/close" }), "window")
+        compare(Binds.groupOf({ description: "killactive" }), "other")
+        compare(Binds.groupOf({ description: "" }), "other")
+        compare(Binds.groupOf({}), "other")
+    }
+
+    function test_groups_collects_counts_and_translates_in_encounter_order() {
+        var t = function (key) { return strings[key] === undefined ? key : strings[key] }
+        var extra = sample.concat([
+            { mods: "Ctrl", key: "Num /", dispatcher: "exec", arg: "", description: "window/shortcuts" },
+            { mods: "", key: "F1", dispatcher: "exec", arg: "", description: "custom_note" }
+        ])
+        var out = Binds.groups(extra, t)
+        compare(out.length, 5)
+        compare(out[0], { key: "all", label: "All", count: 5 })
+        compare(out[1], { key: "window", label: "Windows", count: 2 })
+        compare(out[2], { key: "move", label: "Move windows", count: 1 })
+        compare(out[3], { key: "media", label: "Media", count: 1 })
+        compare(out[4], { key: "other", label: "Other", count: 1 })
+    }
+
+    function test_filter_by_group_combines_group_and_query() {
+        compare(Binds.filterByGroup(sample, "all", "").length, 3)
+        compare(Binds.filterByGroup(sample, "", "close").length, 1)
+        compare(Binds.filterByGroup(sample, "window", "").length, 1)
+        compare(Binds.filterByGroup(sample, "window", "super").length, 1)
+        compare(Binds.filterByGroup(sample, "window", "media").length, 0)
+        compare(Binds.filterByGroup(sample, "media", "volume").length, 1)
+    }
+
+    function test_keys_of_splits_modifiers_and_key() {
+        compare(Binds.keysOf(sample[0]), ["Super", "Q"])
+        compare(Binds.keysOf(sample[1]), ["Super", "Shift", "←"])
+        compare(Binds.keysOf(sample[2]), ["Volume Up"])
+        compare(Binds.keysOf({ mods: "Ctrl+", key: "Num /" }), ["Ctrl", "Num /"])
+    }
+
+    function test_category_filter_changes_active_group_and_resets_selection() {
+        var box = make({ rows: sample, available: true })
+        compare(box.activeGroup, "all")
+        compare(box.filtered.length, 3)
+        var strip = findChild(box, "bindsGroups")
+        verify(strip)
+        verify(strip.visible)
+
+        box.move(2)
+        compare(box.current, 2)
+
+        var windowChip = findChild(box, "bindsGroup_window")
+        verify(windowChip)
+        mouseClick(windowChip)
+        compare(box.activeGroup, "window")
+        compare(box.filtered.length, 1)
+        compare(box.filtered[0].description, "window/close")
+        compare(box.current, 0)
+
+        box.activeGroup = "media"
+        compare(box.filtered.length, 1)
+        compare(box.filtered[0].description, "media/volume-up")
     }
 }

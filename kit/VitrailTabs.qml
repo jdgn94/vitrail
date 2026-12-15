@@ -20,6 +20,7 @@ Item {
     property var tabs: []
     property string current: ""
     property string variant: ""
+    property bool stretch: false
     property color foreground: VitrailTokens.color("foreground", "#e2e2e9")
     property color accent: VitrailTokens.color("primary", "#a8c7fa")
 
@@ -33,9 +34,22 @@ Item {
                                         ? items.itemAt(root.currentIndex) : null
     property bool settled: false
 
+    readonly property real naturalWidth: {
+        var sum = 0
+        var count = 0
+        for (var i = 0; i < row.children.length; i++) {
+            var child = row.children[i]
+            if (child.isTab === true) {
+                sum += child.implicitWidth
+                count++
+            }
+        }
+        return count > 0 ? sum + row.spacing * (count - 1) : 0
+    }
+
     implicitHeight: root.style.pill ? VitrailTokens.swatch.filterPill + 4 : 40
     // What the tabs need; the row scrolls when the control is narrower.
-    implicitWidth: row.implicitWidth
+    implicitWidth: root.stretch ? root.naturalWidth : row.implicitWidth
     // The scroll position, for a caller that draws its own affordance.
     readonly property real contentX: flick.contentX
     readonly property real contentWidth: row.width
@@ -111,7 +125,7 @@ Item {
         RowLayout {
             id: row
 
-            width: Math.max(implicitWidth, flick.width)
+            width: Math.max(root.stretch ? root.naturalWidth : implicitWidth, flick.width)
             height: flick.height
             spacing: root.style.pill ? VitrailTokens.gap("sm") : 22
 
@@ -127,9 +141,17 @@ Item {
                     required property var modelData
                     required property int index
 
+                    readonly property bool isTab: true
                     readonly property bool chosen: root.current === tab.modelData.key
 
                     Layout.fillHeight: !root.style.pill
+                    Layout.fillWidth: root.stretch
+                    Layout.minimumWidth: root.stretch ? tab.implicitWidth : -1
+                    Layout.preferredWidth: root.stretch
+                                           ? (flick.width > root.naturalWidth && root.tabs.length > 0
+                                              ? Math.max(tab.implicitWidth, (flick.width - row.spacing * (root.tabs.length - 1)) / root.tabs.length)
+                                              : tab.implicitWidth)
+                                           : -1
                     Layout.preferredHeight: root.style.pill ? VitrailTokens.swatch.filterPill : -1
                     Layout.alignment: Qt.AlignVCenter
                     implicitWidth: content.implicitWidth + (root.style.pill ? 2 * VitrailTokens.gap("md") : 0)
@@ -227,7 +249,10 @@ Item {
                 }
             }
 
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+                visible: !root.stretch
+            }
         }
 
         Rectangle {

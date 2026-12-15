@@ -158,4 +158,38 @@ BarElementSection {
             onToggled: function (value) { prefs.workspacesNotify = value }
         }
     }
+
+    VitrailSettingRow {
+        Layout.fillWidth: true
+        icon: "grid_view"
+        label: section.t("bar.workspaces.overviewShowEmpty")
+        description: section.t("bar.workspaces.overviewShowEmpty.help")
+        foreground: section.colors.foreground
+        muted: section.colors.muted
+
+        VitrailSwitch {
+            objectName: "overviewShowEmpty"
+            checked: section.prefs.overviewShowEmpty === undefined ? true : section.prefs.overviewShowEmpty === true
+            foreground: section.colors.foreground
+            accent: section.colors.primary
+            onToggled: function (value) { section.prefs.overviewShowEmpty = value }
+        }
+    }
+
+    VitrailSettingRow {
+        Layout.fillWidth: true
+        icon: "monitor"
+        label: section.t("bar.workspaces.overviewAllMonitors")
+        description: section.t("bar.workspaces.overviewAllMonitors.help")
+        foreground: section.colors.foreground
+        muted: section.colors.muted
+
+        VitrailSwitch {
+            objectName: "overviewAllMonitors"
+            checked: section.prefs.overviewAllMonitors === undefined ? true : section.prefs.overviewAllMonitors === true
+            foreground: section.colors.foreground
+            accent: section.colors.primary
+            onToggled: function (value) { section.prefs.overviewAllMonitors = value }
+        }
+    }
 }

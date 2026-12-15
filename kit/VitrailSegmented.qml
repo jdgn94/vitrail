@@ -33,8 +33,21 @@ Rectangle {
     readonly property real contentX: flick.contentX
     readonly property real contentWidth: row.width
 
+    readonly property real naturalWidth: {
+        var sum = 0
+        var count = 0
+        for (var i = 0; i < row.children.length; i++) {
+            var child = row.children[i]
+            if (child !== segments) {
+                sum += child.implicitWidth
+                count++
+            }
+        }
+        return count > 0 ? sum + row.spacing * (count - 1) : 0
+    }
+
     implicitHeight: 36
-    implicitWidth: row.implicitWidth + 8
+    implicitWidth: root.naturalWidth + 8
     radius: height / 2
     color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.08)
     border.width: 1
@@ -130,7 +143,7 @@ Rectangle {
             id: row
 
             y: 0
-            width: Math.max(implicitWidth, flick.width)
+            width: Math.max(root.naturalWidth, flick.width)
             height: flick.height
             spacing: 4
 
@@ -148,6 +161,11 @@ Rectangle {
                     readonly property color ink: segment.chosen ? root.accentInk : root.foreground
 
                     Layout.fillHeight: true
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: segment.implicitWidth
+                    Layout.preferredWidth: flick.width > root.naturalWidth && root.options.length > 0
+                                           ? Math.max(segment.implicitWidth, (flick.width - row.spacing * (root.options.length - 1)) / root.options.length)
+                                           : segment.implicitWidth
                     implicitWidth: content.implicitWidth + (label.text === "" ? 20 : 28)
 
                     Row {

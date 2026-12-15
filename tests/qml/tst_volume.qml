@@ -21,7 +21,9 @@ TestCase {
         "bar.volume.level": "%1%",
         "bar.volume.mutedAt": "Muted (%1%)",
         "bar.volume.unreadable": "Cannot read the audio server",
-        "bar.volume.noApps": "Nothing is playing"
+        "bar.volume.noApps": "Nothing is playing",
+        "bar.volume.inputApps": "Recording apps",
+        "bar.volume.recordFrom": "Record from"
     })
 
     function snapshot(volume, muted) {
@@ -35,6 +37,20 @@ TestCase {
                       { id: 11, serial: 111, app: "Player", name: "Song", icon: "", volume: 35, muted: false, corked: true, sink: 1 }],
             error: null
         }
+    }
+
+    function snapshotWithInputs(volume, muted) {
+        var data = snapshot(volume, muted)
+        data.sources = [
+            { id: 3, name: "mic", description: "Microphone", volume: 75, muted: false },
+            { id: 4, name: "usb_mic", description: "USB Mic", volume: 90, muted: false }
+        ]
+        data.defaultSource = data.sources[0]
+        data.inputStreams = [
+            { id: 20, serial: 210, app: "OBS", name: "Mic Input", icon: "", volume: 85, muted: false, corked: false, source: 3 },
+            { id: 21, serial: 211, app: "Discord", name: "Discord", icon: "", volume: 50, muted: true, corked: true, source: 4 }
+        ]
+        return data
     }
 
     Component {
@@ -128,6 +144,30 @@ TestCase {
         compare(Volume.moveArgs({ serial: 110 }, "headset"), ["move", "110", "headset"])
         compare(Volume.sinkName(snapshot(50, false), "2"), "headset")
         compare(Volume.sinkName(snapshot(50, false), "9"), "")
+    }
+
+    function test_input_stream_helpers_and_subtitle() {
+        var data = snapshotWithInputs(50, false)
+        compare(Volume.inputStreams(data, false).length, 2)
+        var activeInputs = Volume.inputStreams(data, true)
+        compare(activeInputs.length, 1)
+        compare(activeInputs[0].app, "OBS")
+        compare(Volume.inputStreams({}, true), [])
+
+        compare(Volume.streamSource({ source: 3 }), "3")
+        compare(Volume.streamSource({ source: null }), "")
+        compare(Volume.streamSource({}), "")
+
+        compare(Volume.sourceName(data, 4), "usb_mic")
+        compare(Volume.sourceName(data, "3"), "mic")
+        compare(Volume.sourceName(data, "99"), "")
+
+        compare(Volume.moveInputArgs({ serial: 210 }, "usb_mic"), ["move-input", "210", "usb_mic"])
+
+        compare(Volume.streamSubtitle({ app: "Firefox", name: "  Video  " }), "Video")
+        compare(Volume.streamSubtitle({ app: "Spotify", name: "spotify" }), "")
+        compare(Volume.streamSubtitle({ app: "OBS", name: "   " }), "")
+        compare(Volume.streamSubtitle({ app: "OBS" }), "")
     }
 
     // --- the button ----------------------------------------------------------
@@ -310,5 +350,53 @@ TestCase {
         panel.settingsRequested.connect(function () { asked++ })
         mouseClick(gear, gear.width / 2, gear.height / 2)
         compare(asked, 1)
+    }
+
+    function test_the_panel_lists_input_streams_and_controls_them() {
+        var panel = make(panelComponent)
+        panel.snapshot = snapshot(50, false)
+        var section = findChild(panel, "inputStreamsSection")
+        verify(section !== null)
+        compare(section.visible, false)
+        compare(panel.inputStreamIds, [])
+
+        panel.snapshot = snapshotWithInputs(50, false)
+        compare(section.visible, true)
+        compare(panel.inputStreamIds, ["20", "21"])
+
+        var ids = panel.inputStreamIds
+        panel.snapshot = snapshotWithInputs(52, false)
+        verify(panel.inputStreamIds === ids)
+
+        actions.target = panel
+        actions.clear()
+        var row = findChild(panel, "inputStream")
+        verify(row !== null)
+        compare(row.subtitle, "Mic Input")
+        var sub = findChild(row, "subtitle")
+        verify(sub !== null)
+        compare(sub.visible, true)
+        compare(sub.text, "Mic Input")
+
+        row.muteRequested()
+        compare(actions.signalArguments[0][0], ["mute", "20"])
+        row.volumeRequested(45)
+        compare(actions.signalArguments[1][0], ["volume", "20", "45"])
+        row.outputRequested("4")
+        compare(actions.signalArguments[2][0], ["move-input", "210", "usb_mic"])
+    }
+
+    function test_the_mic_slider_adjusts_default_source_volume() {
+        var panel = make(panelComponent)
+        panel.snapshot = snapshotWithInputs(50, false)
+        var micSlider = findChild(panel, "micSlider")
+        verify(micSlider !== null)
+        compare(micSlider.value, 75)
+
+        actions.target = panel
+        actions.clear()
+        micSlider.moved(60)
+        compare(actions.count, 1)
+        compare(actions.signalArguments[0][0], ["volume", "source", "60"])
     }
 }

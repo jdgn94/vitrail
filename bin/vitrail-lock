@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Locks the session through Vitrail's native ext-session-lock lockscreen,
+# falling back to hyprlock when the bar is not running.
+set -euo pipefail
+
+HERE="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+ACTION="lock"
+if [[ "${1:-}" == "--aod" ]]; then
+    ACTION="aod"
+fi
+
+if "${HERE}/vitrail-bar" ipc call lock "${ACTION}" >/dev/null 2>&1; then
+    exit 0
+fi
+exec hyprlock

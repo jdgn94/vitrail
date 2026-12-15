@@ -275,4 +275,28 @@ TestCase {
                    && narrow.currentItem.x >= narrow.contentX
         })
     }
+
+    function test_stretch_pills_fill_available_width_equally() {
+        var box = createTemporaryObject(pillsControl, testCase, {
+            width: 312,
+            stretch: true,
+            current: "look",
+            tabs: [
+                { key: "look", label: "Look", icon: "style" },
+                { key: "elements", label: "Elements", icon: "widgets" },
+                { key: "options", label: "Options", icon: "tune" }
+            ]
+        })
+        verify(box)
+        waitForRendering(box)
+        var t0 = findChild(box, "tab0")
+        var t1 = findChild(box, "tab1")
+        var t2 = findChild(box, "tab2")
+        verify(t0 !== null && t1 !== null && t2 !== null)
+        tryVerify(function () { return t0.width > 0 && t1.width > 0 && t2.width > 0 })
+        verify(Math.abs(t0.width - t1.width) <= 2 && Math.abs(t1.width - t2.width) <= 2,
+               "3 stretch tabs should have equal width, got " + t0.width + ", " + t1.width + ", " + t2.width)
+        verify(t0.width + t1.width + t2.width + 2 * VitrailTokens.gap("sm") >= box.width - 4,
+               "3 stretch tabs + gaps should fill width, got " + (t0.width + t1.width + t2.width + 2 * VitrailTokens.gap("sm")) + " vs " + box.width)
+    }
 }

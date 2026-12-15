@@ -16,7 +16,6 @@ Item {
     property bool synced: true
     property bool multiMonitor: false
     property bool snapEnabled: true
-    property bool previewMode: false
     property bool canUndo: false
     property bool canRedo: false
     property bool busy: false
@@ -25,18 +24,24 @@ Item {
     signal toolToggled(string tool)
     signal syncToggled(bool synced)
     signal snapToggled()
-    signal previewToggled()
     signal undoRequested()
     signal redoRequested()
+    signal cancelRequested()
     signal doneRequested()
 
     readonly property var surfaces: [
         { key: "desktop", icon: "desktop_windows", label: root.t("desktop.edit.surface.desktop") },
         { key: "lockscreen", icon: "lock", label: root.t("desktop.edit.surface.lockscreen") },
-        { key: "aod", icon: "bedtime", label: root.t("desktop.edit.tab.aod") }
+        { key: "aod", icon: "bedtime", label: root.t("desktop.edit.tab.aod") },
+        { key: "screensaver", icon: "auto_awesome", label: root.t("bar.section.screensaver") }
     ]
 
     readonly property var toolsForSurface: {
+        if (root.surface === "screensaver") {
+            return [
+                { key: "screensaver", icon: "auto_awesome", label: root.t("bar.section.screensaver") }
+            ]
+        }
         var widgetsTool = { key: "widgets", icon: "widgets", label: root.t("desktop.edit.palette") }
         var styleTool = { key: "style", icon: "palette", label: root.t("capture.editor.style") }
         if (root.surface === "desktop") {
@@ -196,7 +201,7 @@ Item {
                                            VitrailTokens.color("surface", "#111318"))
             }
 
-            // Zone 4: Snap, Preview, Undo, Redo, Done
+            // Zone 4: Snap, Undo, Redo, Cancel, Done
             RowLayout {
                 Layout.alignment: Qt.AlignVCenter
                 spacing: VitrailTokens.gap("xs")
@@ -210,17 +215,6 @@ Item {
                     icon: "grid_view"
                     enabled: !root.busy
                     onClicked: root.snapToggled()
-                }
-
-                VitrailButton {
-                    objectName: "studioPreviewBtn"
-                    Layout.alignment: Qt.AlignVCenter
-                    size: "sm"
-                    variant: root.previewMode ? "tonal" : "plain"
-                    tone: root.previewMode ? "primary" : "secondary"
-                    icon: root.previewMode ? "visibility_off" : "visibility"
-                    enabled: !root.busy
-                    onClicked: root.previewToggled()
                 }
 
                 VitrailButton {
@@ -243,6 +237,18 @@ Item {
                     icon: "redo"
                     enabled: root.canRedo && !root.busy
                     onClicked: root.redoRequested()
+                }
+
+                VitrailButton {
+                    objectName: "studioCancelBtn"
+                    Layout.alignment: Qt.AlignVCenter
+                    size: "sm"
+                    variant: "plain"
+                    tone: "secondary"
+                    icon: "close"
+                    text: root.t("desktop.edit.cancel")
+                    enabled: !root.busy
+                    onClicked: root.cancelRequested()
                 }
 
                 VitrailButton {

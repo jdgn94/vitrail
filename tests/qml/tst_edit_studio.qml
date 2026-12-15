@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../bar/desktop"
+import "../../bar/desktop/studioSession.js" as StudioSession
 import "../../bar/layouts.js" as Layouts
 import "../../kit"
 
@@ -63,7 +64,15 @@ TestCase {
                 notificationDnd: false,
                 panelSize: 384,
                 osdSize: "md",
-                osdKeys: true
+                osdKeys: true,
+                screensaverEnabled: false,
+                screensaverStyle: "asciiMorph",
+                screensaverScope: "static",
+                screensaverPalette: "theme",
+                screensaverTimeout: 300,
+                screensaverSpeed: 1.0,
+                screensaverShowClock: true,
+                screensaverLockOnWake: false
             })
             onSurfaceSelected: function (key) { surface = key }
             onTabSelected: function (key) { tab = key }
@@ -446,45 +455,129 @@ TestCase {
         compare(liveDock.y + liveDock.height, mode.height - VitrailTokens.gap("md"))
     }
 
-    function test_preview_mode_hides_edit_chrome_and_drawers() {
+    function test_preview_button_removed_and_space_does_not_hide_chrome() {
         var mode = makeMode()
         mode.addWidget("clock")
         waitForRendering(mode)
 
         var topBar = findChild(mode, "studioTopBar")
         var styleDrawer = findChild(mode, "studioStyleDrawer")
-        var liveBar = findChild(mode, "studioLiveBar")
-        var delBtn = findChild(mode, "desktopWidgetDelete")
-        var resizeHandle = findChild(mode, "desktopResizeHandle")
-        var inspector = findChild(mode, "desktopEditInspector")
-        var addBtn = findChild(mode, "desktopAddWidgetButton")
+        var cancelBtn = findChild(topBar, "studioCancelBtn")
+        var doneBtn = findChild(topBar, "studioDoneBtn")
+
+        verify(findChild(topBar, "studioPreviewBtn") === null)
+        verify(cancelBtn !== null)
+        verify(doneBtn !== null)
+        var cancelPos = cancelBtn.mapToItem(topBar, 0, 0)
+        var donePos = doneBtn.mapToItem(topBar, 0, 0)
+        verify(cancelPos.x + cancelBtn.width <= donePos.x)
 
         clickItem(findChild(topBar, "studioTool-style"))
         tryCompare(styleDrawer, "opacity", 1, 1000)
 
-        verify(topBar.visible)
-        verify(delBtn.visible)
-        verify(resizeHandle.visible)
-        verify(inspector.visible)
-        verify(addBtn.visible)
-        verify(findChild(liveBar, "studioStripAdd").visible)
-
-        clickItem(findChild(topBar, "studioPreviewBtn"))
-        verify(mode.previewMode)
-        tryCompare(styleDrawer, "visible", false, 1000)
-
-        verify(!topBar.visible)
-        verify(!delBtn.visible)
-        verify(!resizeHandle.visible)
-        verify(!inspector.visible)
-        verify(!addBtn.visible)
-        verify(!findChild(liveBar, "studioStripAdd").visible)
-
-        // Pressing Space exits previewMode cleanly
         mode.forceActiveFocus()
         keyPress(Qt.Key_Space)
-        verify(!mode.previewMode)
+        waitForRendering(mode)
+
         verify(topBar.visible)
+        verify(styleDrawer.visible)
+    }
+
+    function test_escape_and_confirm_modal_cancel_vs_apply_flow() {
+        var mode = makeMode()
+        var finishedSpy = watch(mode, "finished")
+        var cancelledSpy = watch(mode, "cancelled")
+
+        var topBar = findChild(mode, "studioTopBar")
+        var styleDrawer = findChild(mode, "studioStyleDrawer")
+        var dialog = findChild(mode, "studioConfirmDialog")
+        verify(dialog !== null)
+        compare(dialog.open, false)
+
+        // Open a right drawer (Style) and verify Escape still opens cancel confirmation
+        clickItem(findChild(topBar, "studioTool-style"))
+        tryCompare(styleDrawer, "opacity", 1, 1000)
+
+        mode.forceActiveFocus()
+        keyPress(Qt.Key_Escape)
+        compare(mode.confirmMode, "cancel")
+        compare(dialog.open, true)
+        compare(dialog.mode, "cancel")
+        compare(cancelledSpy.count, 0)
+        compare(finishedSpy.count, 0)
+        tryCompare(dialog, "opacity", 1, 1000)
+
+        // Pressing Escape again dismisses modal without closing Studio
+        keyPress(Qt.Key_Escape)
+        compare(mode.confirmMode, "")
+        compare(dialog.open, false)
+        compare(cancelledSpy.count, 0)
+        compare(finishedSpy.count, 0)
+
+        // Re-open cancel confirmation with Escape and accept -> emits cancelled() only
+        keyPress(Qt.Key_Escape)
+        compare(mode.confirmMode, "cancel")
+        tryCompare(dialog, "opacity", 1, 1000)
+        clickItem(findChild(dialog, "studioConfirmAccept"))
+        compare(cancelledSpy.count, 1)
+        compare(finishedSpy.count, 0)
+        compare(mode.confirmMode, "")
+
+        // Clicking Done opens apply confirmation; Keep editing keeps Studio open
+        clickItem(findChild(topBar, "studioDoneBtn"))
+        compare(mode.confirmMode, "apply")
+        compare(dialog.open, true)
+        compare(dialog.mode, "apply")
+        tryCompare(dialog, "opacity", 1, 1000)
+        clickItem(findChild(dialog, "studioConfirmBack"))
+        compare(mode.confirmMode, "")
+        compare(dialog.open, false)
+        compare(finishedSpy.count, 0)
+        compare(cancelledSpy.count, 1)
+
+        // Clicking Done again and accepting emits finished() only
+        clickItem(findChild(topBar, "studioDoneBtn"))
+        tryCompare(dialog, "opacity", 1, 1000)
+        clickItem(findChild(dialog, "studioConfirmAccept"))
+        compare(finishedSpy.count, 1)
+        compare(cancelledSpy.count, 1)
+        compare(mode.confirmMode, "")
+    }
+
+    function test_studio_session_snapshot_and_diff_restore() {
+        var original = {
+            appearance: "dark",
+            radius: 14,
+            barEdge: "left",
+            wallpaper: "/tmp/a.png"
+        }
+        var snap = StudioSession.cloneSnapshot(original)
+        compare(snap.appearance, "dark")
+        compare(snap.radius, "14")
+        compare(snap.barEdge, "left")
+        compare(snap.wallpaper, "/tmp/a.png")
+
+        original.appearance = "light"
+        compare(snap.appearance, "dark")
+
+        var currentPrefs = {
+            appearance: "light",          // modified
+            radius: "14",                 // untouched & unchanged
+            barEdge: "left",              // unchanged in currentPrefs, but marked touched
+            wallpaper: "/tmp/a.png",      // unchanged
+            extraKey: "addedValue"        // newly added during session
+        }
+        var touched = {
+            barEdge: true,
+            neverExisted: true
+        }
+        var diff = StudioSession.diffToRestore(snap, currentPrefs, touched)
+        compare(diff, [
+            { key: "appearance", value: "dark" },
+            { key: "barEdge", value: "left" },
+            { key: "extraKey", value: "" },
+            { key: "neverExisted", value: "" }
+        ])
     }
 
     function test_busy_lock_shows_global_overlay_and_blocks_edits() {
@@ -684,7 +777,8 @@ TestCase {
                 findChild(mode, "studioBarDrawer"),
                 findChild(mode, "studioDockDrawer"),
                 findChild(mode, "studioStyleDrawer"),
-                findChild(mode, "studioNotifOsdDrawer")
+                findChild(mode, "studioNotifOsdDrawer"),
+                findChild(mode, "studioScreensaverDrawer")
             ]
 
             var closedFrameGlobal = desktopFrame.mapToItem(mode, 0, 0)
@@ -730,5 +824,158 @@ TestCase {
                        spec.key + " overlaps right edge strips")
             }
         }
+    }
+
+    function clickSegment(seg, index) {
+        verify(seg !== null)
+        verify(seg.visible)
+        tryVerify(function () { return seg.width > 0 && seg.height > 0 }, 1000)
+        var flick = seg.children[0]
+        var row = flick.contentItem.children[1]
+        var items = []
+        for (var i = 0; i < row.children.length; i++) {
+            var child = row.children[i]
+            if (child && child.hasOwnProperty("modelData"))
+                items.push(child)
+        }
+        verify(index >= 0 && index < items.length)
+        var target = items[index]
+        if (flick.contentWidth > flick.width) {
+            var desiredX = flick.contentX
+            if (target.x < desiredX)
+                desiredX = target.x
+            else if (target.x + target.width > desiredX + flick.width)
+                desiredX = target.x + target.width - flick.width
+            desiredX = Math.max(0, Math.min(flick.contentWidth - flick.width, desiredX))
+            flick.contentX = desiredX
+            tryVerify(function () { return Math.abs(flick.contentX - desiredX) <= 1 }, 1000)
+        }
+        clickItem(target)
+    }
+
+    function scrollIntoView(scroller, item) {
+        verify(scroller !== null)
+        verify(item !== null)
+        var pos = item.mapToItem(scroller.contentItem, 0, 0)
+        var maxY = Math.max(0, scroller.contentHeight - scroller.height)
+        scroller.contentY = Math.max(0, Math.min(maxY, pos.y - Math.max(0, (scroller.height - item.height) / 2)))
+        waitForRendering(scroller)
+    }
+
+    function test_screensaver_surface_opens_drawer_and_updates_live_preview() {
+        var mode = makeMode()
+        var surfaceSpy = watch(mode, "surfaceSelected")
+        var prefSpy = watch(mode, "prefChanged")
+
+        var topBar = findChild(mode, "studioTopBar")
+        var desktopFrame = findChild(mode, "studioDesktopFrame")
+        var liveBar = findChild(mode, "studioLiveBar")
+        var liveDock = findChild(mode, "studioLiveDock")
+        var ssBtn = findChild(topBar, "studioSurface-screensaver")
+        verify(ssBtn !== null)
+
+        clickItem(ssBtn)
+        compare(surfaceSpy.count, 1)
+        compare(surfaceSpy.signalArguments[0][0], "screensaver")
+        compare(mode.surface, "screensaver")
+        compare(mode.studioTool, "screensaver")
+
+        var preview = findChild(mode, "studioScreensaverPreview")
+        var drawer = findChild(mode, "studioScreensaverDrawer")
+        verify(preview !== null)
+        verify(drawer !== null)
+
+        tryVerify(function () {
+            var pos = desktopFrame.mapToItem(mode, 0, 0)
+            return drawer.visible && drawer.opacity === 1
+                   && drawer.slideProgress === 1
+                   && pos.x + desktopFrame.width <= drawer.x
+        }, 1500)
+        waitForRendering(mode)
+
+        verify(!liveBar.visible)
+        verify(!liveDock.visible)
+        verify(preview.visible)
+        verify(preview.active)
+        compare(preview.style, "asciiMorph")
+        compare(preview.paletteMode, "theme")
+        compare(preview.speed, 1.0)
+        compare(preview.showClock, true)
+
+        var frameGlobal = desktopFrame.mapToItem(mode, 0, 0)
+        compare(drawer.width, 344)
+        verify(frameGlobal.x + desktopFrame.width <= drawer.x,
+               "screensaver canvas overlaps drawer")
+        verify(topBar.y + topBar.height <= drawer.y,
+               "topBar overlaps screensaver drawer")
+
+        var scroller = findChild(drawer, "studioScreensaverScroller")
+        verify(scroller !== null)
+
+        // Style tile click updates live preview & emits prefChanged
+        var rainTile = findChild(drawer, "studioScreensaverStyle-rainPuddle")
+        scrollIntoView(scroller, rainTile)
+        clickItem(rainTile)
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "screensaverStyle")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], "rainPuddle")
+        compare(preview.style, "rainPuddle")
+
+        // Color palette change updates live preview & emits prefChanged
+        var paletteSeg = findChild(drawer, "studioScreensaverPalette")
+        scrollIntoView(scroller, paletteSeg)
+        clickSegment(paletteSeg, 2)
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "screensaverPalette")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], "vivid")
+        compare(preview.paletteMode, "vivid")
+
+        // Enable switch emits prefChanged
+        var enableSwitch = findChild(drawer, "studioScreensaverEnabled")
+        scrollIntoView(scroller, enableSwitch)
+        clickItem(enableSwitch)
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "screensaverEnabled")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], true)
+
+        // Show clock switch emits prefChanged and updates preview
+        var showClockSwitch = findChild(drawer, "studioScreensaverShowClock")
+        scrollIntoView(scroller, showClockSwitch)
+        clickItem(showClockSwitch)
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "screensaverShowClock")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], false)
+        compare(preview.showClock, false)
+
+        // Monitor scope segmented control emits prefChanged
+        var scopeSeg = findChild(drawer, "studioScreensaverScope")
+        scrollIntoView(scroller, scopeSeg)
+        clickSegment(scopeSeg, 1)
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "screensaverScope")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], "all")
+        compare(topBar.synced, true)
+
+        // TopBar sync button toggles screensaverScope back to "static"
+        clickItem(findChild(topBar, "studioSyncBtn"))
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "screensaverScope")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], "static")
+        compare(topBar.synced, false)
+
+        // Lock on wake switch emits prefChanged
+        var lockOnWakeSwitch = findChild(drawer, "studioScreensaverLockOnWake")
+        scrollIntoView(scroller, lockOnWakeSwitch)
+        clickItem(lockOnWakeSwitch)
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "screensaverLockOnWake")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], true)
+
+        // Close button closes drawer; tool button re-opens it
+        clickItem(findChild(drawer, "studioScreensaverClose"))
+        compare(mode.studioTool, "")
+        tryCompare(drawer, "visible", false, 1000)
+
+        // Switching back to desktop hides preview and restores edge strips
+        clickItem(findChild(topBar, "studioSurface-desktop"))
+        compare(mode.surface, "desktop")
+        waitForRendering(mode)
+        verify(!preview.visible)
+        verify(!preview.active)
+        verify(liveBar.visible)
+        verify(liveDock.visible)
     }
 }

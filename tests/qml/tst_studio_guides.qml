@@ -31,6 +31,7 @@ TestCase {
                 "desktop.edit.tab.dock": "Dock",
                 "bar.widget.notifications": "Notifications",
                 "capture.editor.style": "Style",
+                "desktop.edit.cancel": "Cancel",
                 "desktop.edit.done": "Done"
             })
         }
@@ -57,8 +58,8 @@ TestCase {
     }
 
     Component {
-        id: previewSpyComponent
-        SignalSpy { signalName: "previewToggled" }
+        id: cancelSpyComponent
+        SignalSpy { signalName: "cancelRequested" }
     }
 
     Component {
@@ -293,19 +294,21 @@ TestCase {
         var toolSpy = watch(toolSpyComponent, bar)
         var syncSpy = watch(syncSpyComponent, bar)
         var snapSpy = watch(snapSpyComponent, bar)
-        var previewSpy = watch(previewSpyComponent, bar)
         var undoSpy = watch(undoSpyComponent, bar)
         var redoSpy = watch(redoSpyComponent, bar)
+        var cancelSpy = watch(cancelSpyComponent, bar)
         var doneSpy = watch(doneSpyComponent, bar)
 
         var lockBtn = findChild(bar, "studioSurface-lockscreen")
         var widgetsBtn = findChild(bar, "studioTool-widgets")
         var syncBtn = findChild(bar, "studioSyncBtn")
         var snapBtn = findChild(bar, "studioSnapBtn")
-        var previewBtn = findChild(bar, "studioPreviewBtn")
+        verify(findChild(bar, "studioPreviewBtn") === null)
         var undoBtn = findChild(bar, "studioUndoBtn")
         var redoBtn = findChild(bar, "studioRedoBtn")
+        var cancelBtn = findChild(bar, "studioCancelBtn")
         var doneBtn = findChild(bar, "studioDoneBtn")
+        verify(cancelBtn !== null)
 
         mouseClick(lockBtn, lockBtn.width / 2, lockBtn.height / 2)
         compare(surfaceSpy.count, 1)
@@ -322,34 +325,36 @@ TestCase {
         mouseClick(snapBtn, snapBtn.width / 2, snapBtn.height / 2)
         compare(snapSpy.count, 1)
 
-        mouseClick(previewBtn, previewBtn.width / 2, previewBtn.height / 2)
-        compare(previewSpy.count, 1)
-
         mouseClick(undoBtn, undoBtn.width / 2, undoBtn.height / 2)
         compare(undoSpy.count, 1)
 
         mouseClick(redoBtn, redoBtn.width / 2, redoBtn.height / 2)
         compare(redoSpy.count, 1)
 
+        mouseClick(cancelBtn, cancelBtn.width / 2, cancelBtn.height / 2)
+        compare(cancelSpy.count, 1)
+
         mouseClick(doneBtn, doneBtn.width / 2, doneBtn.height / 2)
         compare(doneSpy.count, 1)
 
-        // Busy disables tool, done, undo, redo, and utility buttons
+        // Busy disables tool, cancel, done, undo, redo, and utility buttons
         bar.busy = true
         wait(0)
         verify(!widgetsBtn.enabled)
+        verify(!cancelBtn.enabled)
         verify(!doneBtn.enabled)
         verify(!undoBtn.enabled)
         verify(!redoBtn.enabled)
         verify(!syncBtn.enabled)
         verify(!snapBtn.enabled)
-        verify(!previewBtn.enabled)
 
         mouseClick(widgetsBtn, widgetsBtn.width / 2, widgetsBtn.height / 2)
+        mouseClick(cancelBtn, cancelBtn.width / 2, cancelBtn.height / 2)
         mouseClick(doneBtn, doneBtn.width / 2, doneBtn.height / 2)
         mouseClick(undoBtn, undoBtn.width / 2, undoBtn.height / 2)
         mouseClick(redoBtn, redoBtn.width / 2, redoBtn.height / 2)
         compare(toolSpy.count, 1)
+        compare(cancelSpy.count, 1)
         compare(doneSpy.count, 1)
         compare(undoSpy.count, 1)
         compare(redoSpy.count, 1)

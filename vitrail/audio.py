@@ -45,6 +45,7 @@ SINK_CLASS = "Audio/Sink"
 SOURCE_CLASS = "Audio/Source"
 DEVICE_CLASS = "Audio/Device"
 STREAM_CLASS = "Stream/Output/Audio"
+INPUT_STREAM_CLASS = "Stream/Input/Audio"
 # The default metadata keys: the live choice first, the saved one as a fallback.
 DEFAULT_KEYS = {
     "default.audio.sink": "sink",
@@ -386,13 +387,14 @@ def _outputs(objects: list[dict], sinks: list[dict], default_sink: dict | None) 
     return entries
 
 
-def _stream(obj: dict) -> dict | None:
+def _stream(obj: dict, media_class: str = STREAM_CLASS) -> dict | None:
     if obj.get("type") != NODE:
         return None
     props = _props(obj)
-    if props.get("media.class") != STREAM_CLASS:
+    if props.get("media.class") != media_class:
         return None
     volume, muted = _volume_mute(obj)
+    target_key = "source" if media_class == INPUT_STREAM_CLASS else "sink"
     return {
         "id": obj.get("id"),
         "serial": _serial(obj, props),
@@ -404,7 +406,7 @@ def _stream(obj: dict) -> dict | None:
         "volume": volume,
         "muted": muted,
         "corked": bool(props.get("pulse.corked", False)),
-        "sink": None,
+        target_key: None,
     }
 
 
@@ -455,12 +457,29 @@ def _sink_targets(objects: list[dict], sinks: list[dict]) -> dict[int, int]:
     return targets
 
 
+def _source_targets(objects: list[dict], sources: list[dict]) -> dict[int, int]:
+    """Input stream node id -> its source's node id, from the link objects."""
+    ids = {entry["id"] for entry in sources}
+    targets: dict[int, int] = {}
+    for obj in objects:
+        if obj.get("type") != LINK:
+            continue
+        info = obj.get("info")
+        if not isinstance(info, dict):
+            continue
+        source, input_node = info.get("output-node-id"), info.get("input-node-id")
+        if isinstance(source, int) and isinstance(input_node, int) and source in ids:
+            targets.setdefault(input_node, source)
+    return targets
+
+
 def parse_dump(text: str) -> dict:
     """A `pw-dump` JSON document as the state the popup and the bar read.
 
     The shape is `defaultSink`, `defaultSource` (a device or null), the `sinks`
-    and `sources` lists, the playback `streams`, and `error` (null when the
-    graph could be read). A malformed document raises ValueError.
+    and `sources` lists, the playback `streams`, the capture `inputStreams`,
+    and `error` (null when the graph could be read). A malformed document raises
+    ValueError.
     """
     try:
         data = json.loads(text)
@@ -473,13 +492,19 @@ def parse_dump(text: str) -> dict:
     sinks = [entry for obj in objects if (entry := _device(obj, SINK_CLASS)) is not None]
     sources = [entry for obj in objects if (entry := _device(obj, SOURCE_CLASS)) is not None]
     targets = _sink_targets(objects, sinks)
+    source_targets = _source_targets(objects, sources)
     streams = []
+    input_streams = []
     for obj in objects:
         entry = _stream(obj)
-        if entry is None:
+        if entry is not None:
+            entry["sink"] = targets.get(entry["id"])
+            streams.append(entry)
             continue
-        entry["sink"] = targets.get(entry["id"])
-        streams.append(entry)
+        input_entry = _stream(obj, INPUT_STREAM_CLASS)
+        if input_entry is not None:
+            input_entry["source"] = source_targets.get(input_entry["id"])
+            input_streams.append(input_entry)
 
     defaults = _default_names(objects)
     by_name = {entry["name"]: entry for entry in sinks}
@@ -492,6 +517,7 @@ def parse_dump(text: str) -> dict:
         "sinks": sinks,
         "sources": sources,
         "streams": streams,
+        "inputStreams": input_streams,
         "outputs": _outputs(objects, sinks, default_sink),
         "error": None,
     }
@@ -504,6 +530,7 @@ def _empty(error: str) -> dict:
         "sinks": [],
         "sources": [],
         "streams": [],
+        "inputStreams": [],
         "outputs": [],
         "error": error,
     }
@@ -567,6 +594,14 @@ def move_stream(stream: int, sink: str, *, run: Runner = run_text) -> dict:
     if run(command) is None:
         return _unsupported("move-stream", "pactl", "libpulse")
     return {"ok": True, "action": "move-stream", "stream": stream, "sink": str(sink)}
+
+
+def move_input_stream(stream: int, source: str, *, run: Runner = run_text) -> dict:
+    """Move a recording stream to a source; `stream` is the stream's `serial`."""
+    command = ["pactl", "move-source-output", str(stream), str(source)]
+    if run(command) is None:
+        return _unsupported("move-input-stream", "pactl", "libpulse")
+    return {"ok": True, "action": "move-input-stream", "stream": stream, "source": str(source)}
 
 
 def _sink_for_device(dump_text: str, device: int, suffix: str) -> str | None:
@@ -643,6 +678,7 @@ def set_default(node: int, *, run: Runner = run_text) -> dict:
 USAGE = (
     "usage: audio state | volume <sink|source|id> <0-100|+n|-n> | mute <sink|source|id>"
     " | default <id> | move <stream-serial> <sink-name>"
+    " | move-input <stream-serial> <source-name>"
     " | output <device-id> <profile-index> <profile-name>"
 )
 TARGETS = {"sink": DEFAULT_SINK, "source": DEFAULT_SOURCE}
@@ -672,6 +708,8 @@ def act(args: list[str], run: Runner = run_text) -> dict | None:
         return set_default(int(args[1]), run=run)
     if len(args) == 3 and args[0] == "move" and args[1].isdecimal() and args[2]:
         return move_stream(int(args[1]), args[2], run=run)
+    if len(args) == 3 and args[0] == "move-input" and args[1].isdecimal() and args[2]:
+        return move_input_stream(int(args[1]), args[2], run=run)
     if len(args) == 4 and args[0] == "output" and args[1].isdecimal() and args[2].isdecimal() and args[3]:
         return set_output(int(args[1]), int(args[2]), args[3], run=run)
     return None

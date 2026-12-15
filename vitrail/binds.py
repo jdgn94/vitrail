@@ -60,6 +60,18 @@ KEY_NAMES = {
     "bracketleft": "[",
     "bracketright": "]",
     "print": "Print",
+    "KP_Divide": "Num /",
+    "kp_divide": "Num /",
+    "KP_Multiply": "Num *",
+    "kp_multiply": "Num *",
+    "KP_Subtract": "Num -",
+    "kp_subtract": "Num -",
+    "KP_Add": "Num +",
+    "kp_add": "Num +",
+    "KP_Enter": "Num Enter",
+    "kp_enter": "Num Enter",
+    "SUPER_L": "Super",
+    "Super_L": "Super",
     "mouse_down": "Wheel Down",
     "mouse_up": "Wheel Up",
     "mouse:272": "Left Click",
@@ -123,13 +135,15 @@ def _rows(data: list) -> list[dict]:
             continue
         dispatcher = str(item.get("dispatcher") or "")
         description = str(item.get("description") or "").strip() or dispatcher
-        rows.append({
-            "mods": mods_of(_mask(item.get("modmask"))),
-            "key": key,
-            "dispatcher": dispatcher,
-            "arg": str(item.get("arg") or ""),
-            "description": description,
-        })
+        rows.append(
+            {
+                "mods": mods_of(_mask(item.get("modmask"))),
+                "key": key,
+                "dispatcher": dispatcher,
+                "arg": str(item.get("arg") or ""),
+                "description": description,
+            }
+        )
     return rows
 
 
@@ -142,9 +156,7 @@ def rows(text: str) -> list[dict]:
 def run_text() -> str:
     """`hyprctl binds -j`, or no text when Hyprland is not there."""
     try:
-        answer = subprocess.run(
-            ["hyprctl", "binds", "-j"], capture_output=True, text=True, timeout=5, check=False
-        )
+        answer = subprocess.run(["hyprctl", "binds", "-j"], capture_output=True, text=True, timeout=5, check=False)
     except (OSError, subprocess.SubprocessError):
         return ""
     return answer.stdout if answer.returncode == 0 else ""

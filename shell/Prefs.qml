@@ -81,6 +81,8 @@ QtObject {
     property alias workspacesOccupied: barFile.workspacesOccupied
     property alias workspacesNumerals: barFile.workspacesNumerals
     property alias workspacesNotify: barFile.workspacesNotify
+    property alias overviewShowEmpty: barFile.overviewShowEmpty
+    property alias overviewAllMonitors: barFile.overviewAllMonitors
     property alias barKeyboard: barFile.barKeyboard
     property alias osdKeys: barFile.osdKeys
     property alias osdKeyTime: barFile.osdKeyTime
@@ -141,11 +143,26 @@ QtObject {
     property alias lockscreenBlur: barFile.lockscreenBlur
     property alias lockscreenDim: barFile.lockscreenDim
     property alias lockscreenPrivacy: barFile.lockscreenPrivacy
+    property alias lockscreenAutoLock: barFile.lockscreenAutoLock
+    property alias lockscreenTimeout: barFile.lockscreenTimeout
     property alias aodEnabled: barFile.aodEnabled
     property alias aodLayout: barFile.aodLayout
     property alias aodSyncMonitors: barFile.aodSyncMonitors
     property alias aodBrightness: barFile.aodBrightness
     property alias aodPrivacy: barFile.aodPrivacy
+    property alias aodTimeout: barFile.aodTimeout
+    property alias displayOffEnabled: barFile.displayOffEnabled
+    property alias displayOffTimeout: barFile.displayOffTimeout
+    property alias idlePowerAction: barFile.idlePowerAction
+    property alias idlePowerTimeout: barFile.idlePowerTimeout
+    property alias screensaverEnabled: barFile.screensaverEnabled
+    property alias screensaverStyle: barFile.screensaverStyle
+    property alias screensaverTimeout: barFile.screensaverTimeout
+    property alias screensaverScope: barFile.screensaverScope
+    property alias screensaverPalette: barFile.screensaverPalette
+    property alias screensaverSpeed: barFile.screensaverSpeed
+    property alias screensaverShowClock: barFile.screensaverShowClock
+    property alias screensaverLockOnWake: barFile.screensaverLockOnWake
     property alias soundOutputApps: soundFile.soundOutputApps
     property alias soundInputApps: soundFile.soundInputApps
     property alias soundFocusApps: soundFile.soundFocusApps
@@ -368,6 +385,8 @@ QtObject {
         property string workspacesOccupied: "icon"
         property string workspacesNumerals: "arabic"
         property bool workspacesNotify: true
+        property bool overviewShowEmpty: true
+        property bool overviewAllMonitors: true
         // The keyboard layout chip, with its switcher and on-screen keyboard.
         property bool barKeyboard: true
         // The OSD: whether keys show it, how long a key's slider stays, how far
@@ -475,12 +494,30 @@ QtObject {
         property int lockscreenBlur: VitrailTokens.ranges.lockscreenBlur.value
         property real lockscreenDim: VitrailTokens.ranges.lockscreenDim.value
         property bool lockscreenPrivacy: false
+        property bool lockscreenAutoLock: false
+        property int lockscreenTimeout: VitrailTokens.ranges.lockscreenTimeout.value
         // Always-On Display (AOD) widgets and behaviour (bar/layouts.js, bar/widgets.js).
         property bool aodEnabled: false
         property string aodLayout: ""
         property bool aodSyncMonitors: true
         property real aodBrightness: VitrailTokens.ranges.aodBrightness.value
         property bool aodPrivacy: true
+        property int aodTimeout: 15
+        // Display power-off (DPMS) after inactivity.
+        property bool displayOffEnabled: false
+        property int displayOffTimeout: VitrailTokens.ranges.displayOffTimeout.value
+        // Final PC power action after extended inactivity.
+        property string idlePowerAction: "none"
+        property int idlePowerTimeout: 1800
+        // Per-monitor static-aware screensaver.
+        property bool screensaverEnabled: false
+        property string screensaverStyle: "asciiMorph"
+        property int screensaverTimeout: VitrailTokens.ranges.screensaverTimeout.value
+        property string screensaverScope: "static"
+        property string screensaverPalette: "theme"
+        property real screensaverSpeed: VitrailTokens.ranges.screensaverSpeed.value
+        property bool screensaverShowClock: true
+        property bool screensaverLockOnWake: false
     }
 
     property Settings dockSettings: Settings {

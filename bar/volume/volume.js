@@ -79,6 +79,25 @@ function streams(snapshot, hideSilent) {
     })
 }
 
+// The recording streams the popup lists; `hideSilent` drops the paused ones.
+function inputStreams(snapshot, hideSilent) {
+    var list = (snapshot || ({})).inputStreams || []
+    return list.filter(function (stream) {
+        return !(hideSilent && silent(stream))
+    })
+}
+
+// Secondary label for a stream row when its stream name differs from the app name.
+function streamSubtitle(stream) {
+    if (!stream)
+        return ""
+    var title = String(stream.name || "").trim()
+    if (title === "")
+        return ""
+    var app = String(stream.app || "").trim().toLowerCase()
+    return title.toLowerCase() !== app ? title : ""
+}
+
 // The options of a device chooser: { key, label } for each device, the key
 // being its node id as text.
 function deviceOptions(devices) {
@@ -171,6 +190,21 @@ function sinkName(snapshot, id) {
     return ""
 }
 
+// The source a recording stream reads from (its id as text, "" when unknown).
+function streamSource(stream) {
+    return stream.source === null || stream.source === undefined ? "" : String(stream.source)
+}
+
+// The source's node name for an id: `pactl` moves a recording stream by name.
+function sourceName(snapshot, id) {
+    var list = (snapshot || ({})).sources || []
+    for (var i = 0; i < list.length; i++) {
+        if (String(list[i].id) === String(id))
+            return list[i].name
+    }
+    return ""
+}
+
 // The argument lists of `python3 -m vitrail.audio`, one process per action.
 // A target is "sink" (the default output), "source" (the default input) or a
 // node id.
@@ -197,4 +231,8 @@ function defaultArgs(id) {
 
 function moveArgs(stream, sinkNodeName) {
     return action("move", stream.serial, sinkNodeName)
+}
+
+function moveInputArgs(stream, sourceNodeName) {
+    return action("move-input", stream.serial, sourceNodeName)
 }

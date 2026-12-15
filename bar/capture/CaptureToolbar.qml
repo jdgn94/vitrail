@@ -27,6 +27,7 @@ Item {
     property bool detecting: false
     property bool hasText: false
     property bool hasCode: false
+    property bool recordAudio: false
 
     signal shot()
     signal save()
@@ -38,6 +39,7 @@ Item {
     signal palette()
     signal ask()
     signal record()
+    signal audioToggled()
     signal timerCycled()
     signal windowMode()
     signal fullScreen()
@@ -193,6 +195,16 @@ Item {
                 tone: "error"
                 highlighted: root.mode === "record"
                 onClicked: root.record()
+            }
+
+            Action {
+                objectName: "captureAudioToggle"
+                icon: root.recordAudio ? "mic" : "mic_off"
+                tooltip: root.t("capture.audio")
+                tooltipDetail: root.t(root.recordAudio ? "capture.audio.on" : "capture.audio.off")
+                highlighted: root.recordAudio
+                tone: "primary"
+                onClicked: root.audioToggled()
             }
 
             Action {

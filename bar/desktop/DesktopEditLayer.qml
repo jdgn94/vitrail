@@ -76,6 +76,7 @@ PanelWindow {
     signal layoutChanged(string surface, string text)
     signal prefChanged(string key, var value)
     signal finished()
+    signal cancelled()
     signal surfacePicked(string key)
     signal wallpaperPicked(string path)
     signal lockscreenWallpaperPicked(string path)
@@ -101,8 +102,19 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     // The editor is modal: Escape and its controls need the keyboard. The
     // OSD keeps its own surface above this one and never needs it.
-    WlrLayershell.keyboardFocus: root.focused ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.focused
+                                 ? WlrKeyboardFocus.Exclusive
+                                 : (root.active ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
     mask: Region { item: root.active ? editor : null }
+
+    onActiveChanged: {
+        if (root.active)
+            Qt.callLater(function () { if (root.active) editor.forceActiveFocus() })
+    }
+    onFocusedChanged: {
+        if (root.focused)
+            Qt.callLater(function () { if (root.active) editor.forceActiveFocus() })
+    }
 
     DesktopEditMode {
         id: editor
@@ -145,6 +157,7 @@ PanelWindow {
         onLayoutChanged: function (surface, text) { root.layoutChanged(surface, text) }
         onPrefChanged: function (key, value) { root.prefChanged(key, value) }
         onFinished: root.finished()
+        onCancelled: root.cancelled()
     }
 
     // The installed families, read once per opening; a missing fontconfig

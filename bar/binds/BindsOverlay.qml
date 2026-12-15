@@ -1,12 +1,14 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../kit"
 import "../kit/base"
 import "binds.js" as Binds
 
-// The keybind cheatsheet: a search field over the shortcuts Hyprland reports,
-// then the filtered list. The field keeps the keyboard: up and down move, Enter
-// does nothing, Escape closes. Only kit components draw it.
+// The keybind cheatsheet: a search field and category filter chips over the
+// shortcuts Hyprland reports, then the filtered list with keycap badges. The
+// field keeps the keyboard: up and down move, Enter does nothing, Escape
+// closes. Only kit components and tokens draw it.
 Item {
     id: root
 
@@ -16,14 +18,16 @@ Item {
     // False when hyprctl could not read Hyprland's binds.
     property bool available: true
     property alias query: field.text
+    property string activeGroup: "all"
     property int current: 0
 
     signal dismissed()
 
-    readonly property var filtered: Binds.filter(root.rows, root.query)
+    readonly property var groupOptions: Binds.groups(root.rows, root.t)
+    readonly property var filtered: Binds.filterByGroup(root.rows, root.activeGroup, root.query)
     readonly property real listMax: VitrailTokens.field.height.md * 7
 
-    implicitWidth: 460
+    implicitWidth: 520
     implicitHeight: body.implicitHeight
 
     function t(key) {
@@ -73,6 +77,10 @@ Item {
         root.current = 0
         list.positionViewAtBeginning()
     }
+    onActiveGroupChanged: {
+        root.current = 0
+        list.positionViewAtBeginning()
+    }
     onFilteredChanged: root.current = Math.min(root.current, Math.max(0, root.filtered.length - 1))
     onCurrentChanged: if (root.filtered.length > 0) list.positionViewAtIndex(root.current, ListView.Contain)
 
@@ -90,16 +98,37 @@ Item {
             Layout.fillWidth: true
             spacing: VitrailTokens.gap("sm")
 
-            VitrailText {
-                Layout.fillWidth: true
-                variant: "subtitle"
-                text: root.t("binds.title")
+            VitrailIcon {
+                Layout.alignment: Qt.AlignVCenter
+                icon: "keyboard"
+                tone: "primary"
             }
 
             VitrailText {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                variant: "subtitle"
+                font.weight: Font.DemiBold
+                text: root.t("binds.title")
+            }
+
+            Rectangle {
                 visible: root.available
-                variant: "label"
-                text: root.t("binds.count").arg(root.rows.length)
+                Layout.alignment: Qt.AlignVCenter
+                implicitHeight: VitrailTokens.popup.pillHeight
+                implicitWidth: countBadgeText.implicitWidth + 2 * VitrailTokens.popup.pillPadX
+                radius: height / 2
+                color: VitrailTokens.solid("primary", VitrailTokens.popup.badgeAlpha)
+
+                VitrailText {
+                    id: countBadgeText
+
+                    anchors.centerIn: parent
+                    variant: "label"
+                    font.weight: Font.DemiBold
+                    color: VitrailTokens.color("primary")
+                    text: root.t("binds.count").arg(root.filtered.length)
+                }
             }
         }
 
@@ -111,6 +140,77 @@ Item {
             leadingIcon: "search"
             placeholder: root.t("binds.search")
             onKeyPressed: function (event) { root.handleKey(event) }
+        }
+
+        Flickable {
+            id: groupStrip
+
+            objectName: "bindsGroups"
+            Layout.fillWidth: true
+            Layout.preferredHeight: groupRow.implicitHeight
+            visible: root.available && root.groupOptions.length > 2
+            clip: true
+            contentWidth: groupRow.implicitWidth
+            contentHeight: groupRow.implicitHeight
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+
+            RowLayout {
+                id: groupRow
+
+                spacing: VitrailTokens.gap("xs")
+
+                Repeater {
+                    model: root.groupOptions
+
+                    delegate: Rectangle {
+                        id: chip
+
+                        required property var modelData
+                        readonly property bool active: root.activeGroup === chip.modelData.key
+
+                        objectName: "bindsGroup_" + chip.modelData.key
+                        implicitWidth: chipText.implicitWidth + 2 * VitrailTokens.gap("md")
+                        implicitHeight: chipText.implicitHeight + VitrailTokens.gap("sm")
+                        radius: height / 2
+                        color: chip.active
+                               ? VitrailTokens.color("primary")
+                               : (chipMouse.containsMouse
+                                  ? VitrailTokens.solid("foreground", 0.14)
+                                  : VitrailTokens.solid("foreground", 0.08))
+                        border.width: chip.active ? 0 : 1
+                        border.color: VitrailTokens.solid("foreground", 0.14)
+
+                        Behavior on color {
+                            ColorAnimation { duration: VitrailTokens.duration("fast") }
+                        }
+
+                        VitrailText {
+                            id: chipText
+
+                            anchors.centerIn: parent
+                            variant: "label"
+                            font.weight: chip.active ? Font.DemiBold : Font.Medium
+                            color: chip.active
+                                   ? VitrailTokens.color("accentForeground")
+                                   : VitrailTokens.color("foreground")
+                            text: chip.modelData.label + " (" + chip.modelData.count + ")"
+                        }
+
+                        MouseArea {
+                            id: chipMouse
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.activeGroup = chip.modelData.key
+                                root.current = 0
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         VitrailText {
@@ -159,13 +259,13 @@ Item {
                 implicitHeight: Math.max(line.implicitHeight + 2 * VitrailTokens.gap("sm"),
                                         VitrailTokens.field.height.sm)
 
-                VitrailSurface {
+                Rectangle {
                     anchors.fill: parent
                     visible: row.selected
-                    style: VitrailTokens.surfaceMode
-                    tint: VitrailTokens.color("primary")
-                    opacityLevel: VitrailTokens.opacity * 0.2
-                    radius: VitrailTokens.radius / 2
+                    radius: Math.round(VitrailTokens.radius * 0.65)
+                    color: VitrailTokens.solid("primary", 0.14)
+                    border.width: 1
+                    border.color: VitrailTokens.solid("primary", 0.34)
                 }
 
                 HoverHandler {
@@ -182,18 +282,56 @@ Item {
                     anchors.rightMargin: VitrailTokens.gap("sm")
                     spacing: VitrailTokens.gap("md")
 
-                    VitrailText {
-                        Layout.preferredWidth: Math.max(VitrailTokens.size("body") * 10,
-                                                        VitrailTokens.field.height.md * 2)
-                        variant: "body"
-                        font.weight: Font.DemiBold
-                        color: row.selected ? VitrailTokens.color("primary") : VitrailTokens.color("foreground")
-                        elide: Text.ElideRight
-                        text: Binds.combo(row.modelData)
+                    Item {
+                        Layout.preferredWidth: Math.max(185, keysRow.implicitWidth)
+                        Layout.minimumWidth: 185
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitHeight: keysRow.implicitHeight
+
+                        Row {
+                            id: keysRow
+
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: VitrailTokens.gap("xs")
+
+                            Repeater {
+                                model: Binds.keysOf(row.modelData)
+
+                                delegate: Rectangle {
+                                    id: keycap
+
+                                    required property string modelData
+
+                                    implicitWidth: capLabel.implicitWidth + 2 * VitrailTokens.gap("sm")
+                                    implicitHeight: capLabel.implicitHeight + VitrailTokens.gap("xs")
+                                    radius: Math.round(VitrailTokens.radius * 0.45)
+                                    color: row.selected
+                                           ? VitrailTokens.solid("primary", 0.22)
+                                           : VitrailTokens.solid("foreground", 0.10)
+                                    border.width: 1
+                                    border.color: row.selected
+                                                  ? VitrailTokens.solid("primary", 0.48)
+                                                  : VitrailTokens.solid("foreground", 0.18)
+
+                                    VitrailText {
+                                        id: capLabel
+
+                                        anchors.centerIn: parent
+                                        variant: "label"
+                                        font.weight: Font.DemiBold
+                                        color: row.selected
+                                               ? VitrailTokens.color("primary")
+                                               : VitrailTokens.color("foreground")
+                                        text: keycap.modelData
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     VitrailText {
                         Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
                         variant: "content"
                         color: row.selected ? VitrailTokens.color("primary") : VitrailTokens.color("foreground")
                         elide: Text.ElideRight

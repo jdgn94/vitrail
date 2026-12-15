@@ -166,7 +166,7 @@ Rectangle {
             RowLayout {
                 id: trailingRow
 
-                Layout.alignment: Qt.AlignTop
+                Layout.alignment: Qt.AlignVCenter
                 visible: trailingRow.children.length > 0
                 spacing: VitrailTokens.gap("sm")
             }

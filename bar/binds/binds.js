@@ -62,6 +62,66 @@ function label(row, t) {
     return known + " · " + title(text.slice(slash + 1))
 }
 
+// Group prefix before "/" (lowercased), or "other" when none.
+function groupOf(row) {
+    var text = String((row && row.description) || "")
+    var slash = text.indexOf("/")
+    if (slash <= 0)
+        return "other"
+    return text.slice(0, slash).toLowerCase()
+}
+
+// Group filter options in encounter order: [{ key, label, count }, ...].
+function groups(rows, t) {
+    var list = rows && rows.length !== undefined ? rows : []
+    var translate = function (key, fallback) {
+        var value = t ? t(key) : key
+        return value === key ? fallback : value
+    }
+    var out = [{ key: "all", label: translate("binds.group.all", "All"), count: list.length }]
+    var seen = {}
+    for (var i = 0; i < list.length; i++) {
+        var key = groupOf(list[i])
+        if (!seen[key]) {
+            seen[key] = {
+                key: key,
+                label: translate("binds.group." + key, title(key)),
+                count: 0
+            }
+            out.push(seen[key])
+        }
+        seen[key].count += 1
+    }
+    return out
+}
+
+// Filter rows by active group (when not "all"), then by search query.
+function filterByGroup(rows, group, query) {
+    var list = rows && rows.length !== undefined ? rows : []
+    if (group && group !== "all") {
+        var grouped = []
+        for (var i = 0; i < list.length; i++) {
+            if (groupOf(list[i]) === group)
+                grouped.push(list[i])
+        }
+        list = grouped
+    }
+    return filter(list, query)
+}
+
+// Individual keycap strings for a row: modifiers split on "+" plus the key.
+function keysOf(row) {
+    if (!row)
+        return []
+    var parts = row.mods ? String(row.mods).split("+").concat([String(row.key || "")]) : [String(row.key || "")]
+    var out = []
+    for (var i = 0; i < parts.length; i++) {
+        if (parts[i] !== "")
+            out.push(parts[i])
+    }
+    return out
+}
+
 // `python3 -m vitrail.binds state`, or a broken answer, as the host expects.
 function parseState(text) {
     try {

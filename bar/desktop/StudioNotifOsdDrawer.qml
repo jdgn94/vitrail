@@ -165,7 +165,7 @@ Rectangle {
 
             VitrailButton {
                 objectName: "studioNotifClose"
-                variant: "text"
+                variant: "plain"
                 size: "sm"
                 icon: "close"
                 enabled: !root.busy
@@ -569,7 +569,7 @@ Rectangle {
                                     objectName: "studioOsdEdge-" + modelData.key
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
-                                    implicitHeight: 54
+                                    implicitHeight: 46
                                     radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
                                     color: edgeTile.active
                                            ? VitrailTokens.solid("primary", edgeHover.hovered

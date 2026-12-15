@@ -97,6 +97,8 @@ bar workspacesEmpty
 bar workspacesOccupied
 bar workspacesNumerals
 bar workspacesNotify
+bar overviewShowEmpty
+bar overviewAllMonitors
 bar barKeyboard
 bar osdKeys
 bar osdKeyTime
@@ -195,12 +197,28 @@ bar lockscreenVideoPause
 bar lockscreenBlur
 bar lockscreenDim
 bar lockscreenPrivacy
+bar lockscreenAutoLock
+bar lockscreenTimeout
 # Always-On Display (AOD) widgets and behaviour (bar/layouts.js, bar/widgets.js).
 bar aodEnabled
 bar aodLayout
 bar aodSyncMonitors
 bar aodBrightness
 bar aodPrivacy
+bar aodTimeout
+bar displayOffEnabled
+bar displayOffTimeout
+bar idlePowerAction
+bar idlePowerTimeout
+# Per-monitor static-aware screensaver.
+bar screensaverEnabled
+bar screensaverStyle
+bar screensaverTimeout
+bar screensaverScope
+bar screensaverPalette
+bar screensaverSpeed
+bar screensaverShowClock
+bar screensaverLockOnWake
 
 # The dock: whether it is shown, which edge it takes, whether it hides until
 # the pointer reaches the edge, whether it is flush or floating, how its icons

@@ -16,6 +16,7 @@ import "../notifications/notifications.js" as Notifications
 import "../osd/osd.js" as Osd
 import "../dock"
 import "../dock/dock.js" as Dock
+import "../screensaver"
 import "desktopEditor.js" as Editor
 import "studioGuides.js" as StudioGuides
 
@@ -93,7 +94,7 @@ Item {
     property string studioTool: ""
     property bool busy: false
     property bool snapEnabled: true
-    property bool previewMode: false
+    property string confirmMode: ""
     property var activeGuides: []
     property var undoHistory: []
     property int undoCursor: -1
@@ -203,28 +204,48 @@ Item {
     onActiveChanged: {
         if (!root.active) {
             root.addPickerOpen = false
-            root.previewMode = false
+            root.confirmMode = ""
             root.activeGuides = []
             root.draggingWidget = false
             root.studioTool = ""
             root.studioDialogElement = ""
             root.undoHistory = []
             root.undoCursor = -1
-        } else if (root.tab === "desktop" && root.element !== "") {
-            root.studioTool = "bar"
-            barDrawer.subTab = "elements"
-            root.studioDialogElement = root.element
+        } else {
+            root.forceActiveFocus()
+            Qt.callLater(function () { if (root.active) root.forceActiveFocus() })
+            if (root.tab === "desktop" && root.element !== "") {
+                root.studioTool = "bar"
+                barDrawer.subTab = "elements"
+                root.studioDialogElement = root.element
+            }
         }
     }
 
+    onConfirmModeChanged: {
+        if (root.active && root.confirmMode === "" && root.studioDialogElement === "")
+            root.forceActiveFocus()
+    }
+
+    onStudioDialogElementChanged: {
+        if (root.active && root.studioDialogElement === "" && root.confirmMode === "")
+            root.forceActiveFocus()
+    }
+
     onSurfaceChanged: {
+        var nextSurface = root.surface === "lockscreen" || root.surface === "aod" || root.surface === "screensaver"
+                          ? root.surface : "desktop"
         root.selection = ""
         root.addPickerOpen = false
         root.activeGuides = []
         root.draggingWidget = false
         root.undoHistory = []
         root.undoCursor = -1
-        if (root.activeSurface !== "desktop"
+        if (nextSurface === "screensaver") {
+            root.studioTool = "screensaver"
+        } else if (root.studioTool === "screensaver") {
+            root.studioTool = ""
+        } else if (nextSurface !== "desktop"
                 && (root.studioTool === "bar" || root.studioTool === "dock"
                     || root.studioTool === "notifications" || root.studioTool === "osd")) {
             root.studioTool = ""
@@ -245,13 +266,14 @@ Item {
     signal layoutChanged(string surface, string text)
     signal prefChanged(string key, var value)
     signal finished()
+    signal cancelled()
     signal tabSelected(string key)
     signal surfaceSelected(string key)
     signal wallpaperPicked(string path)
     signal lockscreenWallpaperPicked(string path)
     signal presetApplied(var values)
 
-    readonly property string activeSurface: root.surface === "lockscreen" || root.surface === "aod"
+    readonly property string activeSurface: root.surface === "lockscreen" || root.surface === "aod" || root.surface === "screensaver"
                                           ? root.surface : "desktop"
     readonly property string activeScreenMonitor: root.screenMonitor !== "" ? root.screenMonitor : root.monitor
     readonly property bool lockscreenSyncDesktop: root.boolPref("lockscreenSyncDesktop", false)
@@ -263,25 +285,40 @@ Item {
     readonly property bool aodSyncMonitors: root.boolPref("aodSyncMonitors", true)
     readonly property bool aodPrivacy: root.boolPref("aodPrivacy", true)
     readonly property real aodBrightness: root.numPref("aodBrightness", VitrailTokens.ranges.aodBrightness.value)
+    readonly property bool screensaverEnabled: root.boolPref("screensaverEnabled", false)
+    readonly property string screensaverStyle: String(root.prefValue("screensaverStyle", "asciiMorph"))
+    readonly property string screensaverScope: String(root.prefValue("screensaverScope", "static"))
+    readonly property string screensaverPalette: String(root.prefValue("screensaverPalette", "theme"))
+    readonly property real screensaverSpeed: root.numPref("screensaverSpeed", VitrailTokens.ranges.screensaverSpeed.value)
+    readonly property bool screensaverShowClock: root.boolPref("screensaverShowClock", true)
+    readonly property bool screensaverLockOnWake: root.boolPref("screensaverLockOnWake", false)
 
     readonly property bool activeSurfaceSync: root.activeSurface === "lockscreen"
                                             ? root.lockscreenSyncMonitors
-                                            : (root.activeSurface === "aod" ? root.aodSyncMonitors : root.sync)
+                                            : (root.activeSurface === "aod"
+                                               ? root.aodSyncMonitors
+                                               : (root.activeSurface === "screensaver"
+                                                  ? root.screensaverScope === "all"
+                                                  : root.sync))
     readonly property bool lockscreenMirrored: root.activeSurface === "lockscreen" && root.lockscreenSyncDesktop
     readonly property string activeSurfaceText: root.activeSurface === "lockscreen"
                                               ? root.lockscreenText
                                               : (root.activeSurface === "aod" ? root.aodText : root.desktopText)
 
     readonly property var desktopDocument: Layouts.effective(root.layoutText, root.monitor, null, "desktop", root.sync)
-    readonly property var document: root.activeSurface === "desktop"
-                                      ? (root.desktopText !== root.layoutText
-                                         ? Layouts.effective(root.desktopText, root.monitor, null, "desktop", root.sync)
-                                         : root.desktopDocument)
-                                      : Layouts.effective(root.activeSurfaceText, root.monitor, null,
-                                                          root.activeSurface, root.activeSurfaceSync)
-    readonly property var placed: root.lockscreenMirrored
-                                  ? Layouts.copyDesktopToLockscreen(root.desktopText, root.monitor, root.sync)
-                                  : root.document.widgets
+    readonly property var document: root.activeSurface === "screensaver"
+                                      ? ({ widgets: [] })
+                                      : (root.activeSurface === "desktop"
+                                         ? (root.desktopText !== root.layoutText
+                                            ? Layouts.effective(root.desktopText, root.monitor, null, "desktop", root.sync)
+                                            : root.desktopDocument)
+                                         : Layouts.effective(root.activeSurfaceText, root.monitor, null,
+                                                             root.activeSurface, root.activeSurfaceSync))
+    readonly property var placed: root.activeSurface === "screensaver"
+                                  ? []
+                                  : (root.lockscreenMirrored
+                                     ? Layouts.copyDesktopToLockscreen(root.desktopText, root.monitor, root.sync)
+                                     : root.document.widgets)
     readonly property var selectedEntry: root.entry(root.selection)
     readonly property var availableDesktopWidgets: Registry.on(root.activeSurface)
 
@@ -405,15 +442,15 @@ Item {
     readonly property bool showDockStrip: root.showEdgeStrips && root.effectiveDockEnabled
     readonly property bool widgetsDrawerOpen: root.tab === "desktop"
                                               && (root.studioTool === "widgets" || root.addPickerOpen)
-                                              && !root.previewMode
-    readonly property bool barDrawerOpen: root.tab === "desktop" && root.studioTool === "bar" && !root.previewMode
-    readonly property bool dockDrawerOpen: root.tab === "desktop" && root.studioTool === "dock" && !root.previewMode
-    readonly property bool styleDrawerOpen: root.tab === "desktop" && root.studioTool === "style" && !root.previewMode
+    readonly property bool barDrawerOpen: root.tab === "desktop" && root.studioTool === "bar"
+    readonly property bool dockDrawerOpen: root.tab === "desktop" && root.studioTool === "dock"
+    readonly property bool styleDrawerOpen: root.tab === "desktop" && root.studioTool === "style"
     readonly property bool notifOsdDrawerOpen: root.tab === "desktop"
                                                && (root.studioTool === "notifications" || root.studioTool === "osd")
-                                               && !root.previewMode
+    readonly property bool screensaverDrawerOpen: root.tab === "desktop" && root.studioTool === "screensaver"
     readonly property bool anyRightDrawerOpen: root.widgetsDrawerOpen || root.barDrawerOpen || root.dockDrawerOpen
                                                || root.notifOsdDrawerOpen || root.styleDrawerOpen
+                                               || root.screensaverDrawerOpen
     readonly property bool rightDrawerOpen: root.anyRightDrawerOpen
     readonly property real drawerWidth: Math.min(344, Math.max(240, root.width * 0.4))
     readonly property real topBarAreaBottom: root.topReservedHeight + VitrailTokens.gap("md")
@@ -519,25 +556,16 @@ Item {
             return
         }
         if (event.key === Qt.Key_Escape) {
-            if (root.previewMode)
-                root.previewMode = false
-            else if (root.addPickerOpen)
-                root.addPickerOpen = false
-            else if (root.studioTool !== "") {
-                root.studioTool = ""
-                if (root.tab !== "desktop")
-                    root.tabSelected("desktop")
+            if (root.confirmMode !== "") {
+                root.confirmMode = ""
+                root.forceActiveFocus()
+            } else if (root.studioDialogElement !== "") {
+                root.studioDialogElement = ""
+                root.forceActiveFocus()
             } else {
-                root.finish()
+                root.requestCancel()
             }
             event.accepted = true
-            return
-        }
-        if (event.key === Qt.Key_Space && !(event.modifiers & Qt.ControlModifier)) {
-            if (root.tab === "desktop") {
-                root.previewMode = !root.previewMode
-                event.accepted = true
-            }
             return
         }
         if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Z) {
@@ -690,7 +718,6 @@ Item {
     function selectSurface(key) {
         if (root.busy)
             return
-        root.previewMode = false
         root.surfaceSelected(key)
         if (root.tab !== "desktop")
             root.tabSelected("desktop")
@@ -699,7 +726,6 @@ Item {
     function selectStudioTool(toolKey) {
         if (root.busy)
             return
-        root.previewMode = false
         root.addPickerOpen = false
         if (root.tab !== "desktop")
             root.tabSelected("desktop")
@@ -793,6 +819,8 @@ Item {
         root.positionsText = root.positions
         root.sync = root.desktopSync
         root.barDialogElement = root.element
+        if (root.activeSurface === "screensaver")
+            root.studioTool = "screensaver"
     }
 
     // --- adding & configuring widgets ----------------------------------------
@@ -874,11 +902,9 @@ Item {
         if (id !== "") {
             root.lastWidgetSelectMs = Date.now()
             root.addPickerOpen = false
-            if (!root.previewMode) {
-                if (root.tab !== "desktop")
-                    root.tab = "desktop"
-                root.studioTool = "widgets"
-            }
+            if (root.tab !== "desktop")
+                root.tab = "desktop"
+            root.studioTool = "widgets"
         }
     }
 
@@ -1017,6 +1043,16 @@ Item {
                                                           true, position)))
     }
 
+    function requestApply() {
+        if (!root.busy)
+            root.confirmMode = "apply"
+    }
+
+    function requestCancel() {
+        if (!root.busy)
+            root.confirmMode = "cancel"
+    }
+
     function finish() {
         root.finished()
     }
@@ -1098,7 +1134,6 @@ Item {
 
         objectName: "studioTopBar"
         z: 40
-        visible: !root.previewMode
         anchors {
             top: parent.top
             topMargin: root.topReservedHeight + VitrailTokens.gap("md")
@@ -1116,7 +1151,6 @@ Item {
         synced: root.activeSurfaceSync
         multiMonitor: root.monitors.length > 1
         snapEnabled: root.snapEnabled
-        previewMode: root.previewMode
         canUndo: root.canUndo
         canRedo: root.canRedo
         busy: root.busy
@@ -1128,14 +1162,16 @@ Item {
                 root.choosePref("lockscreenSyncMonitors", synced)
             else if (root.activeSurface === "aod")
                 root.choosePref("aodSyncMonitors", synced)
+            else if (root.activeSurface === "screensaver")
+                root.choosePref("screensaverScope", synced ? "all" : "static")
             else
                 root.setSync(synced)
         }
         onSnapToggled: root.snapEnabled = !root.snapEnabled
-        onPreviewToggled: root.previewMode = !root.previewMode
         onUndoRequested: root.undo()
         onRedoRequested: root.redo()
-        onDoneRequested: root.finish()
+        onCancelRequested: root.requestCancel()
+        onDoneRequested: root.requestApply()
     }
 
     // Event-transparent legacy Done target anchored directly to topBar's studioDoneBtn.
@@ -1183,7 +1219,6 @@ Item {
         componentFor: root.componentFor
         entryVisible: root.entryVisible
         busy: root.busy
-        previewMode: root.previewMode
 
         x: edge === "left" ? edgeGap
          : (edge === "right" ? root.width - width - edgeGap
@@ -1239,7 +1274,6 @@ Item {
         dockPinned: root.dockPinnedList
         strings: root.strings
         busy: root.busy
-        previewMode: root.previewMode
 
         x: edge === "left" ? edgeOffset
          : (edge === "right" ? root.width - width - edgeOffset
@@ -1266,10 +1300,8 @@ Item {
         objectName: "studioWorkspaceArea"
         z: 10
 
-        readonly property real topPad: (root.previewMode
-                                        ? root.topReservedHeight + VitrailTokens.gap("md")
-                                        : root.topReservedHeight + (topBar.implicitHeight * topBar.fitScale)
-                                          + 2 * VitrailTokens.gap("md"))
+        readonly property real topPad: root.topReservedHeight + (topBar.implicitHeight * topBar.fitScale)
+                                        + 2 * VitrailTokens.gap("md")
         readonly property real bottomPad: root.bottomReservedHeight + VitrailTokens.gap("md")
         readonly property real leftPad: root.leftReservedWidth + VitrailTokens.gap("md")
         readonly property real rightBasePad: root.rightReservedWidth + VitrailTokens.gap("md")
@@ -1320,7 +1352,7 @@ Item {
 
                     objectName: "studioDesktopFrame"
 
-                    readonly property real targetScale: root.previewMode ? 0.96 : 0.88
+                    readonly property real targetScale: 0.88
                     readonly property real openFactor: targetScale + (1 - targetScale) * (1 - root.progress)
                     readonly property real availW: Math.max(120, stage.width * openFactor)
                     readonly property real availH: Math.max(80, stage.height * openFactor)
@@ -1352,7 +1384,7 @@ Item {
                         color: root.activeSurface === "aod"
                                ? "#000000"
                                : VitrailTokens.solid("surfaceHigh", 0.96)
-                        border.width: root.previewMode ? 0 : 1
+                        border.width: 1
                         border.color: root.activeSurface === "aod"
                                       ? VitrailTokens.solid("foreground", 0.22)
                                       : VitrailTokens.solid("foreground", 0.16)
@@ -1376,7 +1408,7 @@ Item {
 
                         anchors.fill: parent
                         anchors.margins: 1
-                        visible: root.activeSurface !== "aod" && root.canvasWallpaperPath !== ""
+                        visible: root.activeSurface !== "aod" && root.activeSurface !== "screensaver" && root.canvasWallpaperPath !== ""
 
                         Item {
                             id: wallArt
@@ -1429,10 +1461,48 @@ Item {
                         }
                     }
 
+                    // Live rounded Screensaver preview inside miniature canvas
+                    Item {
+                        id: screensaverMask
+
+                        anchors.fill: studioScreensaverPreview
+                        visible: false
+                        layer.enabled: true
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Math.max(0, VitrailTokens.radius - 1)
+                            color: VitrailTokens.color("foreground", "#ffffff")
+                        }
+                    }
+
+                    ScreensaverView {
+                        id: studioScreensaverPreview
+
+                        objectName: "studioScreensaverPreview"
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        z: 2
+                        visible: root.activeSurface === "screensaver"
+                        active: root.active && root.activeSurface === "screensaver"
+                        interactive: false
+                        style: root.screensaverStyle
+                        paletteMode: root.screensaverPalette
+                        speed: root.screensaverSpeed
+                        showClock: root.screensaverShowClock
+                        wallpaperPath: root.activeDesktopWallpaper
+                        strings: root.strings
+                        layer.enabled: root.activeSurface === "screensaver"
+                        layer.effect: MultiEffect {
+                            maskEnabled: true
+                            maskSource: screensaverMask
+                        }
+                    }
+
                     // Safe-margin inset indicator when dragging or snap is active
                     Rectangle {
                         objectName: "studioSafeMarginGuide"
-                        visible: !root.previewMode && (root.snapEnabled || root.draggingWidget)
+                        visible: root.activeSurface !== "screensaver" && (root.snapEnabled || root.draggingWidget)
                         z: 1
                         x: desktopFrame.safeInsets.left
                         y: desktopFrame.safeInsets.top
@@ -1450,7 +1520,7 @@ Item {
 
                     // Live magnetic alignment guides
                     Repeater {
-                        model: root.previewMode ? [] : root.activeGuides
+                        model: root.activeGuides
 
                         delegate: Rectangle {
                             required property var modelData
@@ -1469,7 +1539,7 @@ Item {
                     Column {
                         anchors.centerIn: parent
                         z: 2
-                        visible: root.placed.length === 0
+                        visible: root.activeSurface !== "screensaver" && root.placed.length === 0
                         spacing: VitrailTokens.gap("xs")
 
                         VitrailIcon {
@@ -1560,7 +1630,7 @@ Item {
                         }
 
                         Rectangle {
-                            visible: root.lockscreenMirrored && !root.previewMode
+                            visible: root.lockscreenMirrored
                             height: 24
                             width: lockMirrorRow.implicitWidth + 2 * VitrailTokens.gap("sm")
                             radius: height / 2
@@ -1764,12 +1834,14 @@ Item {
                     Repeater {
                         id: cardRepeater
 
-                        model: root.placed.length
+                        model: root.activeSurface === "screensaver" ? 0 : root.placed.length
 
                         delegate: Item {
                             id: placedCard
 
                             required property int index
+
+                            visible: root.activeSurface !== "screensaver"
 
                             readonly property var modelData: root.placed[placedCard.index]
                                                              || ({ id: "", x: 0, y: 0, size: "md",
@@ -1777,7 +1849,7 @@ Item {
                                                                    weight: "", italic: false })
                             readonly property var widget: root.meta(placedCard.modelData.id)
                             readonly property bool liveClock: placedCard.modelData.id === "clock"
-                            readonly property bool selected: !root.previewMode && root.selection === placedCard.modelData.id
+                            readonly property bool selected: root.selection === placedCard.modelData.id
                             readonly property bool privacyMasked: (root.activeSurface === "lockscreen" && root.lockscreenPrivacy
                                                                    || root.activeSurface === "aod" && root.aodPrivacy)
                                                                   && (placedCard.modelData.id === "notes"
@@ -1888,7 +1960,7 @@ Item {
                             VitrailSurface {
                                 anchors.fill: parent
                                 visible: root.activeSurface !== "aod"
-                                         && (!placedCard.liveClock || placedCard.selected || (!root.previewMode && cardHover.hovered))
+                                         && (!placedCard.liveClock || placedCard.selected || cardHover.hovered)
                                 radius: VitrailTokens.radius * 0.75
                                 tint: placedCard.selected ? VitrailTokens.color("primary", "#a8c7fa")
                                                           : VitrailTokens.color("surface", "#1d2024")
@@ -2016,12 +2088,12 @@ Item {
                             HoverHandler {
                                 id: cardHover
 
-                                enabled: !root.previewMode && !root.busy && !root.lockscreenMirrored
+                                enabled: !root.busy && !root.lockscreenMirrored
                                 cursorShape: grab.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                             }
 
                             TapHandler {
-                                enabled: !root.previewMode && !root.busy
+                                enabled: !root.busy
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
                                 onTapped: root.selectWidget(placedCard.modelData.id)
                             }
@@ -2033,7 +2105,7 @@ Item {
                                 property real startY: 0
 
                                 target: null
-                                enabled: !root.previewMode && !root.busy && !root.lockscreenMirrored
+                                enabled: !root.busy && !root.lockscreenMirrored
 
                                 onActiveChanged: {
                                     if (grab.active) {
@@ -2078,7 +2150,7 @@ Item {
                             VitrailButton {
                                 objectName: "desktopWidgetDelete"
 
-                                visible: placedCard.selected && !root.previewMode && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored
                                 z: 14
                                 anchors {
                                     top: placedCard.top
@@ -2100,7 +2172,7 @@ Item {
                                 property real startW: 0
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.previewMode && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored
                                 z: 14
 
                                 anchors {
@@ -2126,7 +2198,7 @@ Item {
                                     id: resize
 
                                     target: null
-                                    enabled: !root.previewMode && !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy && !root.lockscreenMirrored
 
                                     onActiveChanged: {
                                         if (resize.active) {
@@ -2167,7 +2239,7 @@ Item {
 
                                 property real startW: 0
 
-                                visible: placedCard.selected && !root.previewMode && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored
                                 z: 14
                                 anchors {
                                     right: placedCard.right
@@ -2194,7 +2266,7 @@ Item {
                                     id: resizeRightDrag
 
                                     target: null
-                                    enabled: !root.previewMode && !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy && !root.lockscreenMirrored
 
                                     onActiveChanged: {
                                         if (resizeRightDrag.active) {
@@ -2227,7 +2299,7 @@ Item {
 
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.previewMode && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored
                                 z: 14
                                 anchors {
                                     bottom: placedCard.bottom
@@ -2254,7 +2326,7 @@ Item {
                                     id: resizeBottomDrag
 
                                     target: null
-                                    enabled: !root.previewMode && !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy && !root.lockscreenMirrored
 
                                     onActiveChanged: {
                                         if (resizeBottomDrag.active) {
@@ -2288,7 +2360,7 @@ Item {
                                 property real startX: 0
                                 property real startW: 0
 
-                                visible: placedCard.selected && !root.previewMode && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored
                                 z: 14
                                 anchors {
                                     left: placedCard.left
@@ -2315,7 +2387,7 @@ Item {
                                     id: resizeLeftDrag
 
                                     target: null
-                                    enabled: !root.previewMode && !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy && !root.lockscreenMirrored
 
                                     onActiveChanged: {
                                         if (resizeLeftDrag.active) {
@@ -2364,7 +2436,7 @@ Item {
                                 property real startY: 0
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.previewMode && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored
                                 z: 14
                                 anchors {
                                     top: placedCard.top
@@ -2391,7 +2463,7 @@ Item {
                                     id: resizeTopDrag
 
                                     target: null
-                                    enabled: !root.previewMode && !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy && !root.lockscreenMirrored
 
                                     onActiveChanged: {
                                         if (resizeTopDrag.active) {
@@ -2469,15 +2541,18 @@ Item {
             ColumnLayout {
                 id: bottomChrome
 
-                readonly property bool quickBarActive: root.tab === "desktop" && !root.previewMode
+                readonly property bool quickBarActive: root.tab === "desktop"
+                                                       && root.activeSurface !== "screensaver"
                                                        && (!root.lockscreenMirrored
                                                            || (root.activeSurface === "lockscreen"
                                                                && !root.widgetsDrawerOpen))
-                readonly property bool inspectorActive: root.tab === "desktop" && root.selectedEntry !== null
-                                                        && !root.previewMode && !root.lockscreenMirrored
+                readonly property bool inspectorActive: root.tab === "desktop"
+                                                        && root.activeSurface !== "screensaver"
+                                                        && root.selectedEntry !== null
+                                                        && !root.lockscreenMirrored
                                                         && !root.widgetsDrawerOpen
 
-                visible: !root.previewMode && (quickBarActive || inspectorActive)
+                visible: quickBarActive || inspectorActive
                 anchors {
                     left: parent.left
                     right: parent.right
@@ -2495,7 +2570,7 @@ Item {
                     VitrailButton {
                         objectName: "desktopAddWidgetButton"
 
-                        visible: root.tab === "desktop" && !root.previewMode && !root.lockscreenMirrored
+                        visible: root.tab === "desktop" && !root.lockscreenMirrored
                         variant: "tonal"
                         size: "sm"
                         icon: "add"
@@ -2512,7 +2587,7 @@ Item {
                     VitrailButton {
                         objectName: "studioLockCopyDesktop"
 
-                        visible: root.activeSurface === "lockscreen" && !root.previewMode
+                        visible: root.activeSurface === "lockscreen"
                                  && !root.widgetsDrawerOpen
                         variant: "outlined"
                         size: "sm"
@@ -2525,7 +2600,7 @@ Item {
                     VitrailButton {
                         objectName: "studioLockSyncDesktopBtn"
 
-                        visible: root.activeSurface === "lockscreen" && !root.previewMode
+                        visible: root.activeSurface === "lockscreen"
                                  && !root.widgetsDrawerOpen
                         variant: root.lockscreenSyncDesktop ? "tonal" : "outlined"
                         size: "sm"
@@ -2538,7 +2613,7 @@ Item {
                     VitrailButton {
                         objectName: "studioClearAllBtn"
 
-                        visible: root.placed.length > 0 && !root.previewMode && !root.lockscreenMirrored
+                        visible: root.placed.length > 0 && !root.lockscreenMirrored
                                  && !root.widgetsDrawerOpen
                         variant: "text"
                         tone: "error"
@@ -3229,7 +3304,7 @@ Item {
         clock: root.clock
         lockscreenSyncDesktop: root.lockscreenSyncDesktop
         busy: root.busy
-        legacyPickerOpen: root.addPickerOpen && !root.previewMode
+        legacyPickerOpen: root.addPickerOpen
 
         onAddWidget: function (id, style) {
             if (style && style !== "")
@@ -3433,6 +3508,35 @@ Item {
         }
     }
 
+    StudioScreensaverDrawer {
+        id: screensaverDrawer
+
+        readonly property real openX: rightDrawerSlot.x
+        readonly property real closedX: root.drawerClosedX
+        property real slideProgress: root.screensaverDrawerOpen ? 1 : 0
+
+        Behavior on slideProgress { NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic } }
+
+        objectName: "studioScreensaverDrawer"
+        z: 5
+        width: rightDrawerSlot.width
+        height: rightDrawerSlot.height
+        y: rightDrawerSlot.y
+        x: Math.round(closedX + (openX - closedX) * slideProgress)
+        opacity: slideProgress > 0.01 ? Math.min(1, slideProgress * 1.4) : 0
+        visible: root.screensaverDrawerOpen || slideProgress > 0.001
+
+        strings: root.strings
+        prefs: root.drawerPrefs
+        busy: root.busy
+
+        onPrefChanged: function (key, value) { root.choosePref(key, value) }
+        onCloseRequested: {
+            if (root.studioTool === "screensaver")
+                root.studioTool = ""
+        }
+    }
+
     // Element settings dialog directly over the Studio
     ElementDialog {
         id: studioElementDialog
@@ -3450,7 +3554,33 @@ Item {
         })
         prefs: root.prefs
         cacheDir: root.cacheDir
-        onClosed: root.studioDialogElement = ""
+        onClosed: {
+            root.studioDialogElement = ""
+            root.forceActiveFocus()
+        }
+    }
+
+    StudioConfirmDialog {
+        id: confirmDialog
+
+        objectName: "studioConfirmDialog"
+        anchors.fill: parent
+        z: 95
+        open: root.confirmMode !== ""
+        mode: root.confirmMode === "cancel" ? "cancel" : "apply"
+        strings: root.strings
+        onDismissed: {
+            root.confirmMode = ""
+            root.forceActiveFocus()
+        }
+        onConfirmed: {
+            var action = root.confirmMode
+            root.confirmMode = ""
+            if (action === "cancel")
+                root.cancelled()
+            else
+                root.finished()
+        }
     }
 
     // --- Layer 5: Global Busy Lock Overlay -----------------------------------

@@ -35,6 +35,7 @@ Item {
     property string numerals: "arabic"
 
     signal clicked(int id)
+    signal overviewRequested()
     signal hovered(var item, bool on)
 
     readonly property bool shown: root.workspaces.length > 0
@@ -80,6 +81,11 @@ Item {
         root.block = ((root.block + delta) % count + count) % count
     }
 
+    TapHandler {
+        acceptedButtons: Qt.MiddleButton
+        onTapped: root.overviewRequested()
+    }
+
     GridLayout {
         id: layout
 
@@ -102,7 +108,12 @@ Item {
             onHoveredChanged: root.hovered(prevArrow, prevArrow.hovered)
         }
 
-        GridLayout {
+        TapHandler {
+        acceptedButtons: Qt.MiddleButton
+        onTapped: root.overviewRequested()
+    }
+
+    GridLayout {
             id: pills
 
             Layout.alignment: Qt.AlignCenter

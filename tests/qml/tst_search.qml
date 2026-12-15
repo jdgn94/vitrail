@@ -49,7 +49,7 @@ TestCase {
             ["presets", ""],
             ["bar", ""], ["bar", "frame"], ["bar", "notifications"],
             ["bar", "osd"], ["bar", "widgets"], ["bar", "background"], ["bar", "capture"],
-            ["bar", "lockscreen"],
+            ["lockscreen", ""], ["lockscreen", "lock"], ["lockscreen", "power"], ["lockscreen", "screensaver"],
             ["windows", ""], ["windows", "border"], ["windows", "opacity"], ["windows", "layout"],
             ["monitors", ""],
             ["terminal", ""], ["terminal", "tabs"], ["terminal", "look"],

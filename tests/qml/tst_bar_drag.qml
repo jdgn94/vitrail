@@ -210,4 +210,49 @@ TestCase {
         compare(DragDrop.preview(doc, "not-a-widget",
                                  { kind: "group", group: "start", index: 0 }), null)
     }
+
+    // --- active/hidden filtering & visual->document index mapping -----------
+
+    function test_activeEntries_filters_hidden_but_keeps_chips_and_dividers() {
+        var orderGroup = ["tray", "weather", "@connections", "divider", "volume", "power"]
+        var hidden = ["weather", "volume", "@connections", "divider"]
+        compare(DragDrop.activeEntries(orderGroup, hidden),
+                ["tray", "@connections", "divider", "power"])
+        compare(DragDrop.activeEntries([], hidden), [])
+    }
+
+    function test_documentIndex_maps_visual_gaps_past_hidden_entries() {
+        var orderGroup = ["h0", "a", "h1", "h2", "b", "@connections", "h3", "c"]
+        var hidden = ["h0", "h1", "h2", "h3"]
+        // Active entries are ["a", "b", "@connections", "c"] at indices [1, 4, 5, 7].
+        compare(DragDrop.documentIndex(orderGroup, hidden, -1), 0)
+        compare(DragDrop.documentIndex(orderGroup, hidden, 0), 0)
+        compare(DragDrop.documentIndex(orderGroup, hidden, 1), 4)
+        compare(DragDrop.documentIndex(orderGroup, hidden, 2), 5)
+        compare(DragDrop.documentIndex(orderGroup, hidden, 3), 7)
+        compare(DragDrop.documentIndex(orderGroup, hidden, 4), orderGroup.length)
+        compare(DragDrop.documentIndex(orderGroup, hidden, 99), orderGroup.length)
+
+        // All-hidden or empty group maps cleanly to 0 / length.
+        compare(DragDrop.documentIndex(["h0", "h1"], ["h0", "h1"], 0), 0)
+        compare(DragDrop.documentIndex(["h0", "h1"], ["h0", "h1"], 1), 2)
+        compare(DragDrop.documentIndex([], [], 0), 0)
+    }
+
+    function test_hiddenEntries_returns_unique_non_chip_non_divider_hidden_elements() {
+        var doc = {
+            order: {
+                start: ["launcher", "weather", "weather"],
+                center: ["clock", "divider", "volume"],
+                end: ["@connections", "resources", "power"]
+            },
+            chips: {
+                connections: { members: ["network", "bluetooth"] }
+            },
+            // Include a chip member, a chip token, and a divider in hidden to verify they are excluded.
+            hidden: ["weather", "volume", "resources", "network", "@connections", "divider"]
+        }
+        compare(DragDrop.hiddenEntries(doc), ["weather", "volume", "resources"])
+        compare(DragDrop.hiddenEntries({ order: doc.order, chips: doc.chips, hidden: [] }), [])
+    }
 }

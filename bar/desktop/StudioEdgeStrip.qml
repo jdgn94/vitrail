@@ -126,30 +126,47 @@ Item {
     function buildBarGroupNodes(groupName) {
         var nodes = []
         var doc = root.effectiveBarDoc
-        var groupEntries = Layouts.entries((doc && doc.order && doc.order[groupName]) || [],
-                                           (doc && doc.hidden) || [],
-                                           "bar",
-                                           (doc && doc.chips) || ({}))
-        for (var e = 0; e < groupEntries.length; e++) {
-            var entry = groupEntries[e]
+        var orderGroup = (doc && doc.order && doc.order[groupName]) || []
+        var hidden = (doc && doc.hidden) || []
+        var chips = (doc && doc.chips) || ({})
+        var visibleList = Layouts.visible(orderGroup, hidden)
+        for (var e = 0; e < visibleList.length; e++) {
+            var id = visibleList[e]
+            var entry = null
+            if (Layouts.isChipToken(id)) {
+                var name = Layouts.chipName(id)
+                var chip = Layouts.chipEntry(chips, name)
+                if (!chip)
+                    continue
+                var ids = Layouts.visible(chip.members, hidden)
+                if (ids.length === 0 && root.previewMode)
+                    continue
+                entry = { chip: name, ids: ids }
+            } else if (Layouts.isDivider(id)) {
+                entry = { id: id, divider: true }
+            } else {
+                entry = { id: id }
+            }
             if (root.entryVisible && !root.entryVisible(entry))
                 continue
             if (entry.chip !== undefined) {
                 nodes.push({
                     isDock: false,
                     isChip: true,
+                    emptyChip: entry.ids.length === 0,
                     isDivider: false,
                     itemId: "@" + entry.chip,
                     label: entry.chip,
                     iconName: "",
                     app: null,
-                    ids: entry.ids || [],
+                    ids: entry.ids,
                     fixed: false
                 })
             } else if (entry.divider === true) {
                 nodes.push({
                     isDock: false,
                     isChip: false,
+                    emptyChip: false,
                     isDivider: true,
                     itemId: entry.id,
                     label: "",
@@ -162,6 +179,7 @@ Item {
                 nodes.push({
                     isDock: false,
                     isChip: false,
+                    emptyChip: false,
                     isDivider: false,
                     itemId: entry.id,
                     label: entry.id,
@@ -326,21 +344,48 @@ Item {
                     componentFor: root.componentFor
                 }
 
-                // Fallback chip when live bar components aren't injected
+                // Fallback chip when live bar components aren't injected (including empty-chip edit placeholder)
                 Rectangle {
                     id: fallbackChip
 
                     anchors.centerIn: parent
                     visible: cell.modelData.isChip && !cell.liveChip
-                    implicitWidth: chipRow.implicitWidth + 2 * VitrailTokens.gap("xs")
-                    implicitHeight: chipRow.implicitHeight + 2 * VitrailTokens.gap("xs")
+                    implicitWidth: (cell.modelData.emptyChip ? emptyChipRow.implicitWidth : chipRow.implicitWidth)
+                                   + 2 * VitrailTokens.gap("xs")
+                    implicitHeight: (cell.modelData.emptyChip ? emptyChipRow.implicitHeight : chipRow.implicitHeight)
+                                    + 2 * VitrailTokens.gap("xs")
                     radius: height / 2
-                    color: VitrailTokens.solid("primary", 0.14)
+                    color: VitrailTokens.solid("primary", cell.modelData.emptyChip ? 0.10 : 0.14)
+                    border.width: cell.modelData.emptyChip ? 1 : 0
+                    border.color: VitrailTokens.solid("primary", 0.42)
+
+                    RowLayout {
+                        id: emptyChipRow
+
+                        anchors.centerIn: parent
+                        visible: cell.modelData.emptyChip === true
+                        spacing: VitrailTokens.gap("xs")
+
+                        VitrailIcon {
+                            icon: "link"
+                            size: "sm"
+                            tone: "primary"
+                        }
+
+                        VitrailText {
+                            visible: !root.vertical
+                            variant: "label"
+                            fontWeight: "medium"
+                            color: VitrailTokens.color("primary", "#a8c7fa")
+                            text: root.t("bar.editor.chip")
+                        }
+                    }
 
                     GridLayout {
                         id: chipRow
 
                         anchors.centerIn: parent
+                        visible: !cell.modelData.emptyChip
                         flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
                         rowSpacing: VitrailTokens.gap("xs")
                         columnSpacing: VitrailTokens.gap("xs")

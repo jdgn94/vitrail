@@ -222,6 +222,7 @@ DUMP = [
     link(81, 79, 34),
     link(88, 83, 34),
     link(89, 90, 999),
+    link(92, 44, 91),
     {
         "id": 40,
         "type": "PipeWire:Interface:Metadata",
@@ -358,6 +359,30 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotIn("Recorder", self.streams)
         self.assertEqual(len(self.data["streams"]), 3)
 
+    def test_input_streams_are_extracted_and_linked_to_their_source(self) -> None:
+        self.assertEqual(
+            self.data["inputStreams"],
+            [
+                {
+                    "id": 91,
+                    "serial": 451,
+                    "app": "Recorder",
+                    "name": "Microphone",
+                    "icon": "",
+                    "volume": 100,
+                    "muted": False,
+                    "corked": False,
+                    "source": 44,
+                }
+            ],
+        )
+
+    def test_unlinked_input_stream_has_none_source(self) -> None:
+        objects = [entry for entry in DUMP if entry.get("id") != 92]
+        data = audio.parse_dump(json.dumps(objects))
+        self.assertEqual(len(data["inputStreams"]), 1)
+        self.assertIsNone(data["inputStreams"][0]["source"])
+
     def test_a_dump_without_metadata_has_no_defaults(self) -> None:
         objects = [entry for entry in DUMP if entry["type"] != "PipeWire:Interface:Metadata"]
         data = audio.parse_dump(json.dumps(objects))
@@ -383,7 +408,8 @@ class SnapshotTests(unittest.TestCase):
 
     def test_the_document_has_exactly_the_documented_shape(self) -> None:
         self.assertEqual(
-            set(self.data), {"defaultSink", "defaultSource", "sinks", "sources", "streams", "outputs", "error"}
+            set(self.data),
+            {"defaultSink", "defaultSource", "sinks", "sources", "streams", "inputStreams", "outputs", "error"},
         )
         self.assertIsNone(self.data["error"])
         json.dumps(self.data)
@@ -607,12 +633,20 @@ class ActionTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(run.calls, [["pactl", "move-sink-input", "299", USB_SINK]])
 
+    def test_an_input_stream_moves_with_pactl(self) -> None:
+        run = Recorder()
+        result = audio.move_input_stream(210, ANALOG_IN, run=run)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result, {"ok": True, "action": "move-input-stream", "stream": 210, "source": ANALOG_IN})
+        self.assertEqual(run.calls, [["pactl", "move-source-output", "210", ANALOG_IN]])
+
     def test_an_action_whose_program_is_missing_is_unsupported(self) -> None:
         missing = Recorder(None)
         actions = [
             (audio.set_volume(50, run=missing), "wpctl"),
             (audio.toggle_mute(run=missing), "wpctl"),
             (audio.move_stream(299, USB_SINK, run=missing), "pactl"),
+            (audio.move_input_stream(210, ANALOG_IN, run=missing), "pactl"),
         ]
         for result, program in actions:
             with self.subTest(program=program):
@@ -632,7 +666,9 @@ class StateTests(unittest.TestCase):
     def test_a_missing_pw_dump_is_one_clear_error_with_the_empty_shape(self) -> None:
         data = audio.state(Recorder(None))
         self.assertIn("pw-dump", data["error"])
-        self.assertEqual((data["defaultSink"], data["sinks"], data["streams"]), (None, [], []))
+        self.assertEqual(
+            (data["defaultSink"], data["sinks"], data["streams"], data["inputStreams"]), (None, [], [], [])
+        )
 
     def test_a_dump_that_is_not_json_is_an_error_not_a_traceback(self) -> None:
         data = audio.state(Recorder("not json"))
@@ -685,12 +721,14 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.run_action(["mute", "source"], run)[0], 0)
         self.assertEqual(self.run_action(["default", "52"], run)[0], 0)
         self.assertEqual(self.run_action(["move", "91", USB_SINK], run)[0], 0)
+        self.assertEqual(self.run_action(["move-input", "210", ANALOG_IN], run)[0], 0)
         self.assertEqual(
             run.calls,
             [
                 ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"],
                 ["wpctl", "set-default", "52"],
                 ["pactl", "move-sink-input", "91", USB_SINK],
+                ["pactl", "move-source-output", "210", ANALOG_IN],
             ],
         )
 
@@ -708,6 +746,7 @@ class MainTests(unittest.TestCase):
             ["mute", "everything"],
             ["default", "sink"],
             ["move", "x", USB_SINK],
+            ["move-input", "x", ANALOG_IN],
             ["volume", "sink"],
         ):
             with self.subTest(args=args):
