@@ -13,15 +13,20 @@ FocusWidget {
     property string kind: "pomodoro"
     property var strings: ({})
     property real now: Date.now()
+    property bool previewSample: false
 
+    readonly property bool usingSample: root.engine === null && root.previewSample
     readonly property var timerState: root.engine
                                       ? (root.kind === "pomodoro" ? root.engine.pomodoro : root.engine.timer)
                                       : null
     readonly property real remainingSeconds: {
         if (!root.timerState)
             return 0
-        return root.timerState.running ? Timers.remaining(root.timerState.end, root.now)
-                                       : root.timerState.left
+        if (!root.timerState.running)
+            return root.timerState.left
+        var raw = Timers.remaining(root.timerState.end, root.now)
+        var cap = root.timerState.left > 0 ? root.timerState.left : root.timerState.duration
+        return cap > 0 ? Math.min(cap, raw) : raw
     }
 
     function t(key) {
@@ -30,6 +35,11 @@ FocusWidget {
     }
 
     function phaseText() {
+        if (root.usingSample) {
+            if (root.kind === "timer")
+                return root.t("dashboard.focus.ready")
+            return root.t("dashboard.focus.work") + " · " + root.t("dashboard.focus.round") + " 2/4"
+        }
         if (!root.timerState)
             return ""
         if (root.timerState.done)
@@ -51,17 +61,20 @@ FocusWidget {
                                     : root.t("dashboard.focus.timer")
     name: root.kind
     phase: root.phaseText()
-    remaining: Timers.format(root.remainingSeconds)
-    progress: root.timerState ? Timers.progress(root.timerState, root.now) : 0
-    running: root.timerState ? root.timerState.running : false
-    done: root.timerState ? root.timerState.done : false
+    remaining: root.usingSample ? (root.kind === "timer" ? "07:30" : "18:42")
+                                : Timers.format(root.remainingSeconds)
+    progress: root.usingSample ? (root.kind === "timer" ? 0.25 : 0.65)
+                               : (root.timerState ? Timers.progress(root.timerState, root.now) : 0)
+    running: root.usingSample ? false : (root.timerState ? root.timerState.running : false)
+    done: root.usingSample ? false : (root.timerState ? root.timerState.done : false)
     startText: root.t("dashboard.focus.start")
     pauseText: root.t("dashboard.focus.pause")
     resetText: root.t("dashboard.focus.reset")
     editableMinutes: root.kind === "timer"
-    minutes: root.timerState && root.timerState.minutes !== undefined
-             ? root.timerState.minutes
-             : (root.engine ? root.engine.timerMinutes : 10)
+    minutes: root.usingSample ? 10
+                              : (root.timerState && root.timerState.minutes !== undefined
+                                 ? root.timerState.minutes
+                                 : (root.engine ? root.engine.timerMinutes : 10))
     minutesLabel: root.t("dashboard.focus.minutes")
 
     onStartRequested: {

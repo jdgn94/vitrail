@@ -149,7 +149,7 @@ TestCase {
     }
 
     function test_the_palette_widgets_offer_three_variants_each() {
-        var ids = ["clock", "media", "image", "notes"]
+        var ids = ["clock", "media", "image", "notes", "pomodoro", "timer", "calendar"]
         for (var i = 0; i < ids.length; i++) {
             var widget = Widgets.find(ids[i], "desktop")
             verify(widget !== null, ids[i])
@@ -158,6 +158,16 @@ TestCase {
                         ["full", "compact", "minimal", "stacked",
                          "overlap", "pill", "oval", "split", "editorial", "card",
                          "analogClassic", "analogClassicMinimal", "analogModern", "analogMinimal"])
+            } else if (ids[i] === "media") {
+                compare(widget.styles, ["disc", "cassette", "cover", "backdrop", "minimal"])
+            } else if (ids[i] === "notes") {
+                compare(widget.styles, ["card", "checklist", "sticky", "plain", "minimal"])
+            } else if (ids[i] === "pomodoro" || ids[i] === "timer") {
+                compare(widget.styles, ["ring", "card", "pill", "plain"])
+            } else if (ids[i] === "calendar") {
+                compare(widget.styles, ["month", "day", "week", "minimal"])
+            } else if (ids[i] === "image") {
+                compare(widget.styles, ["rounded", "polaroid", "circle", "squircle", "cookie"])
             } else {
                 compare(widget.styles.length, 3, ids[i])
             }
@@ -256,5 +266,25 @@ TestCase {
         text = Layouts.write(text, "DP-1", { widgets: [] }, "desktop")
         compare(Layouts.sanitize(text, "desktop").monitors["DP-1"], undefined)
         compare(Layouts.sanitize(text, "desktop").monitors["HDMI-A-1"].widgets.length, 1)
+    }
+
+    function test_multi_instance_image_registry_helpers() {
+        compare(Widgets.isImage("image"), true)
+        compare(Widgets.isImage("image-2"), true)
+        compare(Widgets.isImage("image-8"), true)
+        compare(Widgets.isImage("image-x"), false)
+        compare(Widgets.isImage("clock"), false)
+
+        compare(Widgets.baseId("image-3"), "image")
+        compare(Widgets.baseId("divider-2"), "divider")
+        compare(Widgets.baseId("clock"), "clock")
+
+        var found = Widgets.find("image-2", "desktop")
+        verify(found !== null)
+        compare(found.id, "image")
+        verify(Widgets.find("image-2", "lockscreen") !== null)
+        compare(Widgets.find("image-2", "aod"), null)
+        compare(Widgets.widthOf("image-2", "md"), Widgets.widthOf("image", "md"))
+        compare(Widgets.sizeForWidth("image-2", Widgets.widthOf("image", "lg")), "lg")
     }
 }

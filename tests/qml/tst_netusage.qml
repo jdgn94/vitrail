@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/netusage"
+import "../../bar/widgets"
 import "../../bar/resources/resources.js" as Resources
 import "../../bar/netusage/netusage.js" as Net
 
@@ -26,7 +27,8 @@ TestCase {
         "bar.netusage.none": "No network interface is reporting traffic.",
         "bar.netusage.now": "Now",
         "bar.netusage.today.rx": "Received today",
-        "bar.netusage.today.tx": "Sent today"
+        "bar.netusage.today.tx": "Sent today",
+        "panel.widget.netusage": "Network traffic"
     })
 
     function snap(rx, tx, todayRx, todayTx, date) {
@@ -67,6 +69,14 @@ TestCase {
 
         NetUsagePanel {
             width: 380
+            strings: testCase.strings
+        }
+    }
+
+    Component {
+        id: desktopNetUsageComponent
+
+        DesktopNetUsage {
             strings: testCase.strings
         }
     }
@@ -208,5 +218,111 @@ TestCase {
         var panel = createTemporaryObject(panelComponent, testCase, { snapshot: { error: "unreadable" } })
         verify(find(panel, "unavailable").visible)
         compare(find(panel, "unavailable").text, "No network interface is reporting traffic.")
+    }
+
+    // ---- the desktop widget ----
+
+    function test_sample_helpers_return_realistic_online_data() {
+        var when = new Date(2026, 11, 21)
+        var sample = Net.sampleSnapshot(when)
+        verify(Net.online(sample))
+        compare(sample.today, { date: "2026-12-21", rx: 4720000000, tx: 620000000 })
+        compare(sample.rate, { rx: 4200000, tx: 850000 })
+        compare(Resources.networkName(sample), "wlan0 · Wi-Fi")
+
+        var hist = Net.sampleHistory()
+        compare(hist.rx.length, 24)
+        compare(hist.tx.length, 24)
+    }
+
+    function test_desktop_widget_graph_style_and_toggles() {
+        var data = snap(1500000, 500000, 4700000000, 620000000)
+        data.hardware = { network: { iface: "enp3s0", kind: "ethernet", speedMbps: 1000, ip: "10.0.0.12" } }
+        var history = { rx: [1000, 1500000], tx: [200, 500000] }
+        var widget = createTemporaryObject(desktopNetUsageComponent, testCase, {
+            snapshot: data,
+            history: history,
+            units: "decimal",
+            vpnOn: true,
+            bgOpacity: 0.75,
+            fontFamily: "DejaVu Sans",
+            fontWeight: "bold",
+            italic: true
+        })
+        verify(widget !== null)
+        waitForRendering(widget)
+
+        compare(widget.implicitWidth, 340)
+        verify(find(widget, "desktopNetUsageGraph").visible)
+        verify(!find(widget, "desktopNetUsageCompact").visible)
+        verify(!find(widget, "desktopNetUsagePill").visible)
+        verify(find(widget, "desktopNetUsageIface").visible)
+        compare(find(widget, "desktopNetUsageIface").text, "enp3s0 · Ethernet · 1 Gbps · 10.0.0.12")
+        verify(find(widget, "desktopNetUsageVpn").visible)
+        compare(find(widget, "desktopNetUsageDown").text, "↓ 1.5 MB/s")
+        compare(find(widget, "desktopNetUsageUp").text, "↑ 500 kB/s")
+        compare(find(widget, "desktopNetUsageDown").font.family, "DejaVu Sans")
+        compare(find(widget, "desktopNetUsageDown").font.weight, Font.Bold)
+        compare(find(widget, "desktopNetUsageDown").font.italic, true)
+        verify(find(widget, "desktopNetUsageSparkline").visible)
+        verify(find(widget, "desktopNetUsageToday").visible)
+
+        widget.showInterface = false
+        widget.showToday = false
+        widget.showVpn = false
+        waitForRendering(widget)
+        verify(!find(widget, "desktopNetUsageIface").visible)
+        verify(!find(widget, "desktopNetUsageToday").visible)
+        verify(!find(widget, "desktopNetUsageVpn").visible)
+    }
+
+    function test_desktop_widget_preview_sample_and_offline() {
+        var widget = createTemporaryObject(desktopNetUsageComponent, testCase, {
+            snapshot: ({}),
+            previewSample: true,
+            units: "decimal",
+            now: new Date(2026, 11, 21)
+        })
+        verify(widget !== null)
+        waitForRendering(widget)
+
+        verify(widget.usingSample)
+        verify(widget.online)
+        verify(widget.effVpn)
+        verify(find(widget, "desktopNetUsageVpn").visible)
+        verify(find(widget, "desktopNetUsageSparkline").visible)
+        verify(find(widget, "desktopNetUsageToday").visible)
+        compare(find(widget, "desktopNetUsageDown").text, "↓ 4.2 MB/s")
+
+        widget.previewSample = false
+        waitForRendering(widget)
+        verify(!widget.online)
+        verify(!find(widget, "desktopNetUsageSparkline").visible)
+        verify(!find(widget, "desktopNetUsageToday").visible)
+    }
+
+    function test_desktop_widget_compact_and_pill_styles() {
+        var data = snap(2400000, 600000, 4700000000, 620000000)
+        data.hardware = { network: { iface: "wlan0", kind: "wifi", speedMbps: 1200, ip: "192.168.1.42" } }
+        var widget = createTemporaryObject(desktopNetUsageComponent, testCase, {
+            variant: "compact",
+            snapshot: data,
+            units: "decimal",
+            vpnOn: true
+        })
+        verify(widget !== null)
+        waitForRendering(widget)
+
+        compare(widget.implicitWidth, 300)
+        verify(find(widget, "desktopNetUsageCompact").visible)
+        verify(!find(widget, "desktopNetUsageGraph").visible)
+        verify(!find(widget, "desktopNetUsagePill").visible)
+
+        widget.variant = "pill"
+        widget.bgOpacity = 0.0
+        waitForRendering(widget)
+        compare(widget.implicitWidth, 320)
+        verify(find(widget, "desktopNetUsagePill").visible)
+        verify(!find(widget, "desktopNetUsageCompact").visible)
     }
 }

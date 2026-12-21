@@ -114,9 +114,76 @@ TestCase {
         "dock.magnifyScale": "Size",
         "dock.widgets": "Dock widgets",
         "panel.widget.clock": "Clock",
+        "panel.widget.media": "Now playing",
+        "dock.widget.media.help": "Show a compact media player inside the dock",
         "dock.widget.position.start": "Start",
         "dock.widget.position.end": "End",
-        "dock.pinned": "Pinned apps"
+        "dock.pinned": "Pinned apps",
+        "media.sliderStyle": "Progress bar style",
+        "media.sliderStyle.wave": "Wave",
+        "media.sliderStyle.bar": "Bar",
+        "media.sliderStyle.bars": "Waveform",
+        "media.sliderStyle.dots": "Dots",
+        "media.sliderStyle.glow": "Glow",
+        "media.sliderStyle.oneui": "Pill",
+        "media.idleMode": "When nothing is playing",
+        "media.idleMode.show": "Show",
+        "media.idleMode.compact": "Compact",
+        "media.idleMode.hide": "Hide",
+        "media.bgOpacity": "Background opacity",
+        "media.adaptiveColors": "Adaptive album colors",
+        "media.showArtist": "Show artist name",
+        "media.showTime": "Show elapsed & total time",
+        "media.showShuffleLoop": "Show shuffle & repeat",
+        "media.showAppChip": "Show player chip",
+        "media.animateArt": "Animate cover art",
+        "media.marquee": "Scroll long titles",
+        "netusage.inspector.showInterface": "Show interface & IP",
+        "netusage.inspector.showToday": "Show today's totals",
+        "netusage.inspector.showVpn": "Show VPN badge",
+        "disks.inspector.showRoot": "Show system root",
+        "disks.inspector.showUnmounted": "Show unmounted drives",
+        "disks.inspector.showActions": "Show quick actions",
+        "market.inspector.showSparkline": "Show trend charts",
+        "market.inspector.showChange": "Show 24h change",
+        "panel.widget.containers": "Containers",
+        "containers.inspector.runningOnly": "Running only",
+        "containers.inspector.showActions": "Show quick actions",
+        "panel.widget.image": "Photo frame",
+        "panel.editor.style.rounded": "Rounded",
+        "panel.editor.style.polaroid": "Polaroid",
+        "panel.editor.style.circle": "Circle",
+        "panel.editor.style.squircle": "Squircle",
+        "panel.editor.style.cookie": "Scalloped",
+        "image.inspector.source": "Photo or folder",
+        "image.inspector.sourcePlaceholder": "Click to choose folder…",
+        "image.inspector.pickFolderTitle": "Select photo folder",
+        "image.inspector.addAnother": "Add another",
+        "image.inspector.useWallpaper": "Wallpaper",
+        "image.inspector.usePictures": "Pictures",
+        "image.inspector.fit": "Fit",
+        "image.inspector.fitCover": "Cover",
+        "image.inspector.fitContain": "Contain",
+        "image.inspector.rotation": "Slideshow interval",
+        "image.inspector.rotationOff": "Off",
+        "image.inspector.caption": "Caption",
+        "image.inspector.captionPlaceholder": "Optional caption",
+        "panel.widget.visualizer": "Audio visualizer",
+        "panel.editor.style.horizon": "Horizon",
+        "visualizer.inspector.placement": "Placement",
+        "visualizer.placement.free": "Free",
+        "visualizer.placement.bottom": "Bottom edge",
+        "visualizer.placement.top": "Top edge",
+        "visualizer.placement.left": "Left edge",
+        "visualizer.placement.right": "Right edge",
+        "visualizer.placement.topBottom": "Top & bottom",
+        "visualizer.placement.leftRight": "Left & right",
+        "visualizer.placement.allEdges": "All edges",
+        "visualizer.inspector.thickness": "Edge height",
+        "visualizer.inspector.colorMode": "Color style",
+        "visualizer.colorMode.frame": "Border",
+        "visualizer.colorMode.theme": "Theme",
+        "visualizer.colorMode.gradient": "Spectrum"
     })
 
     Component {
@@ -318,24 +385,27 @@ TestCase {
         verify(drawer !== null)
         waitForRendering(drawer)
 
-        // Desktop has toggles, notes, clock, image
+        // Desktop has toggles, notes, clock, image, modes
         verify(findChild(drawer, "studioWidgetCatalog-toggles") !== null)
         verify(findChild(drawer, "studioWidgetCatalog-notes") !== null)
         verify(findChild(drawer, "studioWidgetCatalog-clock") !== null)
         verify(findChild(drawer, "studioWidgetCatalog-image") !== null)
+        verify(findChild(drawer, "studioWidgetCatalog-modes") !== null)
 
-        // Lockscreen drops toggles, keeps notes, clock, image
+        // Lockscreen drops toggles & modes, keeps notes, clock, image
         drawer.surface = "lockscreen"
         waitForRendering(drawer)
         verify(findChild(drawer, "studioWidgetCatalog-toggles") === null)
+        verify(findChild(drawer, "studioWidgetCatalog-modes") === null)
         verify(findChild(drawer, "studioWidgetCatalog-notes") !== null)
         verify(findChild(drawer, "studioWidgetCatalog-clock") !== null)
         verify(findChild(drawer, "studioWidgetCatalog-image") !== null)
 
-        // AOD drops toggles, notes, image; keeps clock & media/weather/resources/pomodoro/timer/calendar
+        // AOD drops toggles, modes, notes, image; keeps clock & media/weather/resources/pomodoro/timer/calendar
         drawer.surface = "aod"
         waitForRendering(drawer)
         verify(findChild(drawer, "studioWidgetCatalog-toggles") === null)
+        verify(findChild(drawer, "studioWidgetCatalog-modes") === null)
         verify(findChild(drawer, "studioWidgetCatalog-notes") === null)
         verify(findChild(drawer, "studioWidgetCatalog-image") === null)
         verify(findChild(drawer, "studioWidgetCatalog-clock") !== null)
@@ -371,6 +441,10 @@ TestCase {
         compare(removeSpy.signalArguments[0][0], "clock")
 
         // Clear all emits clearAllRequested
+        var scroller = findChild(drawer, "studioWidgetsScroller")
+        verify(scroller !== null)
+        scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
+        waitForRendering(drawer)
         var clearBtn = findChild(drawer, "studioWidgetsClearAll")
         clickCenter(clearBtn)
         compare(clearSpy.count, 1)
@@ -863,7 +937,12 @@ TestCase {
         verify(scaleSlider.visible)
         verify(preview.visible)
 
-        // Pinned app reorder & remove
+        // Pinned app reorder & remove (scroll down past the dock widget cards)
+        var scroller = findChild(drawer, "studioDockScroller")
+        if (scroller)
+            scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
+        waitForRendering(drawer)
+
         var pinDown0 = findChild(drawer, "studioDockPinDown-0")
         clickCenter(pinDown0)
         waitForRendering(drawer)
@@ -889,5 +968,1598 @@ TestCase {
         var countBefore = prefSpy.count
         mouseClick(busyOverlay, busyOverlay.width / 2, busyOverlay.height / 2)
         compare(prefSpy.count, countBefore)
+    }
+
+    function test_dock_drawer_media_widget_toggle_and_position() {
+        var drawer = createTemporaryObject(dockDrawerComponent, testCase)
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var scroller = findChild(drawer, "studioDockScroller")
+        verify(scroller !== null)
+        scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
+        waitForRendering(drawer)
+
+        var prefSpy = watch(drawer, "prefChanged")
+        var clockSwitch = findChild(drawer, "studioDockClockSwitch")
+        var mediaSwitch = findChild(drawer, "studioDockMediaSwitch")
+        var mediaPosSeg = findChild(drawer, "studioDockMediaPosSeg")
+        verify(clockSwitch !== null)
+        verify(mediaSwitch !== null)
+        verify(mediaPosSeg !== null)
+        verify(!mediaPosSeg.visible)
+
+        // Enable clock first to verify coexistence
+        clickCenter(clockSwitch)
+        waitForRendering(drawer)
+        compare(prefSpy.count, 1)
+        compare(prefSpy.signalArguments[0][0], "dockWidgets")
+        var afterClock = Dock.parseWidgets(prefSpy.signalArguments[0][1])
+        verify(Dock.hasWidget(afterClock, "clock"))
+
+        // Toggle media widget on -> defaults to "end" and reveals position selector
+        scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
+        waitForRendering(drawer)
+        clickCenter(mediaSwitch)
+        waitForRendering(drawer)
+        compare(prefSpy.count, 2)
+        compare(prefSpy.signalArguments[1][0], "dockWidgets")
+        var afterEnable = Dock.parseWidgets(prefSpy.signalArguments[1][1])
+        verify(Dock.hasWidget(afterEnable, "media"))
+        compare(Dock.widgetPosition(afterEnable, "media"), "end")
+        verify(Dock.hasWidget(afterEnable, "clock"))
+        verify(mediaPosSeg.visible)
+
+        // Move media widget to "start" (segment 0) while preserving clock
+        scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
+        waitForRendering(drawer)
+        clickSegment(mediaPosSeg, 0)
+        waitForRendering(drawer)
+        compare(prefSpy.count, 3)
+        compare(prefSpy.signalArguments[2][0], "dockWidgets")
+        var afterMove = Dock.parseWidgets(prefSpy.signalArguments[2][1])
+        verify(Dock.hasWidget(afterMove, "media"))
+        compare(Dock.widgetPosition(afterMove, "media"), "start")
+        verify(Dock.hasWidget(afterMove, "clock"))
+        compare(Dock.widgetPosition(afterMove, "clock"), "end")
+
+        // Toggle media widget off -> removes media and keeps clock
+        clickCenter(mediaSwitch)
+        waitForRendering(drawer)
+        compare(prefSpy.count, 4)
+        compare(prefSpy.signalArguments[3][0], "dockWidgets")
+        var afterDisable = Dock.parseWidgets(prefSpy.signalArguments[3][1])
+        verify(!Dock.hasWidget(afterDisable, "media"))
+        verify(Dock.hasWidget(afterDisable, "clock"))
+        verify(!mediaPosSeg.visible)
+    }
+
+    function test_widgets_drawer_media_inspector() {
+        var mediaEntry = {
+            id: "media",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "",
+            font: "",
+            weight: "",
+            italic: false,
+            sliderStyle: "",
+            adaptiveColors: null,
+            idleMode: "",
+            showShuffleLoop: null,
+            showTime: null,
+            showAppChip: null,
+            showArtist: null,
+            animateArt: null,
+            marquee: null,
+            bgOpacity: -1
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [mediaEntry],
+            selection: "media",
+            selectedEntry: mediaEntry,
+            mediaOptions: ({
+                style: "disc",
+                sliderStyle: "wave",
+                adaptiveColors: false,
+                idleMode: "show",
+                showShuffleLoop: true,
+                showTime: true,
+                showAppChip: true,
+                showArtist: true,
+                animateArt: true,
+                marquee: true,
+                bgOpacity: 0.85
+            })
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var mediaInspector = findChild(drawer, "studioMediaInspector")
+        verify(mediaInspector !== null)
+        verify(mediaInspector.visible)
+
+        var sliderSelect = findChild(drawer, "studioMediaSliderSelect")
+        var idleSeg = findChild(drawer, "studioMediaIdleSeg")
+        var opacitySlider = findChild(drawer, "studioMediaBgOpacitySlider")
+        var adaptiveSwitch = findChild(drawer, "studioMediaAdaptiveSwitch")
+        var showArtistSwitch = findChild(drawer, "studioMediaShowArtistSwitch")
+        var showTimeSwitch = findChild(drawer, "studioMediaShowTimeSwitch")
+        var showShuffleSwitch = findChild(drawer, "studioMediaShowShuffleSwitch")
+        var showChipSwitch = findChild(drawer, "studioMediaShowAppChipSwitch")
+        var animateArtSwitch = findChild(drawer, "studioMediaAnimateArtSwitch")
+        var marqueeSwitch = findChild(drawer, "studioMediaMarqueeSwitch")
+
+        verify(sliderSelect !== null && sliderSelect.visible)
+        compare(sliderSelect.current, "wave")
+        compare(idleSeg.current, "show")
+        compare(opacitySlider.value, 85)
+        compare(adaptiveSwitch.checked, false)
+        compare(showArtistSwitch.checked, true)
+        compare(showTimeSwitch.checked, true)
+        compare(showShuffleSwitch.checked, true)
+        compare(showChipSwitch.checked, true)
+        compare(animateArtSwitch.checked, true)
+        compare(marqueeSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        // Idle mode -> "hide" (index 2)
+        clickSegment(idleSeg, 2)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "media")
+        compare(widgetOptSpy.signalArguments[0][1].idleMode, "hide")
+
+        // Adaptive colors -> true
+        clickCenter(adaptiveSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "media")
+        compare(widgetOptSpy.signalArguments[1][1].adaptiveColors, true)
+
+        // Show artist -> false
+        clickCenter(showArtistSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "media")
+        compare(widgetOptSpy.signalArguments[2][1].showArtist, false)
+
+        // Show shuffle -> false
+        clickCenter(showShuffleSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "media")
+        compare(widgetOptSpy.signalArguments[3][1].showShuffleLoop, false)
+
+        // Slider select emits setWidgetOption
+        sliderSelect.selected("oneui")
+        compare(widgetOptSpy.count, 5)
+        compare(widgetOptSpy.signalArguments[4][0], "media")
+        compare(widgetOptSpy.signalArguments[4][1].sliderStyle, "oneui")
+
+        // Opacity slider emits setWidgetOption
+        opacitySlider.moved(60)
+        compare(widgetOptSpy.count, 6)
+        compare(widgetOptSpy.signalArguments[5][0], "media")
+        compare(widgetOptSpy.signalArguments[5][1].bgOpacity, 0.6)
+    }
+
+    function test_widgets_drawer_notes_inspector() {
+        var notesEntry = {
+            id: "notes",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "sticky",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.85,
+            visibleCount: 5,
+            showInput: true,
+            showCounter: true,
+            stickyTone: "warning"
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [notesEntry],
+            selection: "notes",
+            selectedEntry: notesEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var notesInspector = findChild(drawer, "studioNotesInspector")
+        verify(notesInspector !== null && notesInspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioNotesBgOpacitySlider")
+        var countSlider = findChild(drawer, "studioNotesCountSlider")
+        var toneSeg = findChild(drawer, "studioNotesToneSeg")
+        var showInputSwitch = findChild(drawer, "studioNotesShowInputSwitch")
+        var showCounterSwitch = findChild(drawer, "studioNotesShowCounterSwitch")
+
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(countSlider !== null && countSlider.visible)
+        verify(toneSeg !== null && toneSeg.visible)
+        verify(showInputSwitch !== null && showInputSwitch.visible)
+        verify(showCounterSwitch !== null && showCounterSwitch.visible)
+        compare(opacitySlider.value, 85)
+        compare(countSlider.value, 5)
+        compare(toneSeg.current, "warning")
+        compare(showInputSwitch.checked, true)
+        compare(showCounterSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(70)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "notes")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.7)
+
+        countSlider.moved(8)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "notes")
+        compare(widgetOptSpy.signalArguments[1][1].visibleCount, 8)
+
+        clickSegment(toneSeg, 1)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "notes")
+        compare(widgetOptSpy.signalArguments[2][1].stickyTone, "info")
+
+        clickCenter(showInputSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "notes")
+        compare(widgetOptSpy.signalArguments[3][1].showInput, false)
+
+        clickCenter(showCounterSwitch)
+        compare(widgetOptSpy.count, 5)
+        compare(widgetOptSpy.signalArguments[4][0], "notes")
+        compare(widgetOptSpy.signalArguments[4][1].showCounter, false)
+    }
+
+    function test_widgets_drawer_focus_inspector() {
+        var timerEntry = {
+            id: "timer",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "ring",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            showPhase: true,
+            showPresets: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [timerEntry],
+            selection: "timer",
+            selectedEntry: timerEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var focusInspector = findChild(drawer, "studioFocusInspector")
+        verify(focusInspector !== null && focusInspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioFocusBgOpacitySlider")
+        var showPhaseSwitch = findChild(drawer, "studioFocusShowPhaseSwitch")
+        var showPresetsSwitch = findChild(drawer, "studioFocusShowPresetsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showPhaseSwitch !== null && showPhaseSwitch.visible)
+        verify(showPresetsSwitch !== null && showPresetsSwitch.visible)
+        compare(opacitySlider.value, 80)
+        compare(showPhaseSwitch.checked, true)
+        compare(showPresetsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(65)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "timer")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.65)
+
+        clickCenter(showPhaseSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "timer")
+        compare(widgetOptSpy.signalArguments[1][1].showPhase, false)
+
+        clickCenter(showPresetsSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "timer")
+        compare(widgetOptSpy.signalArguments[2][1].showPresets, false)
+
+        // Pomodoro hides showPresets switch
+        drawer.selection = "pomodoro"
+        drawer.selectedEntry = {
+            id: "pomodoro",
+            x: 0.5,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "card",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 1.0,
+            showPhase: true,
+            showPresets: true
+        }
+        waitForRendering(drawer)
+        verify(focusInspector.visible)
+        verify(!showPresetsSwitch.visible)
+    }
+
+    function test_widgets_drawer_toggles_inspector() {
+        var togglesEntry = {
+            id: "toggles",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "grid",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.75,
+            toggleItems: ["wifi", "bluetooth", "mic", "caffeine"],
+            columns: 2,
+            showLabels: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [togglesEntry],
+            selection: "toggles",
+            selectedEntry: togglesEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioTogglesInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioTogglesBgOpacitySlider")
+        var columnsSeg = findChild(drawer, "studioTogglesColumnsSeg")
+        var showLabelsSwitch = findChild(drawer, "studioTogglesShowLabelsSwitch")
+        var darkChip = findChild(drawer, "studioToggleChip-dark")
+        var wifiChip = findChild(drawer, "studioToggleChip-wifi")
+
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(columnsSeg !== null && columnsSeg.visible)
+        verify(showLabelsSwitch !== null && showLabelsSwitch.visible)
+        verify(darkChip !== null && darkChip.visible)
+        verify(wifiChip !== null && wifiChip.visible)
+        compare(opacitySlider.value, 75)
+        compare(columnsSeg.current, "2")
+        compare(showLabelsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(60)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "toggles")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.6)
+
+        clickSegment(columnsSeg, 2)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "toggles")
+        compare(widgetOptSpy.signalArguments[1][1].columns, 4)
+
+        clickCenter(showLabelsSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "toggles")
+        compare(widgetOptSpy.signalArguments[2][1].showLabels, false)
+
+        clickCenter(darkChip)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "toggles")
+        compare(widgetOptSpy.signalArguments[3][1].toggleItems, ["wifi", "bluetooth", "mic", "caffeine", "dark"])
+
+        clickCenter(wifiChip)
+        compare(widgetOptSpy.count, 5)
+        compare(widgetOptSpy.signalArguments[4][0], "toggles")
+        compare(widgetOptSpy.signalArguments[4][1].toggleItems, ["bluetooth", "mic", "caffeine"])
+
+        // Pill style hides columns & showLabels controls
+        drawer.selectedEntry = {
+            id: "toggles",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "pill",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.75,
+            toggleItems: ["wifi", "bluetooth"],
+            columns: 2,
+            showLabels: true
+        }
+        waitForRendering(drawer)
+        verify(inspector.visible)
+        verify(opacitySlider.visible)
+        verify(!columnsSeg.visible)
+        verify(!showLabelsSwitch.visible)
+    }
+
+    function test_widgets_drawer_calendar_inspector() {
+        var calEntry = {
+            id: "calendar",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "month",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.85,
+            firstDay: "monday",
+            showWeekNumbers: false,
+            showEvents: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [calEntry],
+            selection: "calendar",
+            selectedEntry: calEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioCalendarInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioCalendarBgOpacitySlider")
+        var firstDaySeg = findChild(drawer, "studioCalendarFirstDaySeg")
+        var weekNumSwitch = findChild(drawer, "studioCalendarWeekNumbersSwitch")
+        var showEventsSwitch = findChild(drawer, "studioCalendarShowEventsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(firstDaySeg !== null && firstDaySeg.visible)
+        verify(weekNumSwitch !== null && weekNumSwitch.visible)
+        verify(showEventsSwitch !== null && showEventsSwitch.visible)
+        compare(opacitySlider.value, 85)
+        compare(firstDaySeg.current, "monday")
+        compare(weekNumSwitch.checked, false)
+        compare(showEventsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(65)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "calendar")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.65)
+
+        clickSegment(firstDaySeg, 1)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "calendar")
+        compare(widgetOptSpy.signalArguments[1][1].firstDay, "sunday")
+
+        clickCenter(weekNumSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "calendar")
+        compare(widgetOptSpy.signalArguments[2][1].showWeekNumbers, true)
+
+        clickCenter(showEventsSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "calendar")
+        compare(widgetOptSpy.signalArguments[3][1].showEvents, false)
+
+        // Day style hides week numbers; minimal hides bgOpacity & showEvents
+        drawer.selectedEntry = Object.assign({}, calEntry, { style: "day" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(!weekNumSwitch.visible)
+        verify(showEventsSwitch.visible)
+
+        drawer.selectedEntry = Object.assign({}, calEntry, { style: "minimal" })
+        waitForRendering(drawer)
+        verify(!opacitySlider.visible)
+        verify(weekNumSwitch.visible)
+        verify(!showEventsSwitch.visible)
+    }
+
+    function test_widgets_drawer_modes_inspector() {
+        var modesEntry = {
+            id: "modes",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "grid",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.85,
+            columns: 2,
+            showReason: true,
+            showCaptions: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [modesEntry],
+            selection: "modes",
+            selectedEntry: modesEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioModesInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioModesBgOpacitySlider")
+        var columnsSeg = findChild(drawer, "studioModesColumnsSeg")
+        var showReasonSwitch = findChild(drawer, "studioModesShowReasonSwitch")
+        var showCaptionsSwitch = findChild(drawer, "studioModesShowCaptionsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(columnsSeg !== null && columnsSeg.visible)
+        verify(showReasonSwitch !== null && showReasonSwitch.visible)
+        verify(showCaptionsSwitch !== null && showCaptionsSwitch.visible)
+        compare(opacitySlider.value, 85)
+        compare(columnsSeg.current, "2")
+        compare(showReasonSwitch.checked, true)
+        compare(showCaptionsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(65)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "modes")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.65)
+
+        clickSegment(columnsSeg, 1)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "modes")
+        compare(widgetOptSpy.signalArguments[1][1].columns, 3)
+
+        clickCenter(showReasonSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "modes")
+        compare(widgetOptSpy.signalArguments[2][1].showReason, false)
+
+        clickCenter(showCaptionsSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "modes")
+        compare(widgetOptSpy.signalArguments[3][1].showCaptions, false)
+
+        // Pills style hides columns & showCaptions, keeps showReason
+        drawer.selectedEntry = Object.assign({}, modesEntry, { style: "pills" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(!columnsSeg.visible)
+        verify(showReasonSwitch.visible)
+        verify(!showCaptionsSwitch.visible)
+
+        // Compact style hides columns, showReason & showCaptions, keeps bgOpacity
+        drawer.selectedEntry = Object.assign({}, modesEntry, { style: "compact" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(!columnsSeg.visible)
+        verify(!showReasonSwitch.visible)
+        verify(!showCaptionsSwitch.visible)
+    }
+
+    function test_widgets_drawer_greeting_inspector() {
+        var greetingEntry = {
+            id: "greeting",
+            x: 0.25,
+            y: 0.4,
+            size: "md",
+            scale: 1.0,
+            style: "combined",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            displayName: "Juan",
+            showSummary: true,
+            showStreak: true,
+            showWeekDots: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [greetingEntry],
+            selection: "greeting",
+            selectedEntry: greetingEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioGreetingInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioGreetingBgOpacitySlider")
+        var nameField = findChild(drawer, "studioGreetingNameField")
+        var showSummarySwitch = findChild(drawer, "studioGreetingShowSummarySwitch")
+        var showStreakSwitch = findChild(drawer, "studioGreetingShowStreakSwitch")
+        var showWeekDotsSwitch = findChild(drawer, "studioGreetingShowWeekDotsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(nameField !== null && nameField.visible)
+        verify(showSummarySwitch !== null && showSummarySwitch.visible)
+        verify(showStreakSwitch !== null && showStreakSwitch.visible)
+        verify(showWeekDotsSwitch !== null && showWeekDotsSwitch.visible)
+        compare(nameField.text, "Juan")
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(60)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "greeting")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.6)
+
+        clickCenter(showSummarySwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "greeting")
+        compare(widgetOptSpy.signalArguments[1][1].showSummary, false)
+
+        clickCenter(showStreakSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "greeting")
+        compare(widgetOptSpy.signalArguments[2][1].showStreak, false)
+
+        clickCenter(showWeekDotsSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "greeting")
+        compare(widgetOptSpy.signalArguments[3][1].showWeekDots, false)
+
+        // Greeting style hides showWeekDots, keeps showSummary & showStreak
+        drawer.selectedEntry = Object.assign({}, greetingEntry, { style: "greeting" })
+        waitForRendering(drawer)
+        verify(showSummarySwitch.visible)
+        verify(showStreakSwitch.visible)
+        verify(!showWeekDotsSwitch.visible)
+
+        // Habits style hides showSummary, keeps showStreak & showWeekDots
+        drawer.selectedEntry = Object.assign({}, greetingEntry, { style: "habits" })
+        waitForRendering(drawer)
+        verify(!showSummarySwitch.visible)
+        verify(showStreakSwitch.visible)
+        verify(showWeekDotsSwitch.visible)
+    }
+
+    function test_widgets_drawer_countdown_inspector() {
+        var countdownEntry = {
+            id: "countdown",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "card",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.85,
+            showHours: true,
+            showProgress: true,
+            showDate: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [countdownEntry],
+            selection: "countdown",
+            selectedEntry: countdownEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioCountdownInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioCountdownBgOpacitySlider")
+        var showHoursSwitch = findChild(drawer, "studioCountdownShowHoursSwitch")
+        var showProgressSwitch = findChild(drawer, "studioCountdownShowProgressSwitch")
+        var showDateSwitch = findChild(drawer, "studioCountdownShowDateSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showHoursSwitch !== null && showHoursSwitch.visible)
+        verify(showProgressSwitch !== null && showProgressSwitch.visible)
+        verify(showDateSwitch !== null && showDateSwitch.visible)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(70)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "countdown")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.7)
+
+        clickCenter(showHoursSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "countdown")
+        compare(widgetOptSpy.signalArguments[1][1].showHours, false)
+
+        clickCenter(showProgressSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "countdown")
+        compare(widgetOptSpy.signalArguments[2][1].showProgress, false)
+
+        clickCenter(showDateSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "countdown")
+        compare(widgetOptSpy.signalArguments[3][1].showDate, false)
+    }
+
+    function test_widgets_drawer_worldclock_inspector() {
+        var wcEntry = {
+            id: "worldclock",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "list",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.85,
+            showDifference: true,
+            showDayNight: true,
+            showSeconds: false
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [wcEntry],
+            selection: "worldclock",
+            selectedEntry: wcEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioWorldClockInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioWorldClockBgOpacitySlider")
+        var showDiffSwitch = findChild(drawer, "studioWorldClockShowDiffSwitch")
+        var showDayNightSwitch = findChild(drawer, "studioWorldClockShowDayNightSwitch")
+        var showSecondsSwitch = findChild(drawer, "studioWorldClockShowSecondsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showDiffSwitch !== null && showDiffSwitch.visible)
+        verify(showDayNightSwitch !== null && showDayNightSwitch.visible)
+        verify(showSecondsSwitch !== null && showSecondsSwitch.visible)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(65)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "worldclock")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.65)
+
+        clickCenter(showDiffSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "worldclock")
+        compare(widgetOptSpy.signalArguments[1][1].showDifference, false)
+
+        clickCenter(showDayNightSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "worldclock")
+        compare(widgetOptSpy.signalArguments[2][1].showDayNight, false)
+
+        clickCenter(showSecondsSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "worldclock")
+        compare(widgetOptSpy.signalArguments[3][1].showSeconds, true)
+    }
+
+    function test_widgets_drawer_weather_inspector() {
+        var weatherEntry = {
+            id: "weather",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "forecast",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            adaptiveBackdrop: true,
+            showDetails: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [weatherEntry],
+            selection: "weather",
+            selectedEntry: weatherEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioWeatherInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioWeatherBgOpacitySlider")
+        var adaptiveSwitch = findChild(drawer, "studioWeatherAdaptiveSwitch")
+        var showDetailsSwitch = findChild(drawer, "studioWeatherShowDetailsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(adaptiveSwitch !== null && adaptiveSwitch.visible)
+        verify(showDetailsSwitch !== null && showDetailsSwitch.visible)
+        compare(opacitySlider.value, 80)
+        compare(adaptiveSwitch.checked, true)
+        compare(showDetailsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(60)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "weather")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.6)
+
+        clickCenter(adaptiveSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "weather")
+        compare(widgetOptSpy.signalArguments[1][1].adaptiveBackdrop, false)
+
+        clickCenter(showDetailsSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "weather")
+        compare(widgetOptSpy.signalArguments[2][1].showDetails, false)
+
+        // Pill/hourly hide showDetails; minimal hides all three weather chrome controls
+        drawer.selectedEntry = Object.assign({}, weatherEntry, { style: "pill" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(adaptiveSwitch.visible)
+        verify(!showDetailsSwitch.visible)
+
+        drawer.selectedEntry = Object.assign({}, weatherEntry, { style: "hourly" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(adaptiveSwitch.visible)
+        verify(!showDetailsSwitch.visible)
+
+        drawer.selectedEntry = Object.assign({}, weatherEntry, { style: "minimal" })
+        waitForRendering(drawer)
+        verify(!opacitySlider.visible)
+        verify(!adaptiveSwitch.visible)
+        verify(!showDetailsSwitch.visible)
+    }
+
+    function test_widgets_drawer_resources_inspector() {
+        var resEntry = {
+            id: "resources",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "mosaic",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.85,
+            resourceMetrics: ["cpu", "memory"],
+            showHardware: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [resEntry],
+            selection: "resources",
+            selectedEntry: resEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioResourcesInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioResourcesBgOpacitySlider")
+        var showHardwareSwitch = findChild(drawer, "studioResourcesShowHardwareSwitch")
+        var cpuChip = findChild(drawer, "studioResourcesMetric-cpu")
+        var gpuChip = findChild(drawer, "studioResourcesMetric-gpu")
+        var diskChip = findChild(drawer, "studioResourcesMetric-disk")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showHardwareSwitch !== null && showHardwareSwitch.visible)
+        verify(cpuChip !== null && cpuChip.visible)
+        verify(gpuChip !== null && gpuChip.visible)
+        verify(diskChip !== null && diskChip.visible)
+        compare(opacitySlider.value, 85)
+        compare(showHardwareSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(65)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "resources")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.65)
+
+        // Add gpu metric
+        clickCenter(gpuChip)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "resources")
+        compare(widgetOptSpy.signalArguments[1][1].resourceMetrics, ["cpu", "memory", "gpu"])
+
+        // Remove cpu when 2 active
+        clickCenter(cpuChip)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][1].resourceMetrics, ["memory"])
+
+        // Cannot remove the last remaining metric
+        drawer.selectedEntry = Object.assign({}, resEntry, { resourceMetrics: ["cpu"] })
+        waitForRendering(drawer)
+        clickCenter(cpuChip)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][1].resourceMetrics, ["cpu"])
+
+        // Toggle showHardware
+        clickCenter(showHardwareSwitch)
+        compare(widgetOptSpy.count, 5)
+        compare(widgetOptSpy.signalArguments[4][0], "resources")
+        compare(widgetOptSpy.signalArguments[4][1].showHardware, false)
+
+        // Pills style hides showHardware switch
+        drawer.selectedEntry = Object.assign({}, resEntry, { style: "pills" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(!showHardwareSwitch.visible)
+    }
+
+    function test_widgets_drawer_devices_inspector() {
+        var devicesEntry = {
+            id: "devices",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "rings",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            showMain: true,
+            showDetails: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [devicesEntry],
+            selection: "devices",
+            selectedEntry: devicesEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioDevicesInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioDevicesBgOpacitySlider")
+        var showMainSwitch = findChild(drawer, "studioDevicesShowMainSwitch")
+        var showDetailsSwitch = findChild(drawer, "studioDevicesShowDetailsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showMainSwitch !== null && showMainSwitch.visible)
+        verify(showDetailsSwitch !== null && showDetailsSwitch.visible)
+        compare(opacitySlider.value, 80)
+        compare(showMainSwitch.checked, true)
+        compare(showDetailsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(55)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "devices")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.55)
+
+        clickCenter(showMainSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "devices")
+        compare(widgetOptSpy.signalArguments[1][1].showMain, false)
+
+        clickCenter(showDetailsSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "devices")
+        compare(widgetOptSpy.signalArguments[2][1].showDetails, false)
+
+        // Compact style hides showDetails switch
+        drawer.selectedEntry = Object.assign({}, devicesEntry, { style: "compact" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(showMainSwitch.visible)
+        verify(!showDetailsSwitch.visible)
+    }
+
+    function test_widgets_drawer_health_inspector() {
+        var healthEntry = {
+            id: "health",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "card",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.75,
+            showUpdates: true,
+            showUptime: true,
+            showProblems: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [healthEntry],
+            selection: "health",
+            selectedEntry: healthEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioHealthInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioHealthBgOpacitySlider")
+        var showUpdatesSwitch = findChild(drawer, "studioHealthShowUpdatesSwitch")
+        var showUptimeSwitch = findChild(drawer, "studioHealthShowUptimeSwitch")
+        var showProblemsSwitch = findChild(drawer, "studioHealthShowProblemsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showUpdatesSwitch !== null && showUpdatesSwitch.visible)
+        verify(showUptimeSwitch !== null && showUptimeSwitch.visible)
+        verify(showProblemsSwitch !== null && showProblemsSwitch.visible)
+        compare(opacitySlider.value, 75)
+        compare(showUpdatesSwitch.checked, true)
+        compare(showUptimeSwitch.checked, true)
+        compare(showProblemsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(50)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "health")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.5)
+
+        clickCenter(showUpdatesSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "health")
+        compare(widgetOptSpy.signalArguments[1][1].showUpdates, false)
+
+        clickCenter(showUptimeSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "health")
+        compare(widgetOptSpy.signalArguments[2][1].showUptime, false)
+
+        clickCenter(showProblemsSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "health")
+        compare(widgetOptSpy.signalArguments[3][1].showProblems, false)
+
+        // Pills and minimal styles hide showProblems switch
+        drawer.selectedEntry = Object.assign({}, healthEntry, { style: "pills" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(showUpdatesSwitch.visible)
+        verify(showUptimeSwitch.visible)
+        verify(!showProblemsSwitch.visible)
+    }
+
+    function test_widgets_drawer_netusage_inspector() {
+        var netEntry = {
+            id: "netusage",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "graph",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.75,
+            showInterface: true,
+            showToday: true,
+            showVpn: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [netEntry],
+            selection: "netusage",
+            selectedEntry: netEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioNetUsageInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioNetUsageBgOpacitySlider")
+        var showIfaceSwitch = findChild(drawer, "studioNetUsageShowIfaceSwitch")
+        var showTodaySwitch = findChild(drawer, "studioNetUsageShowTodaySwitch")
+        var showVpnSwitch = findChild(drawer, "studioNetUsageShowVpnSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showIfaceSwitch !== null && showIfaceSwitch.visible)
+        verify(showTodaySwitch !== null && showTodaySwitch.visible)
+        verify(showVpnSwitch !== null && showVpnSwitch.visible)
+        compare(opacitySlider.value, 75)
+        compare(showIfaceSwitch.checked, true)
+        compare(showTodaySwitch.checked, true)
+        compare(showVpnSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(50)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "netusage")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.5)
+
+        clickCenter(showIfaceSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "netusage")
+        compare(widgetOptSpy.signalArguments[1][1].showInterface, false)
+
+        clickCenter(showTodaySwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "netusage")
+        compare(widgetOptSpy.signalArguments[2][1].showToday, false)
+
+        clickCenter(showVpnSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "netusage")
+        compare(widgetOptSpy.signalArguments[3][1].showVpn, false)
+
+        // Pill style hides showToday switch
+        drawer.selectedEntry = Object.assign({}, netEntry, { style: "pill" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(showIfaceSwitch.visible)
+        verify(!showTodaySwitch.visible)
+        verify(showVpnSwitch.visible)
+    }
+
+    function test_widgets_drawer_disks_inspector() {
+        var disksEntry = {
+            id: "disks",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "bars",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            showRoot: true,
+            showUnmounted: true,
+            showActions: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [disksEntry],
+            selection: "disks",
+            selectedEntry: disksEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioDisksInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioDisksBgOpacitySlider")
+        var showRootSwitch = findChild(drawer, "studioDisksShowRootSwitch")
+        var showUnmountedSwitch = findChild(drawer, "studioDisksShowUnmountedSwitch")
+        var showActionsSwitch = findChild(drawer, "studioDisksShowActionsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showRootSwitch !== null && showRootSwitch.visible)
+        verify(showUnmountedSwitch !== null && showUnmountedSwitch.visible)
+        verify(showActionsSwitch !== null && showActionsSwitch.visible)
+        compare(opacitySlider.value, 80)
+        compare(showRootSwitch.checked, true)
+        compare(showUnmountedSwitch.checked, true)
+        compare(showActionsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(50)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "disks")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.5)
+
+        clickCenter(showRootSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "disks")
+        compare(widgetOptSpy.signalArguments[1][1].showRoot, false)
+
+        clickCenter(showUnmountedSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "disks")
+        compare(widgetOptSpy.signalArguments[2][1].showUnmounted, false)
+
+        clickCenter(showActionsSwitch)
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][0], "disks")
+        compare(widgetOptSpy.signalArguments[3][1].showActions, false)
+
+        // Compact style hides showActions switch
+        drawer.selectedEntry = Object.assign({}, disksEntry, { style: "compact" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(showRootSwitch.visible)
+        verify(showUnmountedSwitch.visible)
+        verify(!showActionsSwitch.visible)
+    }
+
+    function test_widgets_drawer_market_inspector() {
+        var marketEntry = {
+            id: "market",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "list",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            showSparkline: true,
+            showChange: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [marketEntry],
+            selection: "market",
+            selectedEntry: marketEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioMarketInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioMarketBgOpacitySlider")
+        var showSparklineSwitch = findChild(drawer, "studioMarketShowSparklineSwitch")
+        var showChangeSwitch = findChild(drawer, "studioMarketShowChangeSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(showSparklineSwitch !== null && showSparklineSwitch.visible)
+        verify(showChangeSwitch !== null && showChangeSwitch.visible)
+        compare(opacitySlider.value, 80)
+        compare(showSparklineSwitch.checked, true)
+        compare(showChangeSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(50)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "market")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.5)
+
+        clickCenter(showSparklineSwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "market")
+        compare(widgetOptSpy.signalArguments[1][1].showSparkline, false)
+
+        clickCenter(showChangeSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "market")
+        compare(widgetOptSpy.signalArguments[2][1].showChange, false)
+
+        // Ticker style hides showSparkline switch
+        drawer.selectedEntry = Object.assign({}, marketEntry, { style: "ticker" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(!showSparklineSwitch.visible)
+        verify(showChangeSwitch.visible)
+    }
+
+    function test_widgets_drawer_containers_inspector() {
+        var containersEntry = {
+            id: "containers",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "list",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            runningOnly: false,
+            showActions: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [containersEntry],
+            selection: "containers",
+            selectedEntry: containersEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioContainersInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var opacitySlider = findChild(drawer, "studioContainersBgOpacitySlider")
+        var runningOnlySwitch = findChild(drawer, "studioContainersRunningOnlySwitch")
+        var showActionsSwitch = findChild(drawer, "studioContainersShowActionsSwitch")
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(runningOnlySwitch !== null && runningOnlySwitch.visible)
+        verify(showActionsSwitch !== null && showActionsSwitch.visible)
+        compare(opacitySlider.value, 80)
+        compare(runningOnlySwitch.checked, false)
+        compare(showActionsSwitch.checked, true)
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        opacitySlider.moved(50)
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "containers")
+        compare(widgetOptSpy.signalArguments[0][1].bgOpacity, 0.5)
+
+        clickCenter(runningOnlySwitch)
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][0], "containers")
+        compare(widgetOptSpy.signalArguments[1][1].runningOnly, true)
+
+        clickCenter(showActionsSwitch)
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][0], "containers")
+        compare(widgetOptSpy.signalArguments[2][1].showActions, false)
+
+        // Compact style hides showActions switch
+        drawer.selectedEntry = Object.assign({}, containersEntry, { style: "compact" })
+        waitForRendering(drawer)
+        verify(opacitySlider.visible)
+        verify(runningOnlySwitch.visible)
+        verify(!showActionsSwitch.visible)
+    }
+
+    function test_widgets_drawer_image_inspector() {
+        var imageEntry = {
+            id: "image",
+            x: 0.3,
+            y: 0.35,
+            size: "md",
+            scale: 1.0,
+            style: "polaroid",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            photoPath: "",
+            fitMode: "cover",
+            rotationSeconds: 0,
+            caption: "Alps"
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [imageEntry],
+            selection: "image",
+            selectedEntry: imageEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioImageInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var pathField = findChild(drawer, "studioImagePathField")
+        var clickArea = findChild(drawer, "studioImagePathClickArea")
+        var wallBtn = findChild(drawer, "studioImageUseWallpaper")
+        var picBtn = findChild(drawer, "studioImageUsePictures")
+        var fitSeg = findChild(drawer, "studioImageFitSeg")
+        var rotSelect = findChild(drawer, "studioImageRotationSelect")
+        var capField = findChild(drawer, "studioImageCaptionField")
+        var opacitySlider = findChild(drawer, "studioImageBgOpacitySlider")
+        verify(pathField !== null && pathField.visible)
+        compare(pathField.readOnly, true)
+        compare(pathField.leadingIcon, "folder_open")
+        verify(findChild(drawer, "studioImagePickFolderBtn") === null)
+        verify(clickArea !== null && clickArea.visible)
+        verify(wallBtn !== null && wallBtn.visible)
+        verify(picBtn !== null && picBtn.visible)
+        verify(fitSeg !== null && fitSeg.visible)
+        verify(rotSelect !== null && rotSelect.visible)
+        verify(capField !== null && capField.visible)
+        verify(opacitySlider !== null && opacitySlider.visible)
+        compare(opacitySlider.value, 80)
+        compare(rotSelect.options.map(function (o) { return o.key }),
+                ["0", "15", "30", "60", "300", "900", "1800", "3600"])
+
+        var widgetOptSpy = watch(drawer, "setWidgetOption")
+
+        picBtn.clicked()
+        compare(widgetOptSpy.count, 1)
+        compare(widgetOptSpy.signalArguments[0][0], "image")
+        compare(widgetOptSpy.signalArguments[0][1].photoPath, "~/Pictures")
+
+        wallBtn.clicked()
+        compare(widgetOptSpy.count, 2)
+        compare(widgetOptSpy.signalArguments[1][1].photoPath, "")
+
+        fitSeg.selected("contain")
+        compare(widgetOptSpy.count, 3)
+        compare(widgetOptSpy.signalArguments[2][1].fitMode, "contain")
+
+        rotSelect.selected("300")
+        compare(widgetOptSpy.count, 4)
+        compare(widgetOptSpy.signalArguments[3][1].rotationSeconds, 300)
+
+        opacitySlider.moved(50)
+        compare(widgetOptSpy.count, 5)
+        compare(widgetOptSpy.signalArguments[4][1].bgOpacity, 0.5)
+
+        // Circle style hides caption and bgOpacity slider
+        drawer.selectedEntry = Object.assign({}, imageEntry, { style: "circle" })
+        waitForRendering(drawer)
+        verify(pathField.visible)
+        verify(fitSeg.visible)
+        verify(!capField.visible)
+        verify(!opacitySlider.visible)
+    }
+
+    function test_widgets_drawer_multi_instance_image_and_folder_picker() {
+        var img1 = {
+            id: "image", x: 0.2, y: 0.2, size: "md", scale: 1.0, style: "rounded",
+            font: "", weight: "", italic: false, bgOpacity: 1.0,
+            photoPath: "/tmp/one", fitMode: "cover", rotationSeconds: 30, caption: ""
+        }
+        var img2 = {
+            id: "image-2", x: 0.5, y: 0.4, size: "md", scale: 1.0, style: "polaroid",
+            font: "", weight: "", italic: false, bgOpacity: 0.9,
+            photoPath: "/tmp/two", fitMode: "contain", rotationSeconds: 15, caption: "Two"
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [img1, img2],
+            selection: "image-2",
+            selectedEntry: img2
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        // Inspector shows Photo frame 2 and targets "image-2"
+        var inspector = findChild(drawer, "studioWidgetInspector")
+        verify(inspector !== null && inspector.visible)
+        compare(inspector.title, "Photo frame 2")
+        var imageInspector = findChild(drawer, "studioImageInspector")
+        verify(imageInspector !== null && imageInspector.visible)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+        var pickSpy = watch(drawer, "pickImageFolderRequested")
+        var addSpy = watch(drawer, "addWidget")
+        var selectSpy = watch(drawer, "selectWidget")
+
+        var pathField = findChild(drawer, "studioImagePathField")
+        verify(pathField !== null && pathField.visible)
+        compare(pathField.readOnly, true)
+        compare(findChild(drawer, "studioImagePickFolderBtn"), null)
+
+        var clickArea = findChild(drawer, "studioImagePathClickArea")
+        verify(clickArea !== null && clickArea.visible)
+        clickCenter(clickArea)
+        compare(pickSpy.count, 1)
+        compare(pickSpy.signalArguments[0][0], "image-2")
+        compare(pickSpy.signalArguments[0][1], "/tmp/two")
+
+        var rotSelect = findChild(drawer, "studioImageRotationSelect")
+        rotSelect.selected("900")
+        compare(optSpy.count, 1)
+        compare(optSpy.signalArguments[0][0], "image-2")
+        compare(optSpy.signalArguments[0][1].rotationSeconds, 900)
+
+        // Placed Widgets list shows both instances with numbered suffix
+        var scroller = findChild(drawer, "studioWidgetsScroller")
+        verify(scroller !== null)
+        var placed1 = findChild(drawer, "studioPlacedWidget-image")
+        var placed2 = findChild(drawer, "studioPlacedWidget-image-2")
+        verify(placed1 !== null && placed1.visible)
+        verify(placed2 !== null && placed2.visible)
+        var placedPos = placed1.mapToItem(scroller.contentItem, 0, 0)
+        scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height,
+                                                 placedPos.y - scroller.height / 2 + placed1.height / 2))
+        waitForRendering(drawer)
+        clickCenter(placed1)
+        compare(selectSpy.count, 1)
+        compare(selectSpy.signalArguments[0][0], "image")
+
+        // Catalog action for "image" remains an Add button while count < MAX_IMAGE_INSTANCES
+        var imgAction = findChild(drawer, "studioWidgetCatalogAction-image")
+        verify(imgAction !== null && imgAction.visible)
+        compare(imgAction.icon, "add")
+        compare(imgAction.enabled, true)
+        var actionPos = imgAction.mapToItem(scroller.contentItem, 0, 0)
+        scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height,
+                                                 actionPos.y - scroller.height / 2 + imgAction.height / 2))
+        waitForRendering(drawer)
+        clickCenter(imgAction)
+        compare(addSpy.count, 1)
+        compare(addSpy.signalArguments[0][0], "image")
+    }
+
+    function test_widgets_drawer_visualizer_inspector() {
+        var visEntry = {
+            id: "visualizer",
+            x: 0.0,
+            y: 0.75,
+            size: "md",
+            scale: 1.0,
+            w: 1920,
+            h: 220,
+            style: "bars",
+            placement: "free",
+            colorMode: "theme",
+            font: "",
+            weight: "",
+            italic: false,
+            bgOpacity: 0.8,
+            rotation: 45,
+            adaptiveTint: true,
+            hideOnSilence: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [visEntry],
+            selection: "visualizer",
+            selectedEntry: visEntry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioVisualizerInspector")
+        verify(inspector !== null && inspector.visible)
+
+        var placementSelect = findChild(drawer, "studioVisualizerPlacementSelect")
+        var colorModeSeg = findChild(drawer, "studioVisualizerColorModeSeg")
+        var thicknessSlider = findChild(drawer, "studioVisualizerThicknessSlider")
+        var rotSlider = findChild(drawer, "studioVisualizerRotationSlider")
+        var angle90 = findChild(drawer, "studioVisualizerAngle-90")
+        var widthSlider = findChild(drawer, "studioVisualizerWidthSlider")
+        var heightSlider = findChild(drawer, "studioVisualizerHeightSlider")
+        var opacitySlider = findChild(drawer, "studioVisualizerBgOpacitySlider")
+        var adaptiveSwitch = findChild(drawer, "studioVisualizerAdaptiveTintSwitch")
+        var silenceSwitch = findChild(drawer, "studioVisualizerHideOnSilenceSwitch")
+
+        verify(placementSelect !== null && placementSelect.visible)
+        verify(colorModeSeg !== null && colorModeSeg.visible)
+        verify(thicknessSlider !== null && !thicknessSlider.visible)
+        verify(rotSlider !== null && rotSlider.visible)
+        verify(angle90 !== null && angle90.visible)
+        verify(widthSlider !== null && widthSlider.visible)
+        verify(heightSlider !== null && heightSlider.visible)
+        verify(opacitySlider !== null && opacitySlider.visible)
+        verify(adaptiveSwitch !== null && adaptiveSwitch.visible)
+        verify(silenceSwitch !== null && silenceSwitch.visible)
+
+        compare(rotSlider.value, 45)
+        verify(widthSlider.to >= 1920)
+        verify(heightSlider.to >= 1080)
+        compare(widthSlider.value, 1920)
+        compare(heightSlider.value, 220)
+        compare(opacitySlider.value, 80)
+        compare(adaptiveSwitch.checked, true)
+        compare(silenceSwitch.checked, true)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+
+        angle90.clicked()
+        compare(optSpy.count, 1)
+        compare(optSpy.signalArguments[0][0], "visualizer")
+        compare(optSpy.signalArguments[0][1].rotation, 90)
+
+        rotSlider.moved(180)
+        compare(optSpy.count, 2)
+        compare(optSpy.signalArguments[1][1].rotation, 180)
+
+        widthSlider.moved(2560)
+        compare(optSpy.count, 3)
+        compare(optSpy.signalArguments[2][1].w, 2560)
+
+        heightSlider.moved(400)
+        compare(optSpy.count, 4)
+        compare(optSpy.signalArguments[3][1].h, 400)
+
+        opacitySlider.moved(50)
+        compare(optSpy.count, 5)
+        compare(optSpy.signalArguments[4][1].bgOpacity, 0.5)
+
+        clickCenter(adaptiveSwitch)
+        compare(optSpy.count, 6)
+        compare(optSpy.signalArguments[5][1].adaptiveTint, false)
+
+        clickCenter(silenceSwitch)
+        compare(optSpy.count, 7)
+        compare(optSpy.signalArguments[6][1].hideOnSilence, false)
+
+        compare(colorModeSeg.options.map(function (o) { return o.key }), ["frame", "theme", "gradient"])
+        compare(drawer.selectedVisualizerColorMode, "theme")
+
+        // Toggle colorMode to gradient -> hides adaptive tint
+        clickSegment(colorModeSeg, 2)
+        compare(optSpy.count, 8)
+        compare(optSpy.signalArguments[7][1].colorMode, "gradient")
+
+        clickSegment(colorModeSeg, 0)
+        compare(optSpy.count, 9)
+        compare(optSpy.signalArguments[8][1].colorMode, "frame")
+
+        drawer.selectedEntry = Object.assign({}, visEntry, { placement: "topBottom", colorMode: "", h: 110 })
+        waitForRendering(drawer)
+        compare(drawer.selectedVisualizerColorMode, "frame")
+        verify(adaptiveSwitch.visible)
+
+        drawer.selectedEntry = Object.assign({}, visEntry, { placement: "topBottom", colorMode: "gradient", h: 110 })
+        waitForRendering(drawer)
+        verify(!rotSlider.visible)
+        verify(!widthSlider.visible)
+        verify(!heightSlider.visible)
+        verify(thicknessSlider.visible)
+        compare(thicknessSlider.value, 110)
+        verify(!adaptiveSwitch.visible)
+
+        thicknessSlider.moved(160)
+        compare(optSpy.count, 10)
+        compare(optSpy.signalArguments[9][1].h, 160)
     }
 }

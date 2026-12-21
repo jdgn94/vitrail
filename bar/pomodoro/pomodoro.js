@@ -12,8 +12,11 @@ var QUICK = [5, 10, 25]
 function remaining(state, now) {
     if (!state)
         return 0
-    return state.running ? Timers.remaining(state.end, now)
-                         : Math.max(0, Number(state.left) || 0)
+    if (!state.running)
+        return Math.max(0, Number(state.left) || 0)
+    var raw = Timers.remaining(state.end, now)
+    var cap = state.left > 0 ? state.left : state.duration
+    return cap > 0 ? Math.min(cap, raw) : raw
 }
 
 // "A timer is running or paused with time left": a fresh session (still at its
@@ -45,13 +48,14 @@ function pick(pomodoro, timer, now) {
 function face(pomodoro, timer, now) {
     var chosen = pick(pomodoro, timer, now)
     if (!chosen) {
-        return { active: false, kind: "", text: "", progress: 0,
+        return { active: false, running: false, kind: "", text: "", progress: 0,
                  phase: "", round: 0, cycles: 0, minutes: 0 }
     }
     var state = chosen.state
     var left = remaining(state, now)
     return {
         active: left > 0,
+        running: state.running === true,
         kind: chosen.kind,
         text: Timers.format(left),
         progress: Timers.progress(state, now),

@@ -140,6 +140,218 @@ class ScreensaverBackendTests(unittest.TestCase):
             bad = screensaver.sample("..", runtime=rt, runner=fake_runner)
             self.assertIn("error", bad)
 
+    def test_normalize_window_regions_geometry_transform_inset_and_filters(self) -> None:
+        from vitrail import screensaver
+
+        monitors = [
+            {
+                "name": "DP-1",
+                "x": 0,
+                "y": 0,
+                "width": 1920,
+                "height": 1080,
+                "scale": 1.0,
+                "transform": 0,
+                "activeWorkspace": {"id": 1},
+            },
+            {
+                "name": "HDMI-A-1",
+                "x": 1920,
+                "y": 0,
+                "width": 1080,
+                "height": 1920,
+                "scale": 1.5,
+                "transform": 1,
+                "activeWorkspace": {"id": 2},
+            },
+        ]
+        clients = [
+            # Left tiled window on DP-1 (large enough for inset)
+            {"at": [0, 0], "size": [960, 1080], "workspace": {"id": 1}, "mapped": True, "hidden": False},
+            # Small floating indicator on DP-1 (width 30/1920 = 0.0156 <= 0.045 -> no inset)
+            {"at": [1000, 500], "size": [30, 30], "workspace": {"id": 1}, "mapped": True, "hidden": False},
+            # Hidden / unmapped / wrong workspace / zero-size / off-monitor -> all ignored
+            {"at": [960, 0], "size": [960, 1080], "workspace": {"id": 1}, "mapped": False, "hidden": False},
+            {"at": [960, 0], "size": [960, 1080], "workspace": {"id": 1}, "mapped": True, "hidden": True},
+            {"at": [960, 0], "size": [960, 1080], "workspace": {"id": 9}, "mapped": True, "hidden": False},
+            {"at": [960, 0], "size": [0, 100], "workspace": {"id": 1}, "mapped": True, "hidden": False},
+            {"at": [1920, 0], "size": [500, 500], "workspace": {"id": 1}, "mapped": True, "hidden": False},
+            # Window on rotated+scaled HDMI-A-1 (logical 1280x720 at x=1920, y=0)
+            {"at": [1920, 0], "size": [640, 720], "workspace": {"id": 2}, "mapped": True, "hidden": False},
+        ]
+
+        dp1 = screensaver.normalize_window_regions(monitors, clients, "DP-1", inset=0.015)
+        self.assertEqual(
+            dp1,
+            [
+                (0.015, 0.015, 0.485, 0.985),
+                (round(1000 / 1920, 4), round(500 / 1080, 4), round(1030 / 1920, 4), round(530 / 1080, 4)),
+            ],
+        )
+
+        hdmi = screensaver.normalize_window_regions(monitors, clients, "HDMI-A-1", inset=0.015)
+        self.assertEqual(hdmi, [(0.015, 0.015, 0.485, 0.985)])
+        self.assertEqual(screensaver.normalize_window_regions(monitors, clients, "MISSING"), [])
+
+    def test_layout_signature_mask_and_diff_ratio_masked(self) -> None:
+        from vitrail import screensaver
+
+        r_a = [(0.1001, 0.1001, 0.5001, 0.5001)]
+        r_jitter = [(0.1004, 0.1004, 0.5004, 0.5004)]
+        r_moved = [(0.20, 0.10, 0.60, 0.50)]
+        self.assertEqual(screensaver.layout_signature(r_a), screensaver.layout_signature(r_jitter))
+        self.assertNotEqual(screensaver.layout_signature(r_a), screensaver.layout_signature(r_moved))
+        self.assertEqual(screensaver.layout_signature([]), "")
+
+        # Tiny floating window smaller than one 16x9 cell still marks its center cell
+        tiny = [(0.51, 0.51, 0.52, 0.52)]
+        mask = screensaver.mask_for_regions(tiny)
+        self.assertEqual(len(mask), 144)
+        self.assertTrue(any(mask))
+        center_idx = int(0.515 * 9) * 16 + int(0.515 * 16)
+        self.assertTrue(mask[center_idx])
+
+        empty_mask = screensaver.mask_for_regions([])
+        self.assertFalse(any(empty_mask))
+        self.assertEqual(screensaver.diff_ratio_masked([0] * 144, [255] * 144, empty_mask), 0.0)
+        self.assertEqual(screensaver.diff_ratio_masked([0] * 10, [0] * 9, [True] * 9), 1.0)
+        self.assertEqual(screensaver.diff_ratio_masked([0] * 9, [0] * 9, [True] * 8), 1.0)
+
+    def test_auto_regions_empty_monitor_ignores_wallpaper_and_skips_grim(self) -> None:
+        from vitrail import screensaver
+
+        monitors_json = json.dumps(
+            [
+                {
+                    "name": "DP-1",
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080,
+                    "scale": 1.0,
+                    "transform": 0,
+                    "activeWorkspace": {"id": 1},
+                }
+            ]
+        ).encode("utf-8")
+        clients_json = b"[]"
+        grim_called = False
+
+        def fake_runner(argv: list[str]) -> bytes | None:
+            nonlocal grim_called
+            if argv[:2] == ["hyprctl", "-j"]:
+                return monitors_json if argv[2] == "monitors" else clients_json
+            if argv[0] == "grim":
+                grim_called = True
+            return None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rt = Path(tmp)
+            res = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True)
+            self.assertEqual(res, {"output": "DP-1", "changed": False, "ratio": 0.0, "windows": 0})
+            self.assertFalse(grim_called)
+
+    def test_auto_regions_ignores_video_wallpaper_outside_static_window(self) -> None:
+        from vitrail import screensaver
+
+        monitors_json = json.dumps(
+            [
+                {
+                    "name": "DP-1",
+                    "x": 0,
+                    "y": 0,
+                    "width": 1600,
+                    "height": 900,
+                    "scale": 1.0,
+                    "transform": 0,
+                    "activeWorkspace": {"id": 1},
+                }
+            ]
+        ).encode("utf-8")
+        # Window covers right half x=[800..1600], y=[0..900] -> cols 8..15
+        clients_open = json.dumps(
+            [{"at": [800, 0], "size": [800, 900], "workspace": {"id": 1}, "mapped": True, "hidden": False}]
+        ).encode("utf-8")
+        clients_moved = json.dumps(
+            [{"at": [0, 0], "size": [800, 900], "workspace": {"id": 1}, "mapped": True, "hidden": False}]
+        ).encode("utf-8")
+
+        def make_split_ppm(left_val: int, right_val: int) -> bytes:
+            pixels = []
+            for _r in range(9):
+                for c in range(16):
+                    v = left_val if c < 8 else right_val
+                    pixels.append((v, v, v))
+            return make_ppm(16, 9, pixels)
+
+        # 1: baseline static; 2: left side (video wallpaper) flips 0->255 while window (right) stays 100
+        # 3: window (right) changes 100->220 -> changed=True
+        # 4: window moves to left half -> signature changes -> changed=True
+        # 5: rebaseline after translucent wallpaper swap -> changed=False, rebaselined=True
+        # 6: window closed -> changed=True, windows=0
+        # 7: still empty -> changed=False, windows=0
+        steps = [
+            (clients_open, make_split_ppm(0, 100)),
+            (clients_open, make_split_ppm(255, 100)),
+            (clients_open, make_split_ppm(255, 220)),
+            (clients_moved, make_split_ppm(220, 50)),
+            (clients_moved, make_split_ppm(180, 50)),
+            (b"[]", None),
+            (b"[]", None),
+        ]
+
+        def fake_runner(argv: list[str]) -> bytes | None:
+            if argv[:2] == ["hyprctl", "-j"]:
+                if argv[2] == "monitors":
+                    return monitors_json
+                return steps[0][0]
+            if argv[0] == "grim":
+                return steps[0][1]
+            return None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rt = Path(tmp)
+
+            res1 = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True)
+            self.assertEqual(res1, {"output": "DP-1", "changed": False, "ratio": 0.0, "windows": 1})
+            steps.pop(0)
+
+            res2 = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True)
+            self.assertFalse(res2["changed"])
+            self.assertEqual(res2["ratio"], 0.0)
+            steps.pop(0)
+
+            res3 = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True)
+            self.assertTrue(res3["changed"])
+            self.assertGreater(res3["ratio"], 0.5)
+            steps.pop(0)
+
+            res4 = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True)
+            self.assertTrue(res4["changed"])
+            self.assertEqual(res4["ratio"], 1.0)
+            steps.pop(0)
+
+            res5 = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True, rebaseline=True)
+            self.assertEqual(
+                res5, {"output": "DP-1", "changed": False, "ratio": 0.0, "rebaselined": True, "windows": 1}
+            )
+            steps.pop(0)
+
+            res6 = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True)
+            self.assertEqual(res6, {"output": "DP-1", "changed": True, "ratio": 0.0, "windows": 0})
+            steps.pop(0)
+
+            res7 = screensaver.sample("DP-1", runtime=rt, runner=fake_runner, auto_regions=True)
+            self.assertEqual(res7, {"output": "DP-1", "changed": False, "ratio": 0.0, "windows": 0})
+
+    def test_auto_regions_fallback_and_cli_flags(self) -> None:
+        from vitrail import screensaver
+
+        self.assertIsNone(screensaver.query_window_regions("DP-1", lambda _argv: None))
+        self.assertEqual(screensaver.main(["sample", "DP-1", "--unknown"]), 2)
+        self.assertEqual(screensaver.main(["sample", "DP-1", "--cell-threshold"]), 2)
+        self.assertEqual(screensaver.main(["snapshot", "DP-1", "--auto-regions"]), 2)
+
 
 class ScreensaverShaderTests(unittest.TestCase):
     def test_baked_shaders_exist(self) -> None:
@@ -203,9 +415,24 @@ class ScreensaverJsEngineTests(unittest.TestCase):
                 fullscreen: false, focused: false, pointerInside: false, active: false,
                 lastActivityMs: 1000
             }, 301000, 300000);
-            const activeBlocked = ctx.shouldActivateStaticMonitor({
+            const activeFocusedInputActive = ctx.shouldActivateStaticMonitor({
                 enabled: true, locked: false, inhibited: false, caffeine: false,
-                fullscreen: false, focused: true, pointerInside: false, active: false,
+                fullscreen: false, focused: true, userInputIdle: false, pointerInside: false, active: false,
+                lastActivityMs: 1000
+            }, 500000, 300000);
+            const activeFocusedInputIdle = ctx.shouldActivateStaticMonitor({
+                enabled: true, locked: false, inhibited: false, caffeine: false,
+                fullscreen: false, focused: true, userInputIdle: true, pointerInside: false, active: false,
+                lastActivityMs: 1000
+            }, 500000, 300000);
+            const activeFullscreenUnfocused = ctx.shouldActivateStaticMonitor({
+                enabled: true, locked: false, inhibited: false, caffeine: false,
+                fullscreen: true, focused: false, pointerInside: false, active: false,
+                lastActivityMs: 1000
+            }, 500000, 300000);
+            const activeFullscreenBlocked = ctx.shouldActivateStaticMonitor({
+                enabled: true, locked: false, inhibited: false, caffeine: false,
+                fullscreen: true, fullscreenBlocked: true, focused: false, pointerInside: false, active: false,
                 lastActivityMs: 1000
             }, 500000, 300000);
 
@@ -229,7 +456,10 @@ class ScreensaverJsEngineTests(unittest.TestCase):
                 ptXFinite: Number.isFinite(pt.x),
                 stainedCount: stained.length,
                 activeOk,
-                activeBlocked,
+                activeFocusedInputActive,
+                activeFocusedInputIdle,
+                activeFullscreenUnfocused,
+                activeFullscreenBlocked,
             };
             """
         )
@@ -250,7 +480,10 @@ class ScreensaverJsEngineTests(unittest.TestCase):
         self.assertTrue(res["ptXFinite"])
         self.assertEqual(res["stainedCount"], 8)
         self.assertTrue(res["activeOk"])
-        self.assertFalse(res["activeBlocked"])
+        self.assertFalse(res["activeFocusedInputActive"])
+        self.assertTrue(res["activeFocusedInputIdle"])
+        self.assertTrue(res["activeFullscreenUnfocused"])
+        self.assertFalse(res["activeFullscreenBlocked"])
 
 
 if __name__ == "__main__":

@@ -225,3 +225,102 @@ function intervalMinutes(value) {
 function intervalMs(value) {
     return intervalMinutes(value) * MINUTE
 }
+
+function parseClockMinutes(text) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(text || "").trim())
+    if (!m)
+        return -1
+    var h = Number(m[1])
+    var min = Number(m[2])
+    if (h < 0 || h > 23 || min < 0 || min > 59)
+        return -1
+    return h * 60 + min
+}
+
+function isNight(snapshot, now) {
+    var d = now instanceof Date && !isNaN(now.getTime()) ? now : new Date()
+    var minutes = d.getHours() * 60 + d.getMinutes()
+    var first = today(snapshot)
+    var sun = (snapshot && snapshot.sun && typeof snapshot.sun === "object") ? snapshot.sun : ({})
+    var sunriseText = first.sunrise !== undefined ? first.sunrise : sun.sunrise
+    var sunsetText = first.sunset !== undefined ? first.sunset : sun.sunset
+    var rise = parseClockMinutes(sunriseText)
+    var set = parseClockMinutes(sunsetText)
+    if (rise >= 0 && set >= 0 && rise < set)
+        return minutes < rise || minutes >= set
+    var hour = d.getHours()
+    return hour < 6 || hour >= 20
+}
+
+function backdropMood(code, night) {
+    var n = Number(code)
+    if (n === 0 || n === 1)
+        return night ? "clearNight" : "clearDay"
+    if (n === 2 || n === 3 || n === 45 || n === 48)
+        return "cloudy"
+    if ((n >= 51 && n <= 67) || (n >= 80 && n <= 82))
+        return "rain"
+    if ((n >= 71 && n <= 77) || n === 85 || n === 86)
+        return "snow"
+    if (n >= 95 && n <= 99)
+        return "storm"
+    return night ? "clearNight" : "cloudy"
+}
+
+function iconFor(code, night) {
+    var n = Number(code)
+    if (night && (n === 0 || n === 1))
+        return "bedtime"
+    return iconOf(code)
+}
+
+function pad2(n) {
+    return n < 10 ? "0" + n : String(n)
+}
+
+function isoDateStr(d) {
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate())
+}
+
+function sampleSnapshot(now) {
+    var base = now instanceof Date && !isNaN(now.getTime()) ? now : new Date()
+    var hourTemps = [22, 23, 21, 19, 17, 16]
+    var hourCodes = [2, 0, 1, 2, 3, 1]
+    var hourly = []
+    for (var i = 0; i < 6; i++) {
+        var hd = new Date(base.getFullYear(), base.getMonth(), base.getDate(), base.getHours() + 1 + i, 0, 0, 0)
+        hourly.push({
+            time: isoDateStr(hd) + "T" + pad2(hd.getHours()) + ":00",
+            temperature: hourTemps[i],
+            code: hourCodes[i]
+        })
+    }
+    var dailySpecs = [
+        { high: 24, low: 14, code: 2, condition: "Partly cloudy" },
+        { high: 25, low: 15, code: 0, condition: "Clear sky" },
+        { high: 21, low: 13, code: 3, condition: "Overcast" },
+        { high: 19, low: 12, code: 61, condition: "Light rain" },
+        { high: 22, low: 13, code: 1, condition: "Mainly clear" }
+    ]
+    var daily = []
+    for (var j = 0; j < dailySpecs.length; j++) {
+        var dd = new Date(base.getFullYear(), base.getMonth(), base.getDate() + j, 12, 0, 0, 0)
+        daily.push({
+            date: isoDateStr(dd),
+            high: dailySpecs[j].high,
+            low: dailySpecs[j].low,
+            code: dailySpecs[j].code,
+            condition: dailySpecs[j].condition,
+            sunrise: "07:15",
+            sunset: "19:45"
+        })
+    }
+    return {
+        location: { name: "Madrid" },
+        current: { temperature: 22, humidity: 48, wind: 12, code: 2, condition: "Partly cloudy" },
+        units: { temperature: "°C", humidity: "%", wind: "km/h" },
+        hourly: hourly,
+        daily: daily,
+        sun: { sunrise: "07:15", sunset: "19:45" }
+    }
+}

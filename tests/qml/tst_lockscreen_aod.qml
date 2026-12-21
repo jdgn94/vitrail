@@ -12,12 +12,12 @@ TestCase {
     function test_registry_on_lockscreen_and_aod() {
         var lockIds = Registry.on("lockscreen").map(function (w) { return w.id }).sort()
         compare(lockIds, [
-            "calendar", "clock", "image", "media", "notes", "pomodoro", "resources", "timer", "weather"
+            "calendar", "clock", "countdown", "devices", "greeting", "image", "media", "notes", "pomodoro", "resources", "timer", "weather", "worldclock"
         ])
 
         var aodIds = Registry.on("aod").map(function (w) { return w.id }).sort()
         compare(aodIds, [
-            "calendar", "clock", "media", "pomodoro", "resources", "timer", "weather"
+            "calendar", "clock", "countdown", "devices", "media", "pomodoro", "resources", "timer", "weather", "worldclock"
         ])
 
         verify(Registry.find("toggles", "lockscreen") === null)
@@ -154,7 +154,7 @@ TestCase {
         var perMonitor = Layouts.copyDesktopToLockscreen(desktopDoc, "DP-1", false)
         compare(perMonitor.map(function (w) { return w.id }), ["weather"])
         compare(perMonitor[0].size, "lg")
-        compare(perMonitor[0].style, "compact")
+        compare(perMonitor[0].style, "card")
     }
 
     function test_presets_sections_include_lockscreen_and_aod() {

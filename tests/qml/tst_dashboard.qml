@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/dashboard"
+import "../../bar/widgets"
 import "../../bar/dashboard/dashboard.js" as Dash
 import "../../bar/dashboard/timers.js" as Timers
 
@@ -26,6 +27,28 @@ TestCase {
         Dashboard {
             width: 440
             language: "en"
+        }
+    }
+
+    Component {
+        id: focusWidgetControl
+
+        DashboardFocus {
+            width: 300
+            strings: ({
+                "dashboard.focus.work": "Work",
+                "dashboard.focus.rest": "Break",
+                "dashboard.focus.round": "Round",
+                "dashboard.focus.done": "Done",
+                "dashboard.focus.ready": "Ready",
+                "dashboard.focus.paused": "Paused",
+                "dashboard.focus.start": "Start",
+                "dashboard.focus.pause": "Pause",
+                "dashboard.focus.reset": "Reset",
+                "dashboard.focus.minutes": "Minutes",
+                "dashboard.focus.timer": "Timer",
+                "dashboard.focus.pomodoro": "Pomodoro"
+            })
         }
     }
 
@@ -516,5 +539,35 @@ TestCase {
             verify(actions.x + actions.width >= header.width - 2, style)
             verify(header.height <= 140, style + " height=" + header.height)
         }
+    }
+
+    function test_focus_ring_and_pill_styles_and_quick_preset_chips() {
+        var engine = createTemporaryObject(engineControl, testCase, { timerMinutes: 10 })
+        var timerWidget = createTemporaryObject(focusWidgetControl, testCase, {
+            engine: engine,
+            kind: "timer",
+            variant: "ring"
+        })
+        verify(timerWidget !== null)
+        waitForRendering(timerWidget)
+
+        compare(findChild(timerWidget, "focusRemaining_timer").text, "10:00")
+        verify(findChild(timerWidget, "focusProgress_timer").visible)
+        verify(findChild(timerWidget, "focusPhase_timer").visible)
+
+        var preset25 = findChild(timerWidget, "focusPreset_timer_25")
+        verify(preset25 !== null && preset25.visible)
+        mouseClick(preset25, preset25.width / 2, preset25.height / 2)
+        compare(engine.timerMinutes, 25)
+        compare(findChild(timerWidget, "focusRemaining_timer").text, "25:00")
+
+        timerWidget.variant = "pill"
+        waitForRendering(timerWidget)
+        compare(findChild(timerWidget, "focusRemaining_timer").text, "25:00")
+        verify(findChild(timerWidget, "focusProgress_timer").visible)
+        findChild(timerWidget, "focusToggle_timer").clicked()
+        compare(engine.timer.running, true)
+        findChild(timerWidget, "focusReset_timer").clicked()
+        compare(engine.timer.running, false)
     }
 }

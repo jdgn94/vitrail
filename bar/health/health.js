@@ -168,3 +168,38 @@ function threshold(value) {
         return THRESHOLD_DEFAULT
     return Math.min(Math.max(Math.round(number), THRESHOLD_MIN), THRESHOLD_MAX)
 }
+
+// Compact uptime formatting ("5h 7m", "1d 1h", "1m", or "--" when missing).
+function formatUptime(seconds, t) {
+    if (seconds === null || seconds === undefined || seconds === "" || typeof seconds === "boolean")
+        return "--"
+    var s = Number(seconds)
+    if (!isFinite(s) || s < 0)
+        return "--"
+    var days = Math.floor(s / 86400)
+    var hours = Math.floor((s % 86400) / 3600)
+    var mins = Math.floor((s % 3600) / 60)
+    return days > 0 ? days + "d " + hours + "h" : (hours > 0 ? hours + "h " + mins + "m" : Math.max(1, mins) + "m")
+}
+
+function sampleHealthSnapshot() {
+    return { problems: [], count: 0, uptime: 18420, checkedAt: "", error: null }
+}
+
+function sampleUpdatesSnapshot() {
+    return {
+        total: 5,
+        official: [
+            { name: "linux", from: "6.18.6", to: "6.18.7" },
+            { name: "mesa", from: "25.1", to: "25.2" },
+            { name: "pipewire", from: "1.4.1", to: "1.4.2" }
+        ],
+        aur: [
+            { name: "quickshell-git", from: "r10", to: "r11" },
+            { name: "matugen", from: "2.4", to: "2.5" }
+        ],
+        flatpak: [],
+        errors: {},
+        commands: {}
+    }
+}

@@ -40,6 +40,8 @@ Rectangle {
     readonly property var dockWidgetsList: Dock.parseWidgets(root.val("dockWidgets", "widgets", ""))
     readonly property bool dockClockEnabled: Dock.hasWidget(root.dockWidgetsList, "clock")
     readonly property string dockClockPosition: Dock.widgetPosition(root.dockWidgetsList, "clock")
+    readonly property bool dockMediaEnabled: Dock.hasWidget(root.dockWidgetsList, "media")
+    readonly property string dockMediaPosition: Dock.widgetPosition(root.dockWidgetsList, "media")
     readonly property var dockPinnedList: Dock.parsePinned(root.val("dockPinned", "pinned", ""))
 
     implicitWidth: 344
@@ -121,6 +123,18 @@ Rectangle {
                                                          true, position)))
     }
 
+    function setDockMedia(enabled) {
+        root.choose("dockWidgets",
+                    Dock.serializeWidgets(Dock.setWidget(root.dockWidgetsList, "media",
+                                                         enabled, root.dockMediaPosition)))
+    }
+
+    function setDockMediaPosition(position) {
+        root.choose("dockWidgets",
+                    Dock.serializeWidgets(Dock.setWidget(root.dockWidgetsList, "media",
+                                                         true, position)))
+    }
+
     function movePin(index, delta) {
         root.choose("dockPinned",
                     Dock.serializePinned(Dock.move(root.dockPinnedList, index, index + delta)))
@@ -157,6 +171,7 @@ Rectangle {
         Flickable {
             id: scroller
 
+            objectName: "studioDockScroller"
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: width
@@ -420,7 +435,7 @@ Rectangle {
                     color: VitrailTokens.solid("foreground", VitrailTokens.popup.dividerAlpha)
                 }
 
-                // 5. Dock clock widget
+                // 5. Dock widgets (clock & media)
                 PopupCard {
                     icon: "schedule"
                     active: root.dockClockEnabled
@@ -447,6 +462,35 @@ Rectangle {
                         ]
                         current: root.dockClockPosition
                         onSelected: (key) => root.setDockClockPosition(key)
+                    }
+                }
+
+                PopupCard {
+                    icon: "play_circle"
+                    active: root.dockMediaEnabled
+                    title: root.t("panel.widget.media")
+                    caption: root.t("dock.widget.media.help")
+
+                    trailing: VitrailSwitch {
+                        objectName: "studioDockMediaSwitch"
+                        enabled: !root.busy
+                        checked: root.dockMediaEnabled
+                        onToggled: (value) => root.setDockMedia(value)
+                    }
+
+                    VitrailSegmented {
+                        objectName: "studioDockMediaPosSeg"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
+                        visible: root.dockMediaEnabled
+                        enabled: !root.busy
+                        options: [
+                            { key: "start", label: root.t("dock.widget.position.start") },
+                            { key: "end", label: root.t("dock.widget.position.end") }
+                        ]
+                        current: root.dockMediaPosition
+                        onSelected: (key) => root.setDockMediaPosition(key)
                     }
                 }
 

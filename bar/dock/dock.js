@@ -509,7 +509,7 @@ function activates(item) {
 
 // --- widgets ----------------------------------------------------------------
 
-var WIDGET_IDS = ["clock"]
+var WIDGET_IDS = ["clock", "media"]
 var WIDGET_POSITIONS = ["start", "end"]
 
 function widgetPositionName(value) {

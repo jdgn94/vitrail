@@ -14,6 +14,7 @@ Item {
     id: root
 
     property bool playing: false
+    property bool animateArt: true
     property string cover: ""
     // The track's text, shown on the label when there is no cover.
     property string label: ""
@@ -42,7 +43,7 @@ Item {
     implicitHeight: root.look.height
 
     FrameAnimation {
-        running: root.playing
+        running: root.playing && root.animateArt
         onTriggered: root.angle = (root.angle + 360 * frameTime * 1000 / root.look.turn) % 360
     }
 

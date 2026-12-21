@@ -180,6 +180,7 @@ class StateTests(Fixture):
                 "gpuTemperature",
                 "network",
                 "disk",
+                "hardware",
             },
         )
         json.dumps(data)
@@ -548,6 +549,278 @@ class TestHardwareSensors(unittest.TestCase):
         self.assertIsNone(data["gpu"])
         self.assertIsNone(data["gpuTemperature"])
         self.assertEqual(data["cpuTemperature"], 52.0)
+
+
+class TestHardwareDetails(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.proc = self.root / "proc"
+        self.thermal = self.root / "thermal"
+        self.hwmon = self.root / "hwmon"
+        self.drm = self.root / "drm"
+        self.sys_cpu = self.root / "sys_cpu"
+        self.sys_net = self.root / "sys_net"
+        (self.proc / "net").mkdir(parents=True)
+        self.thermal.mkdir()
+        self.hwmon.mkdir()
+        self.drm.mkdir()
+        self.sys_cpu.mkdir()
+        self.sys_net.mkdir()
+        (self.proc / "stat").write_text(STAT, encoding="utf-8")
+        (self.proc / "meminfo").write_text(MEMINFO, encoding="utf-8")
+        (self.proc / "net" / "dev").write_text(NET_DEV, encoding="utf-8")
+
+    def test_clean_cpu_name_strips_trademarks_and_suffixes(self) -> None:
+        self.assertEqual(
+            resources.clean_cpu_name("AMD Ryzen 7 8700G w/ Radeon 780M Graphics"),
+            "AMD Ryzen 7 8700G",
+        )
+        self.assertEqual(
+            resources.clean_cpu_name("Intel(R) Core(TM) i7-13700K CPU @ 3.40GHz"),
+            "Intel Core i7-13700K",
+        )
+        self.assertEqual(
+            resources.clean_cpu_name("AMD Ryzen 7 5800X 8-Core Processor"),
+            "AMD Ryzen 7 5800X",
+        )
+        self.assertEqual(
+            resources.clean_cpu_name("Vendor(C)  Chip  with  Integrated Graphics  Processor"),
+            "Vendor Chip",
+        )
+
+    def test_parse_cpu_info_counts_cores_threads_and_picks_frequency(self) -> None:
+        cpuinfo = (
+            "processor\t: 0\n"
+            "model name\t: AMD Ryzen 7 8700G w/ Radeon 780M Graphics\n"
+            "cpu MHz\t\t: 2800.0\n"
+            "physical id\t: 0\n"
+            "core id\t\t: 0\n"
+            "cpu cores\t: 2\n\n"
+            "processor\t: 1\n"
+            "model name\t: AMD Ryzen 7 8700G w/ Radeon 780M Graphics\n"
+            "cpu MHz\t\t: 4100.0\n"
+            "physical id\t: 0\n"
+            "core id\t\t: 0\n"
+            "cpu cores\t: 2\n\n"
+            "processor\t: 2\n"
+            "model name\t: AMD Ryzen 7 8700G w/ Radeon 780M Graphics\n"
+            "cpu MHz\t\t: 3200.0\n"
+            "physical id\t: 0\n"
+            "core id\t\t: 1\n"
+            "cpu cores\t: 2\n"
+        )
+        self.assertEqual(
+            resources.parse_cpu_info(cpuinfo, max_freq_khz="5200000\n", cur_freq_khz="3500000\n"),
+            {"name": "AMD Ryzen 7 8700G", "cores": 2, "threads": 3, "freqGHz": 5.2},
+        )
+        self.assertEqual(
+            resources.parse_cpu_info(cpuinfo, max_freq_khz="0", cur_freq_khz="3540000"),
+            {"name": "AMD Ryzen 7 8700G", "cores": 2, "threads": 3, "freqGHz": 3.5},
+        )
+        self.assertEqual(
+            resources.parse_cpu_info(cpuinfo, max_freq_khz="bad", cur_freq_khz="-5"),
+            {"name": "AMD Ryzen 7 8700G", "cores": 2, "threads": 3, "freqGHz": 4.1},
+        )
+
+    def test_parse_cpu_info_handles_fallback_and_empty(self) -> None:
+        cpuinfo = "processor\t: 0\nmodel name\t: Custom CPU\ncpu cores\t: 4\n\nprocessor\t: 1\n"
+        self.assertEqual(
+            resources.parse_cpu_info(cpuinfo),
+            {"name": "Custom", "cores": 4, "threads": 2, "freqGHz": None},
+        )
+        self.assertEqual(
+            resources.parse_cpu_info(""),
+            {"name": None, "cores": None, "threads": None, "freqGHz": None},
+        )
+
+    def test_parse_memory_specs_reads_available_cached_and_swap(self) -> None:
+        meminfo = (
+            "MemTotal:        8000000 kB\n"
+            "MemFree:         1000000 kB\n"
+            "MemAvailable:    6000000 kB\n"
+            "Buffers:          200000 kB\n"
+            "Cached:          2000000 kB\n"
+            "SwapTotal:       4000000 kB\n"
+            "SwapFree:        3500000 kB\n"
+        )
+        self.assertEqual(
+            resources.parse_memory_specs(meminfo),
+            {
+                "total": 8_000_000 * 1024,
+                "available": 6_000_000 * 1024,
+                "cached": 2_000_000 * 1024,
+                "swapUsed": 500_000 * 1024,
+                "swapTotal": 4_000_000 * 1024,
+            },
+        )
+        fallback = (
+            "MemTotal: 1000 kB\nMemFree: 100 kB\nBuffers: 50 kB\nCached: 250 kB\nSwapTotal: 100 kB\nSwapFree: 200 kB\n"
+        )
+        self.assertEqual(
+            resources.parse_memory_specs(fallback),
+            {
+                "total": 1000 * 1024,
+                "available": 400 * 1024,
+                "cached": 250 * 1024,
+                "swapUsed": 0,
+                "swapTotal": 100 * 1024,
+            },
+        )
+
+    def test_clean_gpu_name_extracts_marketing_bracket(self) -> None:
+        self.assertEqual(
+            resources.clean_gpu_name("Navi 44 [Radeon RX 9050 / 9060 XT]"),
+            "Radeon RX 9050 / 9060 XT",
+        )
+        self.assertEqual(
+            resources.clean_gpu_name("AD103 [GeForce RTX 4080]"),
+            "GeForce RTX 4080",
+        )
+        self.assertEqual(
+            resources.clean_gpu_name("[AMD/ATI]  Device  1234  [Vega 8]"),
+            "Vega 8",
+        )
+        self.assertEqual(
+            resources.clean_gpu_name("  Generic   Display   Adapter  "),
+            "Generic Display Adapter",
+        )
+
+    def test_drm_ignores_connectors_and_reads_vram_and_lspci(self) -> None:
+        # Connector directory that starts with card1- must be ignored by both gpu_percent and read_gpu_info.
+        connector = self.drm / "card1-DP-1" / "device"
+        connector.mkdir(parents=True)
+        (connector / "gpu_busy_percent").write_text("99\n", encoding="utf-8")
+
+        card = self.drm / "card1" / "device"
+        card.mkdir(parents=True)
+        (card / "gpu_busy_percent").write_text("37\n", encoding="utf-8")
+        (card / "uevent").write_text("DRIVER=amdgpu\nPCI_SLOT_NAME=0000:03:00.0\n", encoding="utf-8")
+        (card / "mem_info_vram_used").write_text("2147483648\n", encoding="utf-8")
+        (card / "mem_info_vram_total").write_text("8589934592\n", encoding="utf-8")
+
+        self.assertEqual(resources.gpu_percent(self.drm), 37.0)
+
+        calls: list[list[str]] = []
+
+        def fake_lspci(cmd: list[str]) -> str:
+            calls.append(cmd)
+            return '03:00.0 "VGA compatible controller" "AMD" "Navi 44 [Radeon RX 9050 / 9060 XT]" -rc0\n'
+
+        info = resources.read_gpu_info(self.drm, lspci_runner=fake_lspci)
+        self.assertEqual(
+            info,
+            {
+                "name": "Radeon RX 9050 / 9060 XT",
+                "driver": "amdgpu",
+                "vramUsed": 2147483648,
+                "vramTotal": 8589934592,
+            },
+        )
+        self.assertEqual(calls, [["lspci", "-s", "0000:03:00.0", "-mm"]])
+
+        # cached_name skips lspci completely.
+        calls.clear()
+        cached_info = resources.read_gpu_info(self.drm, lspci_runner=fake_lspci, cached_name="Cached GPU")
+        self.assertEqual(cached_info["name"], "Cached GPU")
+        self.assertEqual(calls, [])
+
+    def test_gpu_falls_back_to_driver_symlink_when_lspci_empty(self) -> None:
+        card = self.drm / "card0" / "device"
+        card.mkdir(parents=True)
+        (card / "boot_vga").write_text("1\n", encoding="utf-8")
+        (card / "driver").symlink_to("/sys/bus/pci/drivers/xe")
+
+        info = resources.read_gpu_info(self.drm, lspci_runner=lambda _cmd: "")
+        self.assertEqual(info, {"name": "xe", "driver": "xe", "vramUsed": None, "vramTotal": None})
+
+    def test_parse_default_route_picks_lowest_metric_non_loopback(self) -> None:
+        route = (
+            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"
+            "lo\t00000000\t00000000\t0001\t0\t0\t1\t00000000\t0\t0\t0\n"
+            "wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"
+            "eno1\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
+            "docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
+        )
+        self.assertEqual(resources.parse_default_route(route), "eno1")
+        self.assertIsNone(resources.parse_default_route("Iface\tDestination\n"))
+
+    def test_read_network_info_detects_ethernet_wifi_speed_and_ip(self) -> None:
+        (self.proc / "net" / "route").write_text(
+            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\neno1\t00000000\t0101A8C0\t0003\t0\t0\t100\n",
+            encoding="utf-8",
+        )
+        eno = self.sys_net / "eno1"
+        eno.mkdir()
+        (eno / "operstate").write_text("up\n", encoding="utf-8")
+        (eno / "speed").write_text("2500\n", encoding="utf-8")
+
+        self.assertEqual(
+            resources.read_network_info(self.proc, self.sys_net, ip_probe=lambda: "192.168.1.50"),
+            {"iface": "eno1", "kind": "ethernet", "speedMbps": 2500, "ip": "192.168.1.50"},
+        )
+
+        # Fallback to operstate == up when no default route, plus wifi + invalid -1 speed.
+        (self.proc / "net" / "route").write_text("Iface\tDestination\n", encoding="utf-8")
+        eno.joinpath("operstate").write_text("down\n", encoding="utf-8")
+        wlan = self.sys_net / "wlan0"
+        wlan.mkdir()
+        (wlan / "operstate").write_text("up\n", encoding="utf-8")
+        (wlan / "wireless").mkdir()
+        (wlan / "speed").write_text("-1\n", encoding="utf-8")
+
+        self.assertEqual(
+            resources.read_network_info(self.proc, self.sys_net, ip_probe=lambda: "10.0.0.12"),
+            {"iface": "wlan0", "kind": "wifi", "speedMbps": None, "ip": "10.0.0.12"},
+        )
+
+    def test_tick_caches_gpu_name_across_consecutive_ticks(self) -> None:
+        card = self.drm / "card1" / "device"
+        card.mkdir(parents=True)
+        (card / "gpu_busy_percent").write_text("20\n", encoding="utf-8")
+        (card / "uevent").write_text("DRIVER=amdgpu\nPCI_SLOT_NAME=0000:03:00.0\n", encoding="utf-8")
+
+        calls = 0
+
+        def fake_lspci(_cmd: list[str]) -> str:
+            nonlocal calls
+            calls += 1
+            return '03:00.0 "VGA compatible controller" "AMD" "Navi 44 [Radeon RX 9060 XT]"\n'
+
+        first = resources.tick(
+            cache=self.root / "cache.json",
+            day_file=self.root / "netusage.json",
+            clock=lambda: 1000.0,
+            proc=self.proc,
+            thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
+            sys_cpu=self.sys_cpu,
+            sys_net=self.sys_net,
+            disk="/nowhere",
+            usage=lambda _path: (200, 50, 150),
+            lspci_runner=fake_lspci,
+            ip_probe=lambda: "192.168.1.10",
+        )
+        second = resources.tick(
+            cache=self.root / "cache.json",
+            day_file=self.root / "netusage.json",
+            clock=lambda: 1002.0,
+            proc=self.proc,
+            thermal=self.thermal,
+            hwmon=self.hwmon,
+            drm=self.drm,
+            sys_cpu=self.sys_cpu,
+            sys_net=self.sys_net,
+            disk="/nowhere",
+            usage=lambda _path: (200, 50, 150),
+            lspci_runner=fake_lspci,
+            ip_probe=lambda: "192.168.1.10",
+        )
+        self.assertEqual(calls, 1)
+        self.assertEqual(first["hardware"]["gpu"]["name"], "Radeon RX 9060 XT")
+        self.assertEqual(second["hardware"]["gpu"]["name"], "Radeon RX 9060 XT")
 
 
 if __name__ == "__main__":

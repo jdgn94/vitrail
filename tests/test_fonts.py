@@ -819,5 +819,12 @@ class ApplyTests(unittest.TestCase):
         self.assertIn("XCURSOR_SIZE=24", text)
 
 
+class DesktopFontPickerTests(unittest.TestCase):
+    def test_desktop_edit_layer_queries_fc_list_family_format(self) -> None:
+        layer = (Path(__file__).resolve().parents[1] / "bar/desktop/DesktopEditLayer.qml").read_text(encoding="utf-8")
+        self.assertIn('["fc-list", "--format", "%{family}\\n"]', layer)
+        self.assertNotIn('":family"', layer)
+
+
 if __name__ == "__main__":
     unittest.main()

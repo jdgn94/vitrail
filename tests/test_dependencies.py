@@ -139,6 +139,7 @@ PROVIDED_BY = {
     "pw-dump": "pipewire",
     "pactl": "libpulse",
     "pw-cli": "pipewire",
+    "pw-play": "pipewire",
     "playerctl": "playerctl",
     "cava": "cava",
     "brightnessctl": "brightnessctl",
@@ -150,6 +151,7 @@ PROVIDED_BY = {
     "trans": "translate-shell",
     "btrfs": "btrfs-progs",
     "udisksctl": "udisks2",
+    "gnome-calendar": "gnome-calendar",
 }
 
 # Shell words that start a command position but are not programs.

@@ -30,8 +30,12 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
+import shlex
 import shutil
 import signal
+import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -42,6 +46,8 @@ PROC = Path("/proc")
 THERMAL = Path("/sys/class/thermal")
 HWMON = Path("/sys/class/hwmon")
 DRM = Path("/sys/class/drm")
+SYS_CPU = Path("/sys/devices/system/cpu")
+SYS_NET = Path("/sys/class/net")
 CPU_HWMON = ("k10temp", "coretemp", "zenpower", "zenergy", "cpu_thermal", "acpitz")
 RAM_HWMON = ("spd5118", "jc42", "ddr5", "dimm")
 GPU_HWMON = ("amdgpu", "nouveau", "radeon", "xe", "i915", "nvidia")
@@ -92,20 +98,49 @@ def cpu_percent(before: dict | None, after: dict | None) -> float | None:
     return round(100 * (total - idle) / total, 1)
 
 
-def parse_meminfo(text: str) -> dict:
-    """Used, total and percentage of RAM, in bytes (the kernel counts kB)."""
+def _meminfo_values(text: str) -> dict[str, int]:
+    """Parse `/proc/meminfo` lines into byte counts keyed by field name."""
     values: dict[str, int] = {}
     for line in text.splitlines():
         key, _, rest = line.partition(":")
         fields = rest.split()
         if fields and fields[0].isdigit():
             values[key] = int(fields[0]) * 1024
-    total = values.get("MemTotal", 0)
+    return values
+
+
+def _available_memory(values: dict[str, int]) -> int:
     available = values.get("MemAvailable")
-    if available is None:
-        available = values.get("MemFree", 0) + values.get("Buffers", 0) + values.get("Cached", 0)
+    if available is not None:
+        return available
+    return values.get("MemFree", 0) + values.get("Buffers", 0) + values.get("Cached", 0)
+
+
+def parse_meminfo(text: str) -> dict:
+    """Used, total and percentage of RAM, in bytes (the kernel counts kB)."""
+    values = _meminfo_values(text)
+    total = values.get("MemTotal", 0)
+    available = _available_memory(values)
     used = max(total - available, 0) if total else 0
     return {"used": used, "total": total, "percent": round(100 * used / total, 1) if total else 0.0}
+
+
+def parse_memory_specs(text: str) -> dict:
+    """Static and swap memory specs in bytes: total, available, cached, swapUsed, swapTotal."""
+    values = _meminfo_values(text)
+    total = max(values.get("MemTotal", 0), 0)
+    available = max(_available_memory(values), 0)
+    cached = max(values.get("Cached", 0), 0)
+    swap_total = max(values.get("SwapTotal", 0), 0)
+    swap_free = max(values.get("SwapFree", 0), 0)
+    swap_used = max(swap_total - swap_free, 0) if swap_total else 0
+    return {
+        "total": total,
+        "available": available,
+        "cached": cached,
+        "swapUsed": swap_used,
+        "swapTotal": swap_total,
+    }
 
 
 def parse_network(text: str) -> dict:
@@ -211,13 +246,114 @@ def hwmon_temperatures(hwmon: Path = HWMON) -> dict[str, float | None]:
     }
 
 
-def gpu_percent(drm: Path = DRM) -> float | None:
-    """First readable GPU busy percentage (0.0-100.0) from `/sys/class/drm/card*`."""
+def clean_cpu_name(raw: str) -> str:
+    """Strip trademark tags, integrated-graphics suffixes, core counts and clock tags."""
+    name = re.sub(r"\((?:R|TM|C)\)", "", raw, flags=re.IGNORECASE)
+    name = re.sub(r"\s+(?:w/|with)\s+.*?\bGraphics\b", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\b\d+-Core\s+Processor\b", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\bProcessor\b", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\s*@\s*\d+(?:\.\d+)?\s*[GM]Hz\b", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\bCPU\b", "", name, flags=re.IGNORECASE)
+    return " ".join(name.split())
+
+
+def _positive_float(text: str) -> float | None:
     try:
-        cards = sorted(drm.glob("card*"))
+        value = float(text.strip())
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def parse_cpu_info(cpuinfo: str, max_freq_khz: str = "", cur_freq_khz: str = "") -> dict:
+    """Parse `/proc/cpuinfo` and optional cpufreq kHz values into CPU model, topology and GHz."""
+    name: str | None = None
+    threads = 0
+    cpu_cores_fallback: int | None = None
+    max_mhz: float | None = None
+    core_pairs: set[tuple[str, str]] = set()
+    phys_id: str | None = None
+    core_id: str | None = None
+
+    def flush_block() -> None:
+        if phys_id is not None and core_id is not None:
+            core_pairs.add((phys_id, core_id))
+
+    for line in cpuinfo.splitlines():
+        if not line.strip():
+            flush_block()
+            phys_id = None
+            core_id = None
+            continue
+        key, sep, value = line.partition(":")
+        if not sep:
+            continue
+        key = key.strip()
+        value = value.strip()
+        if key == "processor":
+            flush_block()
+            phys_id = None
+            core_id = None
+            threads += 1
+        elif key == "model name" and name is None and value:
+            cleaned = clean_cpu_name(value)
+            name = cleaned or None
+        elif key == "physical id" and value:
+            phys_id = value
+        elif key == "core id" and value:
+            core_id = value
+        elif key == "cpu cores" and cpu_cores_fallback is None and value.isdigit():
+            parsed = int(value)
+            if parsed > 0:
+                cpu_cores_fallback = parsed
+        elif key == "cpu MHz":
+            mhz = _positive_float(value)
+            if mhz is not None and (max_mhz is None or mhz > max_mhz):
+                max_mhz = mhz
+    flush_block()
+
+    thread_count = threads if threads > 0 else None
+    cores = len(core_pairs) if core_pairs else (cpu_cores_fallback if cpu_cores_fallback is not None else thread_count)
+
+    freq_ghz: float | None = None
+    for candidate in (max_freq_khz, cur_freq_khz):
+        khz = _positive_float(candidate)
+        if khz is not None:
+            freq_ghz = round(khz / 1_000_000, 1)
+            break
+    if freq_ghz is None and max_mhz is not None:
+        freq_ghz = round(max_mhz / 1000, 1)
+
+    return {"name": name, "cores": cores, "threads": thread_count, "freqGHz": freq_ghz}
+
+
+def _drm_cards(drm: Path) -> list[Path]:
+    """Return sorted `/sys/class/drm/cardN` directories, ignoring connector entries."""
+    try:
+        entries = sorted(drm.glob("card*"))
     except OSError:
+        return []
+    return [entry for entry in entries if entry.name[4:].isdigit()]
+
+
+def _primary_drm_card(drm: Path) -> Path | None:
+    """Pick the primary DRM card, preferring active/discrete GPUs over simple connectors."""
+    cards = _drm_cards(drm)
+    if not cards:
         return None
     for card in cards:
+        device = card / "device"
+        if (device / "gpu_busy_percent").is_file() or (device / "mem_info_vram_total").is_file():
+            return card
+    for card in cards:
+        if _read(card / "device" / "boot_vga").strip() == "1":
+            return card
+    return cards[0]
+
+
+def gpu_percent(drm: Path = DRM) -> float | None:
+    """First readable GPU busy percentage (0.0-100.0) from `/sys/class/drm/card*`."""
+    for card in _drm_cards(drm):
         for candidate in (card / "device" / "gpu_busy_percent", card / "gt" / "gt0" / "busy_percent"):
             text = _read(candidate).strip()
             if not text:
@@ -230,6 +366,196 @@ def gpu_percent(drm: Path = DRM) -> float | None:
                 continue
             return round(min(max(value, 0.0), 100.0), 1)
     return None
+
+
+_GPU_BRAND_RE = re.compile(r"\b(?:Radeon|GeForce|RTX|GTX|Arc|Iris|UHD|RX|Quadro|Vega)\b", re.IGNORECASE)
+
+
+def clean_gpu_name(raw: str) -> str:
+    """Extract the marketing GPU model name from an `lspci -mm` device field."""
+    brackets = [" ".join(part.split()) for part in re.findall(r"\[([^\]]+)\]", raw) if part.strip()]
+    if brackets:
+        for candidate in brackets:
+            if _GPU_BRAND_RE.search(candidate):
+                return candidate
+        return brackets[-1]
+    return " ".join(raw.split())
+
+
+def _read_nonneg_int(path: Path) -> int | None:
+    if not path.is_file():
+        return None
+    text = _read(path).strip()
+    if not text.isdigit():
+        return None
+    return int(text)
+
+
+def _default_lspci_runner(cmd: list[str]) -> str:
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=1.0, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout
+
+
+def _parse_lspci_gpu(output: str, *, filter_display: bool) -> str | None:
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        try:
+            fields = shlex.split(line)
+        except ValueError:
+            continue
+        if len(fields) < 4:
+            continue
+        if filter_display and not any(tag in fields[1] for tag in ("VGA", "3D", "Display")):
+            continue
+        cleaned = clean_gpu_name(fields[3])
+        if cleaned:
+            return cleaned
+    return None
+
+
+def read_gpu_info(
+    drm: Path = DRM,
+    *,
+    lspci_runner: Callable[[list[str]], str] | None = None,
+    cached_name: str | None = None,
+    allow_lspci: bool = True,
+) -> dict:
+    """Read primary GPU name, driver and VRAM bytes from DRM sysfs and optional `lspci`."""
+    card = _primary_drm_card(drm)
+    driver: str | None = None
+    slot: str | None = None
+    vram_used: int | None = None
+    vram_total: int | None = None
+
+    if card is not None:
+        device = card / "device"
+        for line in _read(device / "uevent").splitlines():
+            key, sep, value = line.partition("=")
+            if not sep:
+                continue
+            value = value.strip()
+            if key == "DRIVER" and value:
+                driver = value
+            elif key == "PCI_SLOT_NAME" and value:
+                slot = value
+        if driver is None:
+            drv_link = device / "driver"
+            try:
+                if drv_link.is_symlink():
+                    driver = Path(os.readlink(drv_link)).name or None
+                elif drv_link.exists():
+                    driver = drv_link.resolve().name or None
+            except OSError:
+                driver = None
+        vram_used = _read_nonneg_int(device / "mem_info_vram_used")
+        vram_total = _read_nonneg_int(device / "mem_info_vram_total")
+
+    name: str | None = cached_name.strip() if isinstance(cached_name, str) and cached_name.strip() else None
+    if name is None and (allow_lspci or lspci_runner is not None):
+        runner = lspci_runner or _default_lspci_runner
+        cmd = ["lspci", "-s", slot, "-mm"] if slot else ["lspci", "-mm"]
+        try:
+            output = runner(cmd)
+        except Exception:
+            output = ""
+        name = _parse_lspci_gpu(output or "", filter_display=slot is None)
+    if name is None:
+        name = driver
+
+    return {
+        "name": name,
+        "driver": driver,
+        "vramUsed": vram_used,
+        "vramTotal": vram_total,
+    }
+
+
+def parse_default_route(text: str) -> str | None:
+    """Return the non-loopback interface carrying the default route with lowest metric."""
+    best: tuple[int, str] | None = None
+    lines = text.splitlines()
+    for line in lines[1:]:
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        iface, destination = fields[0], fields[1]
+        if iface in EXCLUDED_INTERFACES or destination != "00000000":
+            continue
+        metric = 0
+        if len(fields) > 6:
+            try:
+                metric = int(fields[6])
+            except ValueError:
+                metric = 0
+        if best is None or metric < best[0]:
+            best = (metric, iface)
+    return best[1] if best is not None else None
+
+
+def _probe_local_ip() -> str | None:
+    sock: socket.socket | None = None
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.connect(("1.1.1.1", 80))
+        ip = sock.getsockname()[0]
+        return str(ip) if ip else None
+    except OSError:
+        return None
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+def read_network_info(
+    proc: Path = PROC,
+    sys_net: Path = SYS_NET,
+    *,
+    ip_probe: Callable[[], str | None] | None = None,
+    allow_socket: bool = True,
+) -> dict:
+    """Read active network interface, link kind (`wifi`/`ethernet`), speedMbps and local IP."""
+    iface = parse_default_route(_read(proc / "net" / "route"))
+    if iface is None:
+        try:
+            candidates = sorted(sys_net.iterdir(), key=lambda entry: entry.name)
+        except OSError:
+            candidates = []
+        for entry in candidates:
+            if entry.name in EXCLUDED_INTERFACES:
+                continue
+            if _read(entry / "operstate").strip().lower() == "up":
+                iface = entry.name
+                break
+
+    if iface is None:
+        return {"iface": None, "kind": None, "speedMbps": None, "ip": None}
+
+    iface_dir = sys_net / iface
+    kind = "wifi" if (iface_dir / "wireless").exists() else "ethernet"
+    speed_mbps: int | None = None
+    speed_text = _read(iface_dir / "speed").strip()
+    if speed_text:
+        try:
+            parsed_speed = int(speed_text)
+        except ValueError:
+            parsed_speed = 0
+        if parsed_speed > 0:
+            speed_mbps = parsed_speed
+
+    ip: str | None = None
+    if ip_probe is not None:
+        ip = ip_probe()
+    elif allow_socket:
+        ip = _probe_local_ip()
+
+    return {"iface": iface, "kind": kind, "speedMbps": speed_mbps, "ip": ip}
 
 
 def parse_disk(usage: DiskUsage = shutil.disk_usage, path: str = "/") -> dict:
@@ -459,10 +785,14 @@ def tick(
     thermal: Path = THERMAL,
     hwmon: Path = HWMON,
     drm: Path = DRM,
+    sys_cpu: Path | None = None,
+    sys_net: Path | None = None,
     disk: str = "/",
     usage: DiskUsage = shutil.disk_usage,
     page_size: int | None = None,
     skip: tuple[int, ...] | None = None,
+    lspci_runner: Callable[[list[str]], str] | None = None,
+    ip_probe: Callable[[], str | None] | None = None,
 ) -> dict:
     """One shared-sampler reading against the last one in the cache.
 
@@ -475,7 +805,21 @@ def tick(
     now = clock()
     previous = _load_cache(path, now)
     seconds = now - previous["at"] if previous else 0.0
-    data = state(previous, proc=proc, thermal=thermal, hwmon=hwmon, drm=drm, disk=disk, usage=usage)
+    cached_gpu_name = previous.get("gpuName") if isinstance(previous, dict) else None
+    data = state(
+        previous,
+        proc=proc,
+        thermal=thermal,
+        hwmon=hwmon,
+        drm=drm,
+        sys_cpu=sys_cpu,
+        sys_net=sys_net,
+        disk=disk,
+        usage=usage,
+        lspci_runner=lspci_runner,
+        ip_probe=ip_probe,
+        cached_gpu_name=cached_gpu_name,
+    )
     ticks = data.pop("cpuTicks")
     data["at"] = round(now, 3)
     data["rate"] = network_rate(previous.get("network") if previous else None, data["network"], seconds)
@@ -483,7 +827,12 @@ def tick(
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     baseline, data["today"] = today(_load_day(baseline_file), data["network"], day)
     _store_day(baseline_file, baseline)
-    saved = {"at": now, "cpuTicks": ticks, "network": data["network"]}
+    saved = {
+        "at": now,
+        "cpuTicks": ticks,
+        "network": data["network"],
+        "gpuName": data["hardware"]["gpu"]["name"],
+    }
     if with_top:
         current = read_processes(proc, page_size)
         before = previous.get("procs") if previous else None
@@ -510,8 +859,13 @@ def state(
     thermal: Path = THERMAL,
     hwmon: Path = HWMON,
     drm: Path = DRM,
+    sys_cpu: Path | None = None,
+    sys_net: Path | None = None,
     disk: str = "/",
     usage: DiskUsage = shutil.disk_usage,
+    lspci_runner: Callable[[list[str]], str] | None = None,
+    ip_probe: Callable[[], str | None] | None = None,
+    cached_gpu_name: str | None = None,
 ) -> dict:
     """The machine's state. `previous` is the last state (or its `cpuTicks`),
     so the CPU can be a percentage; without it the first reading has none."""
@@ -519,10 +873,17 @@ def state(
     before = previous.get("cpuTicks") if isinstance(previous, dict) else previous
     temps = hwmon_temperatures(hwmon)
     cpu_temp = temps["cpu"] if temps["cpu"] is not None else temperature(thermal)
+    meminfo_text = _read(proc / "meminfo")
+    cpu_root = sys_cpu if sys_cpu is not None else (proc / "_no_sys_cpu" if proc != PROC else SYS_CPU)
+    net_root = sys_net if sys_net is not None else (proc / "_no_sys_net" if proc != PROC else SYS_NET)
+    max_freq_khz = _read(cpu_root / "cpu0" / "cpufreq" / "cpuinfo_max_freq")
+    cur_freq_khz = _read(cpu_root / "cpu0" / "cpufreq" / "scaling_cur_freq")
+    allow_lspci = drm == DRM or lspci_runner is not None
+    allow_socket = proc == PROC or ip_probe is not None
     return {
         "cpu": cpu_percent(before, ticks),
         "cpuTicks": ticks,
-        "memory": parse_meminfo(_read(proc / "meminfo")),
+        "memory": parse_meminfo(meminfo_text),
         "temperature": cpu_temp,
         "cpuTemperature": cpu_temp,
         "ramTemperature": temps["ram"],
@@ -530,6 +891,22 @@ def state(
         "gpuTemperature": temps["gpu"],
         "network": parse_network(_read(proc / "net" / "dev")),
         "disk": parse_disk(usage, disk),
+        "hardware": {
+            "cpu": parse_cpu_info(_read(proc / "cpuinfo"), max_freq_khz, cur_freq_khz),
+            "memory": parse_memory_specs(meminfo_text),
+            "gpu": read_gpu_info(
+                drm,
+                lspci_runner=lspci_runner,
+                cached_name=cached_gpu_name,
+                allow_lspci=allow_lspci,
+            ),
+            "network": read_network_info(
+                proc,
+                net_root,
+                ip_probe=ip_probe,
+                allow_socket=allow_socket,
+            ),
+        },
     }
 
 

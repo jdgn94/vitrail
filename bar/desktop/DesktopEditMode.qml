@@ -16,7 +16,13 @@ import "../notifications/notifications.js" as Notifications
 import "../osd/osd.js" as Osd
 import "../dock"
 import "../dock/dock.js" as Dock
+import "../media"
+import "../notes"
+import "../toggles"
 import "../screensaver"
+import "../widgets"
+import "../calendar/calendar.js" as Calendar
+import "../greeting/greeting.js" as Greeting
 import "desktopEditor.js" as Editor
 import "studioGuides.js" as StudioGuides
 
@@ -48,6 +54,44 @@ Item {
                            bgOpacity: 1, analogMargin: 0.5,
                            showDate: true, showSeconds: true,
                            font: "", weight: "", italic: false })
+    property var mediaOptions: ({})
+    property var mediaPlayer: null
+    property var resourcesData: ({})
+    property var resourcesHistory: null
+    property string resourcesUnits: "auto"
+    property string netusageUnits: "auto"
+    property bool vpnOn: false
+    property var timerEngine: null
+    property var calendarEvents: []
+    property var calendarOptions: ({})
+    property string notesText: ""
+    property string dailyHabits: ""
+    property string countdownEvents: ""
+    property string worldClockCities: ""
+    property var worldClockOffsets: ({})
+    property var mainBattery: ({})
+    property var peripheralsSnapshot: ({})
+    property string peripheralsHide: ""
+    property int peripheralsLow: 20
+    property var healthSnapshot: ({})
+    property var healthFailed: []
+    property var updatesSnapshot: ({})
+    property var disksSnapshot: ({})
+    property string disksIgnore: ""
+    property var marketSnapshot: ({})
+    property string marketSymbols: ""
+    property string marketCurrency: "eur"
+    property var containersSnapshot: ({})
+    property string containersPinned: ""
+    property var visualiserValues: []
+    property bool audioPlaying: false
+    property color visualizerAccentTint: "transparent"
+    property string userName: ""
+    property var systemModes: []
+    property var activeMode: null
+    property string activeModeId: ""
+    property string activeModeReason: "none"
+    property string manualModeId: ""
     property date now: new Date()
 
     Timer {
@@ -86,6 +130,7 @@ Item {
 
     // Studio properties: wallpaper, multi-surface documents, tools, guides, undo.
     property string wallpaperPath: ""
+    property var imageFolderCache: ({})
     property string lockscreenLayout: ""
     property string aodLayout: ""
     property string surface: "desktop"
@@ -192,6 +237,32 @@ Item {
         if (changed)
             root.pendingPrefs = next
     }
+    onMediaOptionsChanged: {
+        var fieldMap = {
+            mediaStyle: "style",
+            mediaSliderStyle: "sliderStyle",
+            mediaAdaptiveColors: "adaptiveColors",
+            mediaIdleMode: "idleMode",
+            mediaShowShuffleLoop: "showShuffleLoop",
+            mediaShowTime: "showTime",
+            mediaShowAppChip: "showAppChip",
+            mediaShowArtist: "showArtist",
+            mediaAnimateArt: "animateArt",
+            mediaMarquee: "marquee",
+            mediaBgOpacity: "bgOpacity"
+        }
+        var next = Object.assign({}, root.pendingPrefs)
+        var changed = false
+        for (var key in next) {
+            var field = fieldMap[key]
+            if (field && root.mediaOptions && String(next[key]) === String(root.mediaOptions[field])) {
+                delete next[key]
+                changed = true
+            }
+        }
+        if (changed)
+            root.pendingPrefs = next
+    }
 
     // Which tab is up: "bar", "desktop", "dock", "panel".
     property string tab: "desktop"
@@ -272,6 +343,7 @@ Item {
     signal wallpaperPicked(string path)
     signal lockscreenWallpaperPicked(string path)
     signal presetApplied(var values)
+    signal pickImageFolderRequested(string widgetId, string currentPath)
 
     readonly property string activeSurface: root.surface === "lockscreen" || root.surface === "aod" || root.surface === "screensaver"
                                           ? root.surface : "desktop"
@@ -392,6 +464,53 @@ Item {
         magnifyScale: root.pendingPrefs["dockMagnifyScale"] !== undefined ? root.pendingPrefs["dockMagnifyScale"] : (root.dock && root.dock.magnifyScale !== undefined ? root.dock.magnifyScale : VitrailTokens.dock.magnify.scale),
         widgets: root.pendingPrefs["dockWidgets"] !== undefined ? root.pendingPrefs["dockWidgets"] : ((root.dock && root.dock.widgets) || "[]"),
         pinned: root.pendingPrefs["dockPinned"] !== undefined ? root.pendingPrefs["dockPinned"] : ((root.dock && root.dock.pinned) || "[]")
+    })
+    readonly property var effectiveMediaOptions: ({
+        style: root.pendingPrefs["mediaStyle"] !== undefined
+               ? String(root.pendingPrefs["mediaStyle"])
+               : ((root.mediaOptions && root.mediaOptions.style) ? String(root.mediaOptions.style) : "disc"),
+        sliderStyle: root.pendingPrefs["mediaSliderStyle"] !== undefined
+                     ? String(root.pendingPrefs["mediaSliderStyle"])
+                     : ((root.mediaOptions && root.mediaOptions.sliderStyle) ? String(root.mediaOptions.sliderStyle) : "wave"),
+        adaptiveColors: root.pendingPrefs["mediaAdaptiveColors"] !== undefined
+                        ? (root.pendingPrefs["mediaAdaptiveColors"] === true
+                           || String(root.pendingPrefs["mediaAdaptiveColors"]).toLowerCase() === "true")
+                        : !!(root.mediaOptions && root.mediaOptions.adaptiveColors === true),
+        idleMode: root.pendingPrefs["mediaIdleMode"] !== undefined
+                  ? String(root.pendingPrefs["mediaIdleMode"])
+                  : ((root.mediaOptions && root.mediaOptions.idleMode) ? String(root.mediaOptions.idleMode) : "show"),
+        showShuffleLoop: root.pendingPrefs["mediaShowShuffleLoop"] !== undefined
+                         ? (root.pendingPrefs["mediaShowShuffleLoop"] !== false
+                            && String(root.pendingPrefs["mediaShowShuffleLoop"]).toLowerCase() !== "false")
+                         : (!root.mediaOptions || root.mediaOptions.showShuffleLoop !== false),
+        showTime: root.pendingPrefs["mediaShowTime"] !== undefined
+                  ? (root.pendingPrefs["mediaShowTime"] !== false
+                     && String(root.pendingPrefs["mediaShowTime"]).toLowerCase() !== "false")
+                  : (!root.mediaOptions || root.mediaOptions.showTime !== false),
+        showAppChip: root.pendingPrefs["mediaShowAppChip"] !== undefined
+                     ? (root.pendingPrefs["mediaShowAppChip"] !== false
+                        && String(root.pendingPrefs["mediaShowAppChip"]).toLowerCase() !== "false")
+                     : (!root.mediaOptions || root.mediaOptions.showAppChip !== false),
+        showArtist: root.pendingPrefs["mediaShowArtist"] !== undefined
+                    ? (root.pendingPrefs["mediaShowArtist"] !== false
+                       && String(root.pendingPrefs["mediaShowArtist"]).toLowerCase() !== "false")
+                    : (!root.mediaOptions || root.mediaOptions.showArtist !== false),
+        animateArt: root.pendingPrefs["mediaAnimateArt"] !== undefined
+                    ? (root.pendingPrefs["mediaAnimateArt"] !== false
+                       && String(root.pendingPrefs["mediaAnimateArt"]).toLowerCase() !== "false")
+                    : (!root.mediaOptions || root.mediaOptions.animateArt !== false),
+        marquee: root.pendingPrefs["mediaMarquee"] !== undefined
+                 ? (root.pendingPrefs["mediaMarquee"] !== false
+                    && String(root.pendingPrefs["mediaMarquee"]).toLowerCase() !== "false")
+                 : (!root.mediaOptions || root.mediaOptions.marquee !== false),
+        bgOpacity: root.pendingPrefs["mediaBgOpacity"] !== undefined
+                   && isFinite(Number(root.pendingPrefs["mediaBgOpacity"]))
+                   && Number(root.pendingPrefs["mediaBgOpacity"]) >= 0
+                   ? Number(root.pendingPrefs["mediaBgOpacity"])
+                   : (root.mediaOptions && root.mediaOptions.bgOpacity !== undefined
+                      && isFinite(Number(root.mediaOptions.bgOpacity))
+                      && Number(root.mediaOptions.bgOpacity) >= 0
+                      ? Number(root.mediaOptions.bgOpacity) : 1)
     })
     readonly property var barPreviewDoc: Layouts.effective(root.barText, "", null, "bar")
     readonly property string activeNotifPos: String(root.prefValue("notificationPosition", "top-right"))
@@ -636,7 +755,13 @@ Item {
 
     function labelOf(id) {
         var widget = root.meta(id)
-        return root.t(widget ? widget.labelKey : id)
+        var base = root.t(widget ? widget.labelKey : id)
+        if (Registry.isImage(id)) {
+            var m = /-(\d+)$/.exec(id)
+            if (m)
+                return base + " " + m[1]
+        }
+        return base
     }
 
     function entry(id) {
@@ -832,15 +957,21 @@ Item {
     function addWidget(id) {
         if (root.busy || root.lockscreenMirrored)
             return
-        if (root.entry(id) !== null) {
+        if (!Registry.isImage(id) && root.entry(id) !== null) {
             root.selection = id
             root.addPickerOpen = false
             return
         }
+        var prevLen = root.placed.length
         var widgets = Layouts.desktopAdd(root.placed, id, 0.5,
                                          0.35 + Math.min(0.4, root.placed.length * 0.07),
                                          root.activeSurface)
-        root.selection = id
+        var addedId = widgets.length > prevLen ? widgets[widgets.length - 1].id : id
+        if (widgets.length === prevLen && Registry.isImage(id)) {
+            root.addPickerOpen = false
+            return
+        }
+        root.selection = addedId
         root.addPickerOpen = false
         root.commit(widgets)
     }
@@ -851,9 +982,21 @@ Item {
         var count = root.placed.length
         var widgets = Layouts.desktopAdd(root.placed, id, 0.5, 0.35 + Math.min(0.4, count * 0.07),
                                          root.activeSurface)
-        widgets = Layouts.desktopConfigure(widgets, id, { style: style }, root.activeSurface)
-        root.selection = id
+        var targetId = widgets.length > count ? widgets[widgets.length - 1].id : id
+        widgets = Layouts.desktopConfigure(widgets, targetId, { style: style }, root.activeSurface)
+        root.selection = targetId
         root.commit(widgets)
+        if (id === "media" && style && style !== "")
+            root.choosePref("mediaStyle", style)
+    }
+
+    function applyPickedImageFolder(widgetId, folderPath) {
+        if (!widgetId || folderPath === undefined || folderPath === null)
+            return
+        var path = String(folderPath).trim()
+        if (path === "")
+            return
+        root.setClockOption(widgetId, { photoPath: path })
     }
 
     // --- the canvas ----------------------------------------------------------
@@ -878,10 +1021,14 @@ Item {
         var point = Editor.moveTo(x, y, boxW, boxH, areaWidth, areaHeight)
         var widgets = Layouts.desktopMove(root.placed, id, point.x, point.y)
         var patch = {}
+        var minW = id === "visualizer" ? Layouts.VISUALIZER_MIN_W : Layouts.WIDGET_MIN_W
+        var maxW = id === "visualizer" ? Layouts.VISUALIZER_MAX_W : Layouts.WIDGET_MAX_W
+        var minH = id === "visualizer" ? Layouts.VISUALIZER_MIN_H : Layouts.WIDGET_MIN_H
+        var maxH = id === "visualizer" ? Layouts.VISUALIZER_MAX_H : Layouts.WIDGET_MAX_H
         if (w > 0)
-            patch.w = Editor.clamp(Math.round(w / scale), Layouts.WIDGET_MIN_W, Layouts.WIDGET_MAX_W)
+            patch.w = Editor.clamp(Math.round(w / scale), minW, maxW)
         if (h > 0)
-            patch.h = Editor.clamp(Math.round(h / scale), Layouts.WIDGET_MIN_H, Layouts.WIDGET_MAX_H)
+            patch.h = Editor.clamp(Math.round(h / scale), minH, maxH)
         if (patch.w !== undefined || patch.h !== undefined)
             widgets = Layouts.desktopConfigure(widgets, id, patch, root.activeSurface)
         root.commit(widgets)
@@ -912,7 +1059,7 @@ Item {
         var list = []
         for (var i = 0; i < cardRepeater.count; i++) {
             var item = cardRepeater.itemAt(i)
-            if (!item || item.modelData.id === excludeId)
+            if (!item || item.modelData.id === excludeId || item.visualizerEdgeMode)
                 continue
             list.push({
                 id: item.modelData.id,
@@ -959,6 +1106,8 @@ Item {
 
     function setStyle(id, style) {
         root.commit(Layouts.desktopConfigure(root.placed, id, { style: style }, root.activeSurface))
+        if (id === "media" && style && style !== "")
+            root.choosePref("mediaStyle", style)
     }
 
     function setFont(id, font) {
@@ -975,6 +1124,24 @@ Item {
 
     function setClockOption(id, patch) {
         root.commit(Layouts.desktopConfigure(root.placed, id, patch, root.activeSurface))
+        if (id === "media" && patch) {
+            var mediaPrefMap = {
+                sliderStyle: "mediaSliderStyle",
+                adaptiveColors: "mediaAdaptiveColors",
+                idleMode: "mediaIdleMode",
+                showShuffleLoop: "mediaShowShuffleLoop",
+                showTime: "mediaShowTime",
+                showAppChip: "mediaShowAppChip",
+                showArtist: "mediaShowArtist",
+                animateArt: "mediaAnimateArt",
+                marquee: "mediaMarquee",
+                bgOpacity: "mediaBgOpacity"
+            }
+            for (var key in mediaPrefMap) {
+                if (Object.prototype.hasOwnProperty.call(patch, key))
+                    root.choosePref(mediaPrefMap[key], patch[key])
+            }
+        }
     }
 
     function clockBgOptions() {
@@ -1849,11 +2016,62 @@ Item {
                                                                    weight: "", italic: false })
                             readonly property var widget: root.meta(placedCard.modelData.id)
                             readonly property bool liveClock: placedCard.modelData.id === "clock"
-                            readonly property bool selected: root.selection === placedCard.modelData.id
+                            readonly property bool liveMedia: placedCard.modelData.id === "media"
+                            readonly property bool liveNotes: placedCard.modelData.id === "notes"
+                            readonly property bool liveFocus: placedCard.modelData.id === "pomodoro"
+                                                              || placedCard.modelData.id === "timer"
+                            readonly property bool liveToggles: placedCard.modelData.id === "toggles"
+                            readonly property bool liveCalendar: placedCard.modelData.id === "calendar"
+                            readonly property bool liveModes: placedCard.modelData.id === "modes"
+                            readonly property bool liveGreeting: placedCard.modelData.id === "greeting"
+                            readonly property bool greetingPrivacyMasked: placedCard.liveGreeting
+                                                                           && ((root.activeSurface === "lockscreen" && root.lockscreenPrivacy)
+                                                                               || (root.activeSurface === "aod" && root.aodPrivacy))
+                            readonly property bool liveCountdown: placedCard.modelData.id === "countdown"
+                            readonly property bool countdownPrivacyMasked: placedCard.liveCountdown
+                                                                            && ((root.activeSurface === "lockscreen" && root.lockscreenPrivacy)
+                                                                                || (root.activeSurface === "aod" && root.aodPrivacy))
+                            readonly property bool liveWorldClock: placedCard.modelData.id === "worldclock"
+                            readonly property bool liveWeather: placedCard.modelData.id === "weather"
+                            readonly property bool liveResources: placedCard.modelData.id === "resources"
+                            readonly property bool liveDevices: placedCard.modelData.id === "devices"
+                            readonly property bool liveHealth: placedCard.modelData.id === "health"
+                            readonly property bool liveNetUsage: placedCard.modelData.id === "netusage"
+                            readonly property bool liveDisks: placedCard.modelData.id === "disks"
+                            readonly property bool liveMarket: placedCard.modelData.id === "market"
+                            readonly property bool liveContainers: placedCard.modelData.id === "containers"
+                            readonly property bool liveImage: Registry.isImage(placedCard.modelData.id)
+                            readonly property bool liveVisualizer: placedCard.modelData.id === "visualizer"
+                            readonly property bool visualizerEdgeMode: placedCard.liveVisualizer
+                                                                       && placedCard.modelData.placement !== undefined
+                                                                       && placedCard.modelData.placement !== ""
+                                                                       && placedCard.modelData.placement !== "free"
                             readonly property bool privacyMasked: (root.activeSurface === "lockscreen" && root.lockscreenPrivacy
                                                                    || root.activeSurface === "aod" && root.aodPrivacy)
                                                                   && (placedCard.modelData.id === "notes"
-                                                                      || placedCard.modelData.id === "calendar")
+                                                                      || placedCard.modelData.id === "calendar"
+                                                                      || Registry.isImage(placedCard.modelData.id))
+                            readonly property bool hasLivePreview: placedCard.liveClock
+                                                                   || placedCard.liveMedia
+                                                                   || (placedCard.liveNotes && !placedCard.privacyMasked)
+                                                                   || placedCard.liveFocus
+                                                                   || placedCard.liveToggles
+                                                                   || (placedCard.liveCalendar && !placedCard.privacyMasked)
+                                                                   || placedCard.liveModes
+                                                                   || placedCard.liveGreeting
+                                                                   || placedCard.liveCountdown
+                                                                   || placedCard.liveWorldClock
+                                                                   || placedCard.liveWeather
+                                                                   || placedCard.liveResources
+                                                                   || placedCard.liveDevices
+                                                                   || placedCard.liveHealth
+                                                                   || placedCard.liveNetUsage
+                                                                   || placedCard.liveDisks
+                                                                   || placedCard.liveMarket
+                                                                   || placedCard.liveContainers
+                                                                   || (placedCard.liveImage && !placedCard.privacyMasked)
+                                                                   || placedCard.liveVisualizer
+                            readonly property bool selected: root.selection === placedCard.modelData.id
                             property real liveScale: -1
                             property real liveW: -1
                             property real liveH: -1
@@ -1895,8 +2113,264 @@ Item {
                                        ? desktopFrame.desktopScale
                                        : (desktopFrame.desktopScale * placedCard.effectiveScale)
                             }
+                            readonly property real mediaPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, mediaPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, mediaPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real notesPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, notesPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, notesPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real focusPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, focusPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, focusPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real togglesPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, togglesPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, togglesPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real calendarPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, calendarPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, calendarPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real modesPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, modesPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, modesPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real greetingPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, greetingPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, greetingPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real countdownPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, countdownPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, countdownPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real worldClockPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, worldClockPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, worldClockPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real weatherPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, weatherPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, weatherPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real resourcesPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, resourcesPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, resourcesPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real devicesPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, devicesPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, devicesPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real healthPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, healthPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, healthPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real netusagePreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, netusagePreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, netusagePreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real disksPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, disksPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, disksPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real marketPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, marketPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, marketPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real containersPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, containersPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, containersPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real imagePreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, imagePreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, imagePreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
                             readonly property int liveRealW: Math.round(placedCard.width / Math.max(0.1, desktopFrame.desktopScale))
                             readonly property int liveRealH: Math.round(placedCard.height / Math.max(0.1, desktopFrame.desktopScale))
+                            readonly property int minCardW: placedCard.liveVisualizer ? Layouts.VISUALIZER_MIN_W : Layouts.WIDGET_MIN_W
+                            readonly property int maxCardW: placedCard.liveVisualizer ? Layouts.VISUALIZER_MAX_W : Layouts.WIDGET_MAX_W
+                            readonly property int minCardH: placedCard.liveVisualizer ? Layouts.VISUALIZER_MIN_H : Layouts.WIDGET_MIN_H
+                            readonly property int maxCardH: placedCard.liveVisualizer ? Layouts.VISUALIZER_MAX_H : Layouts.WIDGET_MAX_H
 
                             function snapDim(raw, minVal, maxVal) {
                                 var v = root.snapEnabled ? Math.round(raw / 8) * 8 : raw
@@ -1905,47 +2379,150 @@ Item {
 
                             function maxFreeWFrom(xPos) {
                                 var scale = Math.max(0.1, desktopFrame.desktopScale)
-                                return Math.max(48, Math.min(Math.round(Layouts.WIDGET_MAX_W * scale),
+                                return Math.max(48, Math.min(Math.round(placedCard.maxCardW * scale),
                                                              desktopFrame.width - desktopFrame.safeInsets.right - xPos))
                             }
 
                             function maxFreeHFrom(yPos) {
                                 var scale = Math.max(0.1, desktopFrame.desktopScale)
-                                return Math.max(40, Math.min(Math.round(Layouts.WIDGET_MAX_H * scale),
+                                return Math.max(40, Math.min(Math.round(placedCard.maxCardH * scale),
                                                              desktopFrame.height - desktopFrame.safeInsets.bottom - yPos))
                             }
 
                             objectName: "desktopEditWidget." + placedCard.modelData.id
-                            z: grab.active || placedCard.resizingFree ? 10 : (placedCard.selected ? 5 : 3)
+                            z: placedCard.liveVisualizer ? 1 : (placedCard.selected ? 20 : 4)
                             opacity: root.activeSurface === "aod" ? root.aodBrightness : 1.0
-                            width: placedCard.hasCustomW
-                                   ? placedCard.targetCustomW
-                                   : (placedCard.liveClock
+                            width: placedCard.visualizerEdgeMode
+                                   ? Math.max(1, desktopFrame.width - 2)
+                                   : (placedCard.hasCustomW
+                                      ? placedCard.targetCustomW
+                                      : (placedCard.liveClock
                                       ? Math.min(desktopFrame.width,
                                                  Math.max(48, Math.ceil(clockPreview.implicitWidth * placedCard.previewScale)
                                                               + 2 * VitrailTokens.gap("md")))
-                                      : Math.min(desktopFrame.width,
-                                                 Math.max(48, Math.round(placedCard.baseWidth
-                                                                         * placedCard.effectiveScale
-                                                                         * desktopFrame.desktopScale))))
-                            height: placedCard.hasCustomH
-                                    ? placedCard.targetCustomH
-                                    : (placedCard.liveClock
+                                      : (placedCard.liveMedia
+                                         ? Math.min(desktopFrame.width,
+                                                    Math.max(48, Math.ceil(mediaPreview.implicitWidth * placedCard.mediaPreviewScale)))
+                                         : (placedCard.liveNotes && !placedCard.privacyMasked
+                                            ? Math.min(desktopFrame.width,
+                                                       Math.max(48, Math.ceil(notesPreview.implicitWidth * placedCard.notesPreviewScale)))
+                                            : (placedCard.liveFocus
+                                               ? Math.min(desktopFrame.width,
+                                                          Math.max(48, Math.ceil(focusPreview.implicitWidth * placedCard.focusPreviewScale)))
+                                               : (placedCard.liveToggles
+                                                  ? Math.min(desktopFrame.width,
+                                                             Math.max(48, Math.ceil(togglesPreview.implicitWidth * placedCard.togglesPreviewScale)))
+                                                  : (placedCard.liveCalendar && !placedCard.privacyMasked
+                                                     ? Math.min(desktopFrame.width,
+                                                                Math.max(48, Math.ceil(calendarPreview.implicitWidth * placedCard.calendarPreviewScale)))
+                                                     : (placedCard.liveModes
+                                                        ? Math.min(desktopFrame.width,
+                                                                   Math.max(48, Math.ceil(modesPreview.implicitWidth * placedCard.modesPreviewScale)))
+                                                        : (placedCard.liveGreeting
+                                                           ? Math.min(desktopFrame.width,
+                                                                      Math.max(48, Math.ceil(greetingPreview.implicitWidth * placedCard.greetingPreviewScale)))
+                                                           : (placedCard.liveCountdown
+                                                              ? Math.min(desktopFrame.width,
+                                                                         Math.max(48, Math.ceil(countdownPreview.implicitWidth * placedCard.countdownPreviewScale)))
+                                                              : (placedCard.liveWorldClock
+                                                                 ? Math.min(desktopFrame.width,
+                                                                            Math.max(48, Math.ceil(worldClockPreview.implicitWidth * placedCard.worldClockPreviewScale)))
+                                                                 : (placedCard.liveWeather
+                                                                    ? Math.min(desktopFrame.width,
+                                                                               Math.max(48, Math.ceil(weatherPreview.implicitWidth * placedCard.weatherPreviewScale)))
+                                                                    : (placedCard.liveResources
+                                                                       ? Math.min(desktopFrame.width,
+                                                                                  Math.max(48, Math.ceil(resourcesPreview.implicitWidth * placedCard.resourcesPreviewScale)))
+                                                                       : (placedCard.liveDevices
+                                                                          ? Math.min(desktopFrame.width,
+                                                                                     Math.max(48, Math.ceil(devicesPreview.implicitWidth * placedCard.devicesPreviewScale)))
+                                                                          : (placedCard.liveHealth
+                                                                             ? Math.min(desktopFrame.width,
+                                                                                        Math.max(48, Math.ceil(healthPreview.implicitWidth * placedCard.healthPreviewScale)))
+                                                                             : (placedCard.liveNetUsage
+                                                                                ? Math.min(desktopFrame.width,
+                                                                                           Math.max(48, Math.ceil(netusagePreview.implicitWidth * placedCard.netusagePreviewScale)))
+                                                                                : (placedCard.liveDisks
+                                                                                   ? Math.min(desktopFrame.width,
+                                                                                              Math.max(48, Math.ceil(disksPreview.implicitWidth * placedCard.disksPreviewScale)))
+                                                                                   : (placedCard.liveMarket
+                                                                                      ? Math.min(desktopFrame.width,
+                                                                                                 Math.max(48, Math.ceil(marketPreview.implicitWidth * placedCard.marketPreviewScale)))
+                                                                                      : (placedCard.liveContainers
+                                                                                         ? Math.min(desktopFrame.width,
+                                                                                                    Math.max(48, Math.ceil(containersPreview.implicitWidth * placedCard.containersPreviewScale)))
+                                                                                         : (placedCard.liveImage && !placedCard.privacyMasked
+                                                                                            ? Math.min(desktopFrame.width,
+                                                                                                       Math.max(48, Math.ceil(imagePreview.implicitWidth * placedCard.imagePreviewScale)))
+                                                                                            : (placedCard.liveVisualizer
+                                                                                               ? Math.min(desktopFrame.width,
+                                                                                                          Math.max(48, Math.ceil(visualizerPreview.implicitWidth * desktopFrame.desktopScale * placedCard.effectiveScale)))
+                                                                                               : Math.min(desktopFrame.width,
+                                                                                                          Math.max(48, Math.round(placedCard.baseWidth
+                                                                                                                                  * placedCard.effectiveScale
+                                                                                                                                  * desktopFrame.desktopScale))))))))))))))))))))))))
+                            height: placedCard.visualizerEdgeMode
+                                    ? Math.max(1, desktopFrame.height - 2)
+                                    : (placedCard.hasCustomH
+                                       ? placedCard.targetCustomH
+                                       : (placedCard.liveClock
                                        ? Math.max(48, Math.ceil(clockPreview.implicitHeight * placedCard.previewScale)
                                                       + 2 * VitrailTokens.gap("sm"))
-                                       : Math.max(40, Math.round(VitrailTokens.desktopEdit.cardMd
-                                                                 * placedCard.effectiveScale
-                                                                 * desktopFrame.desktopScale)))
+                                       : (placedCard.liveMedia
+                                          ? Math.max(40, Math.ceil(mediaPreview.implicitHeight * placedCard.mediaPreviewScale))
+                                          : (placedCard.liveNotes && !placedCard.privacyMasked
+                                             ? Math.max(40, Math.ceil(notesPreview.implicitHeight * placedCard.notesPreviewScale))
+                                             : (placedCard.liveFocus
+                                                ? Math.max(40, Math.ceil(focusPreview.implicitHeight * placedCard.focusPreviewScale))
+                                                : (placedCard.liveToggles
+                                                   ? Math.max(40, Math.ceil(togglesPreview.implicitHeight * placedCard.togglesPreviewScale))
+                                                   : (placedCard.liveCalendar && !placedCard.privacyMasked
+                                                      ? Math.max(40, Math.ceil(calendarPreview.implicitHeight * placedCard.calendarPreviewScale))
+                                                      : (placedCard.liveModes
+                                                         ? Math.max(40, Math.ceil(modesPreview.implicitHeight * placedCard.modesPreviewScale))
+                                                         : (placedCard.liveGreeting
+                                                            ? Math.max(40, Math.ceil(greetingPreview.implicitHeight * placedCard.greetingPreviewScale))
+                                                            : (placedCard.liveCountdown
+                                                               ? Math.max(40, Math.ceil(countdownPreview.implicitHeight * placedCard.countdownPreviewScale))
+                                                               : (placedCard.liveWorldClock
+                                                                  ? Math.max(40, Math.ceil(worldClockPreview.implicitHeight * placedCard.worldClockPreviewScale))
+                                                                  : (placedCard.liveWeather
+                                                                     ? Math.max(40, Math.ceil(weatherPreview.implicitHeight * placedCard.weatherPreviewScale))
+                                                                     : (placedCard.liveResources
+                                                                        ? Math.max(40, Math.ceil(resourcesPreview.implicitHeight * placedCard.resourcesPreviewScale))
+                                                                        : (placedCard.liveDevices
+                                                                           ? Math.max(40, Math.ceil(devicesPreview.implicitHeight * placedCard.devicesPreviewScale))
+                                                                           : (placedCard.liveHealth
+                                                                              ? Math.max(40, Math.ceil(healthPreview.implicitHeight * placedCard.healthPreviewScale))
+                                                                              : (placedCard.liveNetUsage
+                                                                                 ? Math.max(40, Math.ceil(netusagePreview.implicitHeight * placedCard.netusagePreviewScale))
+                                                                                 : (placedCard.liveDisks
+                                                                                    ? Math.max(40, Math.ceil(disksPreview.implicitHeight * placedCard.disksPreviewScale))
+                                                                                    : (placedCard.liveMarket
+                                                                                       ? Math.max(40, Math.ceil(marketPreview.implicitHeight * placedCard.marketPreviewScale))
+                                                                                       : (placedCard.liveContainers
+                                                                                          ? Math.max(40, Math.ceil(containersPreview.implicitHeight * placedCard.containersPreviewScale))
+                                                                                          : (placedCard.liveImage && !placedCard.privacyMasked
+                                                                                             ? Math.max(40, Math.ceil(imagePreview.implicitHeight * placedCard.imagePreviewScale))
+                                                                                             : (placedCard.liveVisualizer
+                                                                                                ? Math.max(40, Math.ceil(visualizerPreview.implicitHeight * desktopFrame.desktopScale * placedCard.effectiveScale))
+                                                                                                : Math.max(40, Math.round(VitrailTokens.desktopEdit.cardMd
+                                                                                                                          * placedCard.effectiveScale
+                                                                                                                          * desktopFrame.desktopScale)))))))))))))))))))))))
 
                             Binding on x {
                                 when: !grab.active && !placedCard.resizingFree
-                                value: Math.max(0, Math.min(desktopFrame.width - placedCard.width,
-                                                            placedCard.modelData.x * desktopFrame.width))
+                                value: placedCard.visualizerEdgeMode
+                                       ? 1
+                                       : Math.max(0, Math.min(desktopFrame.width - placedCard.width,
+                                                              placedCard.modelData.x * desktopFrame.width))
                             }
                             Binding on y {
                                 when: !grab.active && !placedCard.resizingFree
-                                value: Math.max(0, Math.min(desktopFrame.height - placedCard.height,
-                                                            placedCard.modelData.y * desktopFrame.height))
+                                value: placedCard.visualizerEdgeMode
+                                       ? 1
+                                       : Math.max(0, Math.min(desktopFrame.height - placedCard.height,
+                                                              placedCard.modelData.y * desktopFrame.height))
                             }
 
                             Behavior on x {
@@ -1960,7 +2537,8 @@ Item {
                             VitrailSurface {
                                 anchors.fill: parent
                                 visible: root.activeSurface !== "aod"
-                                         && (!placedCard.liveClock || placedCard.selected || cardHover.hovered)
+                                         && !placedCard.visualizerEdgeMode
+                                         && (!placedCard.hasLivePreview || placedCard.selected || cardHover.hovered)
                                 radius: VitrailTokens.radius * 0.75
                                 tint: placedCard.selected ? VitrailTokens.color("primary", "#a8c7fa")
                                                           : VitrailTokens.color("surface", "#1d2024")
@@ -1968,11 +2546,21 @@ Item {
                             }
 
                             Rectangle {
+                                objectName: placedCard.liveVisualizer ? "desktopEditVisualizerEdgeFrame" : ""
+                                anchors.fill: parent
+                                visible: placedCard.visualizerEdgeMode && placedCard.selected
+                                color: "transparent"
+                                border.width: 2
+                                border.color: VitrailTokens.solid("primary", 0.65)
+                                radius: VitrailTokens.radius
+                            }
+
+                            Rectangle {
                                 anchors.fill: parent
                                 visible: root.activeSurface === "aod"
                                 radius: VitrailTokens.radius * 0.75
                                 color: "#000000"
-                                border.width: placedCard.selected ? 1 : (placedCard.liveClock ? 0 : 1)
+                                border.width: placedCard.selected ? 1 : (placedCard.hasLivePreview ? 0 : 1)
                                 border.color: placedCard.selected
                                               ? VitrailTokens.color("foreground", "#ffffff")
                                               : VitrailTokens.solid("foreground", 0.25)
@@ -1981,7 +2569,7 @@ Item {
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: VitrailTokens.gap("sm")
-                                visible: !placedCard.liveClock
+                                visible: !placedCard.hasLivePreview
                                 spacing: VitrailTokens.gap("xs")
 
                                 VitrailIcon {
@@ -2085,11 +2673,583 @@ Item {
                                         || (root.clock && root.clock.italic === true)
                             }
 
+                            MediaPreviewCard {
+                                id: mediaPreview
+
+                                objectName: placedCard.liveMedia ? "desktopEditMediaPreview" : ""
+                                visible: placedCard.liveMedia
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.mediaPreviewScale
+                                player: root.mediaPlayer
+                                previewSample: true
+                                style: placedCard.modelData.style !== ""
+                                       ? placedCard.modelData.style : root.effectiveMediaOptions.style
+                                sliderStyle: placedCard.modelData.sliderStyle && placedCard.modelData.sliderStyle !== ""
+                                             ? placedCard.modelData.sliderStyle : root.effectiveMediaOptions.sliderStyle
+                                adaptiveColors: placedCard.modelData.adaptiveColors === true || placedCard.modelData.adaptiveColors === false
+                                                ? placedCard.modelData.adaptiveColors : root.effectiveMediaOptions.adaptiveColors
+                                idleMode: placedCard.modelData.idleMode && placedCard.modelData.idleMode !== ""
+                                          ? placedCard.modelData.idleMode : root.effectiveMediaOptions.idleMode
+                                showShuffleLoop: placedCard.modelData.showShuffleLoop === true || placedCard.modelData.showShuffleLoop === false
+                                                 ? placedCard.modelData.showShuffleLoop : root.effectiveMediaOptions.showShuffleLoop
+                                showTime: placedCard.modelData.showTime === true || placedCard.modelData.showTime === false
+                                          ? placedCard.modelData.showTime : root.effectiveMediaOptions.showTime
+                                showAppChip: placedCard.modelData.showAppChip === true || placedCard.modelData.showAppChip === false
+                                             ? placedCard.modelData.showAppChip : root.effectiveMediaOptions.showAppChip
+                                showArtist: placedCard.modelData.showArtist === true || placedCard.modelData.showArtist === false
+                                            ? placedCard.modelData.showArtist : root.effectiveMediaOptions.showArtist
+                                animateArt: placedCard.modelData.animateArt === true || placedCard.modelData.animateArt === false
+                                            ? placedCard.modelData.animateArt : root.effectiveMediaOptions.animateArt
+                                marquee: placedCard.modelData.marquee === true || placedCard.modelData.marquee === false
+                                         ? placedCard.modelData.marquee : root.effectiveMediaOptions.marquee
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : root.effectiveMediaOptions.bgOpacity
+                                size: placedCard.modelData.size
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                strings: root.strings
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            QuickNotes {
+                                id: notesPreview
+
+                                objectName: placedCard.liveNotes ? "desktopEditNotesPreview" : ""
+                                visible: placedCard.liveNotes && !placedCard.privacyMasked
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.notesPreviewScale
+                                framed: true
+                                interactive: false
+                                previewSample: true
+                                text: root.notesText
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                style: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                visibleCount: placedCard.modelData.visibleCount !== undefined && placedCard.modelData.visibleCount > 0
+                                              ? placedCard.modelData.visibleCount : 3
+                                showInput: placedCard.modelData.showInput !== false
+                                showCounter: placedCard.modelData.showCounter !== false
+                                stickyTone: placedCard.modelData.stickyTone || "warning"
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DashboardFocus {
+                                id: focusPreview
+
+                                objectName: placedCard.liveFocus ? ("desktopEditFocusPreview." + placedCard.modelData.id) : ""
+                                visible: placedCard.liveFocus
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.focusPreviewScale
+                                interactive: false
+                                previewSample: true
+                                engine: root.timerEngine
+                                kind: placedCard.modelData.id === "timer" ? "timer" : "pomodoro"
+                                now: root.now.getTime()
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showPresets: placedCard.modelData.showPresets !== false
+                                showPhase: placedCard.modelData.showPhase !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            QuickToggles {
+                                id: togglesPreview
+
+                                objectName: placedCard.liveToggles ? "desktopEditTogglesPreview" : ""
+                                visible: placedCard.liveToggles
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.togglesPreviewScale
+                                framed: true
+                                interactive: false
+                                previewSample: true
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                style: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                items: placedCard.modelData.toggleItems !== undefined ? placedCard.modelData.toggleItems : null
+                                columns: placedCard.modelData.columns !== undefined ? placedCard.modelData.columns : -1
+                                showLabels: placedCard.modelData.showLabels !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DashboardCalendar {
+                                id: calendarPreview
+
+                                objectName: placedCard.liveCalendar ? "desktopEditCalendarPreview" : ""
+                                visible: placedCard.liveCalendar && !placedCard.privacyMasked
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.calendarPreviewScale
+                                framed: true
+                                interactive: false
+                                previewSample: true
+                                now: root.now
+                                shown: root.now
+                                language: root.language
+                                todayText: root.t("clock.today")
+                                events: root.calendarEvents
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                firstDay: placedCard.modelData.firstDay && placedCard.modelData.firstDay !== ""
+                                          ? placedCard.modelData.firstDay
+                                          : ((root.calendarOptions && root.calendarOptions.firstDay) || "monday")
+                                showWeekNumbers: placedCard.modelData.showWeekNumbers === true || placedCard.modelData.showWeekNumbers === false
+                                                 ? placedCard.modelData.showWeekNumbers
+                                                 : !!(root.calendarOptions && root.calendarOptions.weekNumbers)
+                                showEvents: placedCard.modelData.showEvents !== false
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DesktopModes {
+                                id: modesPreview
+
+                                objectName: placedCard.liveModes ? "desktopEditModesPreview" : ""
+                                visible: placedCard.liveModes
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.modesPreviewScale
+                                interactive: false
+                                previewSample: true
+                                modes: root.systemModes
+                                activeMode: root.activeMode
+                                activeId: root.activeModeId
+                                reason: root.activeModeReason
+                                manualId: root.manualModeId
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                columns: placedCard.modelData.columns !== undefined ? placedCard.modelData.columns : -1
+                                showReason: placedCard.modelData.showReason !== false
+                                showCaptions: placedCard.modelData.showCaptions !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DesktopGreeting {
+                                id: greetingPreview
+
+                                objectName: placedCard.liveGreeting ? "desktopEditGreetingPreview" : ""
+                                visible: placedCard.liveGreeting
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.greetingPreviewScale
+                                interactive: false
+                                previewSample: true
+                                now: root.now
+                                language: root.language
+                                userName: root.userName
+                                displayName: placedCard.modelData.displayName || ""
+                                habitsData: root.dailyHabits
+                                eventsCount: Calendar.eventsForDate(root.calendarEvents, Greeting.isoDate(root.now)).length
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showSummary: placedCard.modelData.showSummary !== false
+                                showStreak: placedCard.modelData.showStreak !== false
+                                showWeekDots: placedCard.modelData.showWeekDots !== false
+                                privacyMasked: placedCard.greetingPrivacyMasked
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DesktopCountdown {
+                                id: countdownPreview
+
+                                objectName: placedCard.liveCountdown ? "desktopEditCountdownPreview" : ""
+                                visible: placedCard.liveCountdown
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.countdownPreviewScale
+                                interactive: false
+                                previewSample: true
+                                now: root.now
+                                language: root.language
+                                eventsData: root.countdownEvents
+                                firstDay: (root.calendarOptions && root.calendarOptions.firstDay) || "monday"
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showHours: placedCard.modelData.showHours !== false
+                                showProgress: placedCard.modelData.showProgress !== false
+                                showDate: placedCard.modelData.showDate !== false
+                                privacyMasked: placedCard.countdownPrivacyMasked
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DesktopWorldClock {
+                                id: worldClockPreview
+
+                                objectName: placedCard.liveWorldClock ? "desktopEditWorldClockPreview" : ""
+                                visible: placedCard.liveWorldClock
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.worldClockPreviewScale
+                                interactive: false
+                                previewSample: true
+                                now: root.now
+                                citiesData: root.worldClockCities
+                                zoneOffsets: root.worldClockOffsets
+                                clockFormat: (root.clock && root.clock.format) || "24h"
+                                clockAmPm: !root.clock || root.clock.amPm !== false
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showDifference: placedCard.modelData.showDifference !== false
+                                showDayNight: placedCard.modelData.showDayNight !== false
+                                showSeconds: placedCard.modelData.showSeconds === true
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DashboardWeather {
+                                id: weatherPreview
+
+                                objectName: placedCard.liveWeather ? "desktopEditWeatherPreview" : ""
+                                visible: placedCard.liveWeather
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.weatherPreviewScale
+                                now: root.now
+                                previewSample: true
+                                strings: root.strings
+                                language: root.language
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                adaptiveBackdrop: placedCard.modelData.adaptiveBackdrop !== false
+                                showDetails: placedCard.modelData.showDetails !== false
+                                monochrome: root.activeSurface === "aod"
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DashboardResources {
+                                id: resourcesPreview
+
+                                objectName: placedCard.liveResources ? "desktopEditResourcesPreview" : ""
+                                visible: placedCard.liveResources
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.resourcesPreviewScale
+                                previewSample: true
+                                framed: true
+                                readings: root.resourcesData
+                                history: root.resourcesHistory
+                                units: root.resourcesUnits
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                metricsFilter: placedCard.modelData.resourceMetrics !== undefined
+                                               ? placedCard.modelData.resourceMetrics : null
+                                showHardware: placedCard.modelData.showHardware !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DesktopDevices {
+                                id: devicesPreview
+
+                                objectName: placedCard.liveDevices ? "desktopEditDevicesPreview" : ""
+                                visible: placedCard.liveDevices
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.devicesPreviewScale
+                                previewSample: true
+                                mainBattery: root.mainBattery
+                                peripheralsSnapshot: root.peripheralsSnapshot
+                                peripheralsHide: root.peripheralsHide
+                                lowThreshold: root.peripheralsLow
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showMain: placedCard.modelData.showMain !== false
+                                showDetails: placedCard.modelData.showDetails !== false
+                                monochrome: root.activeSurface === "aod"
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                layer.enabled: root.activeSurface === "aod"
+                                layer.effect: MultiEffect {
+                                    saturation: -1.0
+                                }
+                            }
+
+                            DesktopHealth {
+                                id: healthPreview
+
+                                objectName: placedCard.liveHealth ? "desktopEditHealthPreview" : ""
+                                visible: placedCard.liveHealth
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.healthPreviewScale
+                                previewSample: true
+                                interactive: false
+                                healthSnapshot: root.healthSnapshot
+                                healthFailed: root.healthFailed
+                                updatesSnapshot: root.updatesSnapshot
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showUpdates: placedCard.modelData.showUpdates !== false
+                                showUptime: placedCard.modelData.showUptime !== false
+                                showProblems: placedCard.modelData.showProblems !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopNetUsage {
+                                id: netusagePreview
+
+                                objectName: placedCard.liveNetUsage ? "desktopEditNetUsagePreview" : ""
+                                visible: placedCard.liveNetUsage
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.netusagePreviewScale
+                                previewSample: true
+                                snapshot: root.resourcesData
+                                history: root.resourcesHistory
+                                units: root.netusageUnits
+                                vpnOn: root.vpnOn
+                                now: root.now
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showInterface: placedCard.modelData.showInterface !== false
+                                showToday: placedCard.modelData.showToday !== false
+                                showVpn: placedCard.modelData.showVpn !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopDisks {
+                                id: disksPreview
+
+                                objectName: placedCard.liveDisks ? "desktopEditDisksPreview" : ""
+                                visible: placedCard.liveDisks
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.disksPreviewScale
+                                previewSample: true
+                                interactive: false
+                                rootDisk: root.resourcesData ? (root.resourcesData.disk || ({})) : ({})
+                                disksSnapshot: root.disksSnapshot
+                                ignoreText: root.disksIgnore
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showRoot: placedCard.modelData.showRoot !== false
+                                showUnmounted: placedCard.modelData.showUnmounted !== false
+                                showActions: placedCard.modelData.showActions !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopMarket {
+                                id: marketPreview
+
+                                objectName: placedCard.liveMarket ? "desktopEditMarketPreview" : ""
+                                visible: placedCard.liveMarket
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.marketPreviewScale
+                                previewSample: true
+                                interactive: false
+                                snapshot: root.marketSnapshot
+                                symbols: root.marketSymbols
+                                currency: root.marketCurrency
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showSparkline: placedCard.modelData.showSparkline !== false
+                                showChange: placedCard.modelData.showChange !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopContainers {
+                                id: containersPreview
+
+                                objectName: placedCard.liveContainers ? "desktopEditContainersPreview" : ""
+                                visible: placedCard.liveContainers
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.containersPreviewScale
+                                previewSample: true
+                                interactive: false
+                                snapshot: root.containersSnapshot
+                                pinnedText: root.containersPinned
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                runningOnly: placedCard.modelData.runningOnly === true
+                                showActions: placedCard.modelData.showActions !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopImage {
+                                id: imagePreview
+
+                                objectName: placedCard.liveImage ? "desktopEditImagePreview" : ""
+                                visible: placedCard.liveImage && !placedCard.privacyMasked
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.imagePreviewScale
+                                source: root.canvasWallpaperPath
+                                photoPath: placedCard.modelData.photoPath || ""
+                                photoFiles: (placedCard.modelData.photoPath && root.imageFolderCache
+                                             && root.imageFolderCache[placedCard.modelData.photoPath])
+                                            ? root.imageFolderCache[placedCard.modelData.photoPath] : []
+                                fitMode: placedCard.modelData.fitMode || "cover"
+                                rotationSeconds: placedCard.modelData.rotationSeconds !== undefined
+                                                 ? placedCard.modelData.rotationSeconds : 0
+                                caption: placedCard.modelData.caption || ""
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                                strings: root.strings
+                                previewSample: true
+                                interactive: false
+                            }
+
+                            DesktopVisualizer {
+                                id: visualizerPreview
+
+                                objectName: placedCard.liveVisualizer ? "desktopEditVisualizerPreview" : ""
+                                visible: placedCard.liveVisualizer
+                                anchors.centerIn: parent
+                                width: Math.max(48, Math.round(placedCard.width / Math.max(0.1, desktopFrame.desktopScale)))
+                                height: Math.max(40, Math.round(placedCard.height / Math.max(0.1, desktopFrame.desktopScale)))
+                                transformOrigin: Item.Center
+                                scale: desktopFrame.desktopScale
+                                values: root.visualiserValues
+                                audioPlaying: root.audioPlaying
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                placement: placedCard.modelData.placement || "free"
+                                colorMode: placedCard.modelData.colorMode || ""
+                                edgeThickness: Math.max(36, Math.min(400, Math.round(placedCard.modelData.h || 110)))
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                angle: placedCard.modelData.rotation !== undefined ? placedCard.modelData.rotation : 0
+                                adaptiveTint: placedCard.modelData.adaptiveTint !== false
+                                accentTint: root.visualizerAccentTint
+                                hideOnSilence: placedCard.modelData.hideOnSilence !== false
+                                strings: root.strings
+                                previewSample: true
+                            }
+
                             HoverHandler {
                                 id: cardHover
 
                                 enabled: !root.busy && !root.lockscreenMirrored
-                                cursorShape: grab.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                cursorShape: placedCard.visualizerEdgeMode
+                                             ? Qt.ArrowCursor
+                                             : (grab.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
                             }
 
                             TapHandler {
@@ -2105,7 +3265,7 @@ Item {
                                 property real startY: 0
 
                                 target: null
-                                enabled: !root.busy && !root.lockscreenMirrored
+                                enabled: !root.busy && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
 
                                 onActiveChanged: {
                                     if (grab.active) {
@@ -2117,11 +3277,14 @@ Item {
                                         root.draggingWidget = false
                                         root.activeGuides = []
                                         var siblings = root.canvasSiblings(placedCard.modelData.id)
+                                        var collisionSiblings = placedCard.liveVisualizer
+                                                                ? []
+                                                                : siblings.filter(function (s) { return s.id !== "visualizer" })
                                         var resolved = StudioGuides.resolveCollision(
                                             { id: placedCard.modelData.id,
                                               x: placedCard.x, y: placedCard.y,
                                               w: placedCard.width, h: placedCard.height },
-                                            siblings, desktopFrame.width, desktopFrame.height,
+                                            collisionSiblings, desktopFrame.width, desktopFrame.height,
                                             desktopFrame.safeInsets, 8)
                                         root.moveWidget(placedCard.modelData.id, resolved.x, resolved.y,
                                                         placedCard.width, placedCard.height,
@@ -2155,7 +3318,7 @@ Item {
                                 anchors {
                                     top: placedCard.top
                                     right: placedCard.right
-                                    margins: -VitrailTokens.gap("xs")
+                                    margins: placedCard.visualizerEdgeMode ? VitrailTokens.gap("xs") : -VitrailTokens.gap("xs")
                                 }
                                 variant: "filled"
                                 tone: "error"
@@ -2172,7 +3335,7 @@ Item {
                                 property real startW: 0
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
                                 z: 14
 
                                 anchors {
@@ -2210,9 +3373,9 @@ Item {
                                         } else {
                                             var scale = Math.max(0.1, desktopFrame.desktopScale)
                                             var realW = Editor.clamp(Math.round(placedCard.width / scale),
-                                                                     Layouts.WIDGET_MIN_W, Layouts.WIDGET_MAX_W)
+                                                                     placedCard.minCardW, placedCard.maxCardW)
                                             var realH = Editor.clamp(Math.round(placedCard.height / scale),
-                                                                     Layouts.WIDGET_MIN_H, Layouts.WIDGET_MAX_H)
+                                                                     placedCard.minCardH, placedCard.maxCardH)
                                             root.setDimensions(placedCard.modelData.id, realW, realH)
                                             placedCard.liveW = -1
                                             placedCard.liveH = -1
@@ -2239,7 +3402,7 @@ Item {
 
                                 property real startW: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     right: placedCard.right
@@ -2276,7 +3439,7 @@ Item {
                                         } else {
                                             var scale = Math.max(0.1, desktopFrame.desktopScale)
                                             var realW = Editor.clamp(Math.round(placedCard.width / scale),
-                                                                     Layouts.WIDGET_MIN_W, Layouts.WIDGET_MAX_W)
+                                                                     placedCard.minCardW, placedCard.maxCardW)
                                             root.setDimensions(placedCard.modelData.id, realW, placedCard.modelData.h || 0)
                                             placedCard.liveW = -1
                                             placedCard.resizingFree = false
@@ -2299,7 +3462,7 @@ Item {
 
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     bottom: placedCard.bottom
@@ -2336,7 +3499,7 @@ Item {
                                         } else {
                                             var scale = Math.max(0.1, desktopFrame.desktopScale)
                                             var realH = Editor.clamp(Math.round(placedCard.height / scale),
-                                                                     Layouts.WIDGET_MIN_H, Layouts.WIDGET_MAX_H)
+                                                                     placedCard.minCardH, placedCard.maxCardH)
                                             root.setDimensions(placedCard.modelData.id, placedCard.modelData.w || 0, realH)
                                             placedCard.liveH = -1
                                             placedCard.resizingFree = false
@@ -2360,7 +3523,7 @@ Item {
                                 property real startX: 0
                                 property real startW: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     left: placedCard.left
@@ -2417,7 +3580,7 @@ Item {
                                         var rightEdge = resizeLeftHandle.startX + resizeLeftHandle.startW
                                         var scale = Math.max(0.1, desktopFrame.desktopScale)
                                         var minLeft = Math.max(desktopFrame.safeInsets.left,
-                                                               rightEdge - Math.round(Layouts.WIDGET_MAX_W * scale))
+                                                               rightEdge - Math.round(placedCard.maxCardW * scale))
                                         var maxLeft = Math.max(minLeft, rightEdge - 48)
                                         var newX = placedCard.snapDim(
                                             resizeLeftHandle.startX + resizeLeftDrag.activeTranslation.x,
@@ -2436,7 +3599,7 @@ Item {
                                 property real startY: 0
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored
+                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     top: placedCard.top
@@ -2493,7 +3656,7 @@ Item {
                                         var bottomEdge = resizeTopHandle.startY + resizeTopHandle.startH
                                         var scale = Math.max(0.1, desktopFrame.desktopScale)
                                         var minTop = Math.max(desktopFrame.safeInsets.top,
-                                                              bottomEdge - Math.round(Layouts.WIDGET_MAX_H * scale))
+                                                              bottomEdge - Math.round(placedCard.maxCardH * scale))
                                         var maxTop = Math.max(minTop, bottomEdge - 40)
                                         var newY = placedCard.snapDim(
                                             resizeTopHandle.startY + resizeTopDrag.activeTranslation.y,
@@ -3302,6 +4465,10 @@ Item {
         selectedEntry: root.selectedEntry
         fonts: root.fonts
         clock: root.clock
+        mediaOptions: root.effectiveMediaOptions
+        calendarOptions: root.calendarOptions
+        monitorWidth: root.screenWidth
+        monitorHeight: root.screenHeight
         lockscreenSyncDesktop: root.lockscreenSyncDesktop
         busy: root.busy
         legacyPickerOpen: root.addPickerOpen
@@ -3324,6 +4491,8 @@ Item {
         onSetWeight: function (id, weight) { root.setWeight(id, weight) }
         onSetItalic: function (id, italic) { root.setItalic(id, italic) }
         onSetClockOption: function (id, patch) { root.setClockOption(id, patch) }
+        onSetWidgetOption: function (id, patch) { root.setClockOption(id, patch) }
+        onPickImageFolderRequested: function (widgetId, currentPath) { root.pickImageFolderRequested(widgetId, currentPath) }
         onCloseRequested: {
             root.addPickerOpen = false
             if (root.studioTool === "widgets")

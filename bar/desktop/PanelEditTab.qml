@@ -103,7 +103,7 @@ Item {
     function fontOptions() {
         return [{ key: "", label: root.t("desktop.editor.font.inherit") }].concat(
             (root.fonts || []).map(function (family) {
-                return { key: family, label: family }
+                return { key: family, label: family, fontFamily: family }
             }))
     }
 

@@ -25,7 +25,7 @@ question, with the size of each group:
 ```
 [x] Wallpapers (24M)
 [ ] Animated wallpapers (81M)
-[ ] Cursor themes (4.1M, 2 pack(s))
+[ ] Cursor themes (7.3M, 4 pack(s))
 [ ] App icon packs (38M, 1 pack(s))
 ```
 
@@ -81,6 +81,15 @@ source material and carries a `.vitrail-source` marker, so the installer skips
 it and only installs the two complete themes. The pack, its Agreement and the
 required credit to Jepri Creations are documented in
 [`assets/cursors/material-design/README.md`](../assets/cursors/material-design/README.md).
+
+### Bundled Vitrail Dot cursors
+
+`assets/cursors/VitrailDot-Light/` and `assets/cursors/VitrailDot-Dark/` are
+original Vitrail artwork (GPL-3.0-only), exported from the SVG sources in the
+separate `vitrail-cursors` workshop. `assets/cursors/vitrail-dot/` carries a
+`.vitrail-source` marker so the installer skips it; its README explains how to
+rebuild the themes. See
+[`assets/cursors/vitrail-dot/README.md`](../assets/cursors/vitrail-dot/README.md).
 
 ## Licensing
 

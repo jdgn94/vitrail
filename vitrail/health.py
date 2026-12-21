@@ -41,6 +41,7 @@ Hyprland is not broken), and nothing here writes or needs root.
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -66,6 +67,7 @@ CHECK_GROUPS = {
 }
 READ_TIMEOUT = 10
 MOUNTS = Path("/proc/mounts")
+UPTIME = Path("/proc/uptime")
 # Local filesystems only: a network or FUSE mount can block a snapshot.
 LOCAL_FILESYSTEMS = {
     "bcachefs",
@@ -104,6 +106,20 @@ def _read(path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def uptime_seconds(path: Path = UPTIME) -> int | None:
+    """Whole seconds of uptime from `/proc/uptime`, or None when unreadable."""
+    tokens = _read(path).split()
+    if not tokens:
+        return None
+    try:
+        value = float(tokens[0])
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return int(value)
 
 
 def _problem(
@@ -223,15 +239,18 @@ def state(
     threshold: float = DISK_THRESHOLD,
     usage: DiskUsage = shutil.disk_usage,
     mounts: Sequence[str] | None = None,
+    uptime: Path = UPTIME,
 ) -> dict:
     """The machine's problems; `checks` picks the checks (None: all of them)."""
     checked_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    up = uptime_seconds(uptime)
     enabled = set(CHECKS if checks is None else checks)
     unknown = enabled.difference(CHECKS)
     if unknown:
         return {
             "problems": [],
             "count": 0,
+            "uptime": up,
             "checkedAt": checked_at,
             "error": f"unknown check: {', '.join(sorted(unknown))}",
         }
@@ -248,7 +267,7 @@ def state(
         problems += hyprland_problems(run)
     if "doctor" in enabled:
         problems += doctor_problems(run)
-    return {"problems": problems, "count": len(problems), "checkedAt": checked_at, "error": None}
+    return {"problems": problems, "count": len(problems), "uptime": up, "checkedAt": checked_at, "error": None}
 
 
 def parse_checks(text: str | None) -> tuple[str, ...]:

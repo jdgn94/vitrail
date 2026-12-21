@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/containers"
+import "../../bar/widgets"
 import "../../bar/containers/containers.js" as Containers
 
 // The containers element: the running count and its "only while active" rule
@@ -39,7 +40,9 @@ TestCase {
         "bar.containers.state.dead": "dead",
         "bar.containers.health.healthy": "healthy",
         "bar.containers.health.unhealthy": "unhealthy",
-        "bar.containers.health.starting": "starting"
+        "bar.containers.health.starting": "starting",
+        "panel.widget.containers": "Containers",
+        "containers.widget.empty": "No containers found."
     })
 
     function container(name, state, extra) {
@@ -86,11 +89,20 @@ TestCase {
         }
     }
 
+    Component {
+        id: desktopComponent
+
+        DesktopContainers {
+            strings: testCase.strings
+        }
+    }
+
     VitrailPalette {
         id: palette
     }
 
     SignalSpy { id: actions; signalName: "actionRequested" }
+    SignalSpy { id: refreshes; signalName: "refreshRequested" }
     SignalSpy { id: pins; signalName: "pinRequested" }
     SignalSpy { id: settings; signalName: "settingsRequested" }
 
@@ -126,7 +138,12 @@ TestCase {
         compare(Containers.ready(snapshot([])), true)
         compare(Containers.ready({}), false)
         compare(Containers.ready({ error: "unreadable" }), false)
+        compare(Containers.ready({ containers: "nope" }), false)
         compare(Containers.ready(null), false)
+        var seq = { 0: container("web", "running"), 1: container("db", "exited"), length: 2 }
+        compare(Containers.ready({ engine: "docker", containers: seq }), true)
+        compare(Containers.containers({ engine: "docker", containers: seq }).length, 2)
+        compare(Containers.count({ engine: "docker", containers: seq }), 1)
         compare(Containers.engineOf(snapshot([], null)), "")
         compare(Containers.engineOf(snapshot([], "podman")), "podman")
     }
@@ -172,9 +189,11 @@ TestCase {
         var stopped = container("db", "exited")
         compare(Containers.allowed(running, "start"), false)
         compare(Containers.allowed(running, "stop"), true)
+        compare(Containers.allowed(running, "restart"), true)
         compare(Containers.allowed(running, "logs"), true)
         compare(Containers.allowed(stopped, "start"), true)
         compare(Containers.allowed(stopped, "stop"), false)
+        compare(Containers.allowed(stopped, "restart"), false)
         compare(Containers.allowed(stopped, "logs"), true)
         compare(Containers.allowed(null, "logs"), false)
     }
@@ -182,9 +201,25 @@ TestCase {
     function test_the_command_names_the_engine_and_the_container() {
         compare(Containers.command("docker", "start", "a1"), ["docker", "start", "a1"])
         compare(Containers.command("podman", "stop", "p1"), ["podman", "stop", "p1"])
+        compare(Containers.command("docker", "restart", "a1"), ["docker", "restart", "a1"])
+        compare(Containers.command("podman", "restart", "p1"), ["podman", "restart", "p1"])
         compare(Containers.command("docker", "logs", "a1"), ["docker", "logs", "--tail", "200", "a1"])
         compare(Containers.command("", "start", "a1"), [])
         compare(Containers.command("docker", "remove", "a1"), [])
+    }
+
+    function test_visible_ordered_and_sample_snapshot() {
+        var data = snapshot([container("web", "running"), container("db", "exited"), container("job", "running")])
+        compare(Containers.visibleOrdered(data, '["job"]', false).map(function (c) { return c.name }),
+                ["job", "web", "db"])
+        compare(Containers.visibleOrdered(data, '["job","db"]', true).map(function (c) { return c.name }),
+                ["job", "web"])
+
+        var sample = Containers.sampleSnapshot()
+        compare(sample.engine, "docker")
+        compare(sample.error, null)
+        compare(sample.containers.length, 3)
+        compare(Containers.count(sample), 2)
     }
 
     function test_the_engine_option_reaches_the_snapshot_arguments() {
@@ -312,5 +347,99 @@ TestCase {
         var panel = make(panelComponent)
         verify(panel.implicitWidth <= VitrailTokens.dashboard.width)
         verify(panel.listMax <= VitrailTokens.dashboard.height)
+    }
+
+    // --- the desktop widget ------------------------------------------------
+
+    function test_desktop_containers_styles_sample_empty_and_signals() {
+        var widget = make(desktopComponent)
+        widget.snapshot = snapshot([], "docker")
+        widget.previewSample = false
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopContainersEmpty").visible)
+
+        // Sample preview falls back when live snapshot is empty
+        widget.previewSample = true
+        waitForRendering(widget)
+        verify(!findChild(widget, "desktopContainersEmpty").visible)
+        verify(findChild(widget, "desktopContainersList").visible)
+        verify(findChild(widget, "desktopContainerRow-c1") !== null)
+        verify(findChild(widget, "desktopContainerRow-c2") !== null)
+        verify(findChild(widget, "desktopContainerRow-c3") !== null)
+
+        // Live snapshot + list signals
+        widget.previewSample = false
+        widget.pinnedText = '["db"]'
+        widget.snapshot = snapshot([container("web", "running"), container("db", "exited")], "docker")
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopContainerRow-web-id") !== null)
+        verify(findChild(widget, "desktopContainerRow-db-id") !== null)
+
+        actions.target = widget; actions.clear()
+        refreshes.target = widget; refreshes.clear()
+
+        var refreshBtn = findChild(widget, "desktopContainersRefresh")
+        verify(refreshBtn !== null && refreshBtn.visible)
+        refreshBtn.clicked()
+        compare(refreshes.count, 1)
+
+        var startBtn = findChild(widget, "desktopContainerStart-db-id")
+        var restartBtn = findChild(widget, "desktopContainerRestart-web-id")
+        var stopBtn = findChild(widget, "desktopContainerStop-web-id")
+        verify(startBtn !== null && startBtn.visible)
+        verify(restartBtn !== null && restartBtn.visible)
+        verify(stopBtn !== null && stopBtn.visible)
+
+        startBtn.clicked()
+        restartBtn.clicked()
+        stopBtn.clicked()
+        compare(actions.count, 3)
+        compare(actions.signalArguments[0][0], "start")
+        compare(actions.signalArguments[0][1], "db-id")
+        compare(actions.signalArguments[1][0], "restart")
+        compare(actions.signalArguments[1][1], "web-id")
+        compare(actions.signalArguments[2][0], "stop")
+        compare(actions.signalArguments[2][1], "web-id")
+
+        // runningOnly filters out stopped containers
+        widget.runningOnly = true
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopContainerRow-web-id") !== null)
+        verify(findChild(widget, "desktopContainerRow-db-id") === null)
+
+        // showActions: false hides inline buttons
+        widget.runningOnly = false
+        widget.showActions = false
+        waitForRendering(widget)
+        verify(!findChild(widget, "desktopContainerRestart-web-id").visible)
+        verify(!findChild(widget, "desktopContainerStop-web-id").visible)
+        verify(!findChild(widget, "desktopContainerStart-db-id").visible)
+
+        // Compact style + pill toggle
+        widget.showActions = true
+        widget.variant = "compact"
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopContainersCompact").visible)
+        var webPill = findChild(widget, "desktopContainerPill-web-id")
+        var dbPill = findChild(widget, "desktopContainerPill-db-id")
+        verify(webPill !== null && webPill.visible)
+        verify(dbPill !== null && dbPill.visible)
+
+        actions.clear()
+        mouseClick(webPill, webPill.width / 2, webPill.height / 2)
+        mouseClick(dbPill, dbPill.width / 2, dbPill.height / 2)
+        compare(actions.count, 2)
+        compare(actions.signalArguments[0][0], "stop")
+        compare(actions.signalArguments[0][1], "web-id")
+        compare(actions.signalArguments[1][0], "start")
+        compare(actions.signalArguments[1][1], "db-id")
+
+        // interactive: false disables clicks and hides refresh
+        widget.interactive = false
+        waitForRendering(widget)
+        verify(!findChild(widget, "desktopContainersRefresh").visible)
+        actions.clear()
+        mouseClick(webPill, webPill.width / 2, webPill.height / 2)
+        compare(actions.count, 0)
     }
 }

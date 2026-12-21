@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/battery"
+import "../../bar/widgets"
 import "../../bar/battery/battery.js" as Battery
 
 // The peripherals battery element: the lowest watched device, the kinds the
@@ -27,7 +28,10 @@ TestCase {
         "bar.peripherals.state.unknown": "Unknown state",
         "bar.peripherals.timeLeft": "%1 left",
         "battery.hours": "%1 h",
-        "battery.minutes": "%1 min"
+        "battery.minutes": "%1 min",
+        "panel.widget.devices": "Battery & devices",
+        "devices.mainBattery": "This computer",
+        "devices.empty": "No batteries or wireless devices detected."
     })
 
     function device(overrides) {
@@ -83,6 +87,14 @@ TestCase {
 
         PeripheralsPanel {
             width: 400
+            strings: testCase.strings
+        }
+    }
+
+    Component {
+        id: desktopDevicesComponent
+
+        DesktopDevices {
             strings: testCase.strings
         }
     }
@@ -296,5 +308,137 @@ TestCase {
         panel.settingsRequested.connect(function () { asked++ })
         mouseClick(gear, gear.width / 2, gear.height / 2)
         compare(asked, 1)
+    }
+
+    // --- the desktop devices widget helpers & UI ---------------------------
+
+    function test_combine_devices_merges_main_battery_and_watched_peripherals() {
+        var main = { present: true, percentage: 82, state: "discharging", timeToEmpty: 270 }
+        var snap = snapshot([mouse, headset, gamepad])
+        var combined = Battery.combineDevices(main, snap, '["mouse"]', true, testCase.strings)
+        compare(combined.length, 3)
+        compare(combined[0].id, "main-battery")
+        compare(combined[0].name, "This computer")
+        compare(combined[0].kind, "laptop")
+        compare(combined[0].icon, "computer")
+        compare(combined[0].percentage, 82)
+        compare(combined[0].state, "discharging")
+        compare(combined[0].timeToEmpty, 270)
+        compare(combined[0].isMain, true)
+
+        compare(combined[1].id, "dev-0-headphones")
+        compare(combined[1].name, "WH-1000XM4")
+        compare(combined[1].kind, "headphones")
+        compare(combined[1].icon, "headphones")
+        compare(combined[1].isMain, false)
+
+        compare(combined[2].id, "dev-1-gamepad")
+        compare(combined[2].icon, "sports_esports")
+        compare(combined[2].isMain, false)
+
+        // showMain: false omits the main battery even when present
+        var withoutMain = Battery.combineDevices(main, snap, "", false, testCase.strings)
+        compare(withoutMain.length, 3)
+        compare(withoutMain[0].isMain, false)
+
+        // absent mainBattery is omitted
+        var noMain = Battery.combineDevices({ present: false }, snap, "", true, testCase.strings)
+        compare(noMain.length, 3)
+    }
+
+    function test_sample_devices_and_ring_tone() {
+        var samples = Battery.sampleDevices(testCase.strings)
+        compare(samples.length, 4)
+        compare(samples[0].icon, "computer")
+        compare(samples[0].name, "This computer")
+        compare(samples[0].percentage, 82)
+        compare(samples[0].isMain, true)
+        compare(samples[1].name, "MX Master 3S")
+        compare(samples[1].icon, "mouse")
+        compare(samples[2].name, "WH-1000XM5")
+        compare(samples[2].icon, "headphones")
+        compare(samples[2].state, "charging")
+        compare(samples[3].name, "Controller")
+        compare(samples[3].icon, "sports_esports")
+        compare(samples[3].percentage, 18)
+
+        compare(Battery.ringTone({ percentage: 15, state: "discharging" }, 20), "error")
+        compare(Battery.ringTone({ percentage: 15, state: "charging" }, 20), "primary")
+        compare(Battery.ringTone({ percentage: 85, state: "discharging" }, 20), "primary")
+        compare(Battery.ringTone({ percentage: 28, state: "discharging" }, 20), "warning")
+        compare(Battery.ringTone({ percentage: 50, state: "discharging" }, 20), "info")
+        compare(Battery.ringTone({ percentage: null, state: "unknown" }, 20), "info")
+    }
+
+    function test_desktop_devices_empty_and_sample_states() {
+        var widget = make(desktopDevicesComponent)
+        waitForRendering(widget)
+
+        var empty = findChild(widget, "desktopDevicesEmpty")
+        verify(empty !== null && empty.visible)
+        verify(!findChild(widget, "desktopDevicesRings").visible)
+
+        widget.previewSample = true
+        waitForRendering(widget)
+        verify(!empty.visible)
+        verify(findChild(widget, "desktopDevicesRings").visible)
+        verify(findChild(widget, "desktopDeviceRing-main-battery") !== null)
+        verify(findChild(widget, "desktopDeviceRing-dev-0-mouse") !== null)
+        verify(findChild(widget, "desktopDeviceRing-dev-1-headphones") !== null)
+        verify(findChild(widget, "desktopDeviceRing-dev-2-gamepad") !== null)
+    }
+
+    function test_desktop_devices_styles_options_and_typography() {
+        var widget = make(desktopDevicesComponent)
+        widget.mainBattery = { present: true, percentage: 82, state: "discharging", timeToEmpty: 270 }
+        widget.peripheralsSnapshot = snapshot([mouse, headset])
+        widget.variant = "rings"
+        widget.bgOpacity = 0.75
+        widget.showMain = true
+        widget.showDetails = true
+        widget.fontFamily = "DejaVu Sans"
+        widget.fontWeight = "bold"
+        widget.italic = true
+        waitForRendering(widget)
+
+        verify(findChild(widget, "desktopDevicesRings").visible)
+        verify(findChild(widget, "desktopDeviceRing-main-battery") !== null)
+        verify(findChild(widget, "desktopDeviceRing-dev-0-mouse") !== null)
+        verify(findChild(widget, "desktopDeviceRing-dev-1-headphones") !== null)
+
+        var ringName = findChild(widget, "desktopDeviceRingName-main-battery")
+        verify(ringName !== null)
+        compare(ringName.font.family, "DejaVu Sans")
+        compare(ringName.font.weight, Font.Bold)
+        compare(ringName.font.italic, true)
+
+        var ringSubtitle = findChild(widget, "desktopDeviceRingSubtitle-main-battery")
+        verify(ringSubtitle !== null && ringSubtitle.visible)
+
+        widget.showDetails = false
+        waitForRendering(widget)
+        verify(!ringSubtitle.visible)
+
+        widget.showMain = false
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopDeviceRing-main-battery") === null)
+
+        // Bars style
+        widget.showMain = true
+        widget.showDetails = true
+        widget.variant = "bars"
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopDevicesBars").visible)
+        verify(findChild(widget, "desktopDeviceBar-main-battery") !== null)
+        verify(findChild(widget, "desktopDeviceBar-dev-0-mouse") !== null)
+
+        // Compact style + monochrome
+        widget.variant = "compact"
+        widget.monochrome = true
+        widget.bgOpacity = 0
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopDevicesCompact").visible)
+        verify(findChild(widget, "desktopDevicePill-main-battery") !== null)
+        verify(findChild(widget, "desktopDevicePill-dev-0-mouse") !== null)
     }
 }

@@ -19,6 +19,10 @@ Item {
     property date now: new Date()
     property string language: "en"
     property var clock: ({ format: "24h", amPm: true, dateFormat: "long", dateFormatCustom: "", style: "full", analogBg: "circle", analogHands: "classic", font: "", weight: "", italic: false })
+    property var mediaPlayer: null
+    property var mediaOptions: ({})
+    property string mediaBarStyle: "nowbar"
+    property bool previewMode: false
     property string edge: "bottom"
     property bool attached: true
     // Docked into the screen frame (like the bar): the frame draws the band,
@@ -51,6 +55,10 @@ Item {
     readonly property var endWidgets: Dock.widgetsAt(root.widgets, "end")
     readonly property bool hasStartClock: Dock.hasWidget(root.startWidgets, "clock")
     readonly property bool hasEndClock: Dock.hasWidget(root.endWidgets, "clock")
+    readonly property bool hasStartMedia: Dock.hasWidget(root.startWidgets, "media")
+    readonly property bool hasEndMedia: Dock.hasWidget(root.endWidgets, "media")
+    readonly property bool hasStartWidgets: root.startWidgets.length > 0
+    readonly property bool hasEndWidgets: root.endWidgets.length > 0
     readonly property int widgetCount: root.startWidgets.length + root.endWidgets.length
     readonly property bool hasContent: root.count > 0 || root.widgetCount > 0
     readonly property bool shown: Dock.shown(root.autohide, root.revealed,
@@ -70,6 +78,7 @@ Item {
     signal launchRequested(var app, var rect)
     signal focusRequested(var app)
     signal contextMenuRequested(var app, var rect)
+    signal mediaClicked(var item, var rect)
     signal reordered(string text)
     signal openReordered(var order)
     signal hovered(var item, bool on)
@@ -114,8 +123,8 @@ Item {
 
         x: root.pad
         y: root.pad
-        columns: root.vertical ? 1 : 5
-        rows: root.vertical ? 5 : 1
+        columns: root.vertical ? 1 : 7
+        rows: root.vertical ? 7 : 1
         columnSpacing: root.gap
         rowSpacing: root.gap
 
@@ -145,9 +154,38 @@ Item {
             )
         }
 
+        DockMedia {
+            id: startMedia
+
+            objectName: "dockMediaStart"
+            visible: root.hasStartMedia
+            Layout.alignment: Qt.AlignCenter
+            player: root.mediaPlayer
+            mediaOptions: root.mediaOptions
+            barStyle: root.mediaBarStyle
+            strings: root.strings
+            cellSize: root.cell
+            vertical: root.vertical
+            previewMode: root.previewMode
+            tooltipOriginX: root.tooltipOriginX
+            tooltipOriginY: root.tooltipOriginY
+            onHoverChanged: function (on) { root.hovered(startMedia, on) }
+            onClicked: root.mediaClicked(startMedia, root.itemRect(startMedia))
+            onContextMenuRequested: root.contextMenuRequested(
+                {
+                    kind: "widget",
+                    id: "media",
+                    name: (root.strings && root.strings["panel.widget.media"]) || "Media player",
+                    position: "start",
+                    icon: "play_circle"
+                },
+                root.itemRect(startMedia)
+            )
+        }
+
         Rectangle {
             objectName: "dockStartDivider"
-            visible: root.hasStartClock && root.count > 0
+            visible: root.hasStartWidgets && root.count > 0
             Layout.alignment: Qt.AlignCenter
             implicitWidth: root.vertical ? Math.round(root.cell * 0.6) : 1
             implicitHeight: root.vertical ? 1 : Math.round(root.cell * 0.6)
@@ -232,11 +270,40 @@ Item {
 
         Rectangle {
             objectName: "dockEndDivider"
-            visible: root.hasEndClock && (root.count > 0 || root.hasStartClock)
+            visible: root.hasEndWidgets && (root.count > 0 || root.hasStartWidgets)
             Layout.alignment: Qt.AlignCenter
             implicitWidth: root.vertical ? Math.round(root.cell * 0.6) : 1
             implicitHeight: root.vertical ? 1 : Math.round(root.cell * 0.6)
             color: VitrailTokens.solid("foreground", 0.18)
+        }
+
+        DockMedia {
+            id: endMedia
+
+            objectName: "dockMediaEnd"
+            visible: root.hasEndMedia
+            Layout.alignment: Qt.AlignCenter
+            player: root.mediaPlayer
+            mediaOptions: root.mediaOptions
+            barStyle: root.mediaBarStyle
+            strings: root.strings
+            cellSize: root.cell
+            vertical: root.vertical
+            previewMode: root.previewMode
+            tooltipOriginX: root.tooltipOriginX
+            tooltipOriginY: root.tooltipOriginY
+            onHoverChanged: function (on) { root.hovered(endMedia, on) }
+            onClicked: root.mediaClicked(endMedia, root.itemRect(endMedia))
+            onContextMenuRequested: root.contextMenuRequested(
+                {
+                    kind: "widget",
+                    id: "media",
+                    name: (root.strings && root.strings["panel.widget.media"]) || "Media player",
+                    position: "end",
+                    icon: "play_circle"
+                },
+                root.itemRect(endMedia)
+            )
         }
 
         DockClock {

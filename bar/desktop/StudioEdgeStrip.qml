@@ -25,6 +25,7 @@ Item {
     property var iconProvider: null
     property var barDoc: null
     property var dockPinned: []
+    property var dockWidgets: []
     property var strings: ({})
     property var componentFor: function (id) { return null }
     property var entryVisible: function (entry) { return true }
@@ -91,7 +92,8 @@ Item {
 
     readonly property int dockIconSize: {
         var avail = root.vertical ? root.height : root.width
-        var count = root.effectiveDockItems.length + (root.previewMode ? 0 : 1)
+        var widgetCount = root.dockWidgets && typeof root.dockWidgets.length === "number" ? root.dockWidgets.length : 0
+        var count = root.effectiveDockItems.length + widgetCount + (root.previewMode ? 0 : 1)
         if (avail > 0 && count > 0 && count * (VitrailTokens.dock.icon + 12) + 2 * root.edgePad > avail)
             return 36
         return VitrailTokens.dock.icon
@@ -195,17 +197,50 @@ Item {
 
     function buildDockNodes() {
         var nodes = []
+        var startWidgets = Dock.widgetsAt(root.dockWidgets, "start")
+        for (var s = 0; s < startWidgets.length; s++) {
+            var sw = startWidgets[s]
+            nodes.push({
+                isDock: true,
+                isWidget: true,
+                isChip: false,
+                isDivider: false,
+                itemId: "dockWidget-" + sw.id,
+                label: sw.id === "clock" ? root.t("panel.widget.clock") : root.t("panel.widget.media"),
+                iconName: sw.id === "clock" ? "schedule" : "play_circle",
+                app: null,
+                ids: [],
+                fixed: false
+            })
+        }
         var pinned = root.effectiveDockItems
         for (var d = 0; d < pinned.length; d++) {
             var app = pinned[d]
             nodes.push({
                 isDock: true,
+                isWidget: false,
                 isChip: false,
                 isDivider: false,
                 itemId: app.id,
                 label: app.name || app.id,
                 iconName: app.icon || "",
                 app: app,
+                ids: [],
+                fixed: false
+            })
+        }
+        var endWidgets = Dock.widgetsAt(root.dockWidgets, "end")
+        for (var e = 0; e < endWidgets.length; e++) {
+            var ew = endWidgets[e]
+            nodes.push({
+                isDock: true,
+                isWidget: true,
+                isChip: false,
+                isDivider: false,
+                itemId: "dockWidget-" + ew.id,
+                label: ew.id === "clock" ? root.t("panel.widget.clock") : root.t("panel.widget.media"),
+                iconName: ew.id === "clock" ? "schedule" : "play_circle",
+                app: null,
                 ids: [],
                 fixed: false
             })
@@ -483,7 +518,7 @@ Item {
                     Rectangle {
                         readonly property real dot: VitrailTokens.dock.indicator
 
-                        visible: cell.modelData.isDock && cell.index === 0
+                        visible: cell.modelData.isDock && !cell.modelData.isWidget && cell.index === 0
                         width: dot
                         height: dot
                         radius: dot / 2

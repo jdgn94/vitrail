@@ -709,4 +709,54 @@ TestCase {
         compare(widgets.length, 0)
         compare(mode.selection, "")
     }
+
+    function test_visualizer_z_order_above_wallpaper_below_widgets_and_edge_mode() {
+        var widgets = [
+            { id: "visualizer", x: 0, y: 0.7, size: "md", scale: 1, w: 800, h: 110, style: "horizon", placement: "topBottom", colorMode: "gradient" },
+            { id: "clock", x: 0.4, y: 0.4, size: "md", scale: 1, style: "full" }
+        ]
+        var doc = JSON.stringify({
+            shared: widgets,
+            monitors: { "DP-1": { widgets: widgets } }
+        })
+        var mode = makeMode({
+            active: true,
+            layoutText: doc
+        })
+        wait(40)
+
+        var frame = findChild(mode, "studioDesktopFrame")
+        var visCard = findChild(mode, "desktopEditWidget.visualizer")
+        var clockCard = findChild(mode, "desktopEditWidget.clock")
+        verify(frame !== null)
+        verify(visCard !== null)
+        verify(clockCard !== null)
+
+        // Strictly above wallpaper (z: 0) and strictly below sibling widgets (z >= 4)
+        compare(visCard.z, 1)
+        verify(clockCard.z >= 4)
+        verify(visCard.z < clockCard.z)
+
+        // Edge mode aligns flush to the inner frame rect of desktopFrame and disables resize handles
+        compare(visCard.visualizerEdgeMode, true)
+        compare(visCard.x, 1)
+        compare(visCard.y, 1)
+        compare(visCard.width, Math.max(1, frame.width - 2))
+        compare(visCard.height, Math.max(1, frame.height - 2))
+
+        var visPreview = findChild(mode, "desktopEditVisualizerPreview")
+        verify(visPreview !== null)
+        compare(visPreview.visible, true)
+        compare(visPreview.placement, "topBottom")
+        compare(visPreview.colorMode, "gradient")
+        verify(findChild(visPreview, "desktopVisualizerEdge-top") !== null)
+        verify(findChild(visPreview, "desktopVisualizerEdge-bottom") !== null)
+
+        mode.selectWidget("visualizer")
+        wait(20)
+        // Still below sibling widgets even when selected
+        verify(visCard.z < clockCard.z)
+        var resizeH = findChild(visCard, "desktopResizeHandle")
+        verify(resizeH !== null && !resizeH.visible)
+    }
 }

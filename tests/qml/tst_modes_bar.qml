@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/modes"
+import "../../bar/widgets"
 import "../../bar/modes/modes_ui.js" as ModesUI
 
 // The System Modes bar element: button idle/active/manual states, right-click
@@ -39,7 +40,10 @@ TestCase {
         "bar.modes.summary.vis": "Visualiser",
         "bar.modes.summary.preset": "Preset",
         "modes.default.gaming": "Gaming",
+        "modes.default.work": "Work & Focus",
         "modes.default.music": "Music",
+        "modes.default.night": "Night",
+        "modes.default.cinema": "Cinema",
         "modes.active": "Active"
     })
 
@@ -97,6 +101,14 @@ TestCase {
 
         ModesPanel {
             width: 360
+            strings: testCase.strings
+        }
+    }
+
+    Component {
+        id: desktopModesComponent
+
+        DesktopModes {
             strings: testCase.strings
         }
     }
@@ -287,5 +299,111 @@ TestCase {
         var emptyLabel = find(panel, "modesEmpty")[0]
         verify(emptyLabel.visible)
         compare(emptyLabel.text, "No modes configured yet.")
+    }
+
+    // --- desktop widget ------------------------------------------------------
+
+    function test_desktop_modes_grid_pills_compact_and_interactions() {
+        var widget = build(desktopModesComponent, {
+            modes: sampleModes,
+            activeMode: sampleModes[1],
+            activeId: "music",
+            reason: "app",
+            manualId: "",
+            variant: "grid",
+            columns: 2,
+            showReason: true,
+            showCaptions: true
+        })
+        waitForRendering(widget)
+
+        compare(widget.effectiveStyle, "grid")
+        compare(widget.effectiveColumns, 2)
+        compare(widget.implicitWidth, 320)
+        verify(widget.implicitHeight > 0)
+
+        var toggled = []
+        var clearCount = 0
+        widget.modeToggled.connect(function (id) { toggled.push(id) })
+        widget.clearManualRequested.connect(function () { clearCount++ })
+
+        var gamingTile = find(widget, "desktopModeItem-gaming")[0]
+        var musicTile = find(widget, "desktopModeItem-music")[0]
+        var clearBtn = find(widget, "desktopModesClearManual")[0]
+        verify(gamingTile !== undefined)
+        verify(musicTile !== undefined)
+        verify(clearBtn !== undefined && !clearBtn.visible)
+
+        mouseClick(gamingTile, gamingTile.width / 2, gamingTile.height / 2)
+        compare(toggled, ["gaming"])
+
+        widget.activeMode = sampleModes[2]
+        widget.activeId = "custom"
+        widget.reason = "manual"
+        widget.manualId = "custom"
+        waitForRendering(widget)
+
+        verify(clearBtn.visible)
+        mouseClick(clearBtn, clearBtn.width / 2, clearBtn.height / 2)
+        compare(clearCount, 1)
+
+        // Switch to pills style
+        widget.variant = "pills"
+        waitForRendering(widget)
+        compare(widget.effectiveStyle, "pills")
+        compare(widget.implicitWidth, 320)
+        verify(widget.implicitHeight > 0)
+
+        var musicPill = find(widget, "desktopModeItem-music")[0]
+        verify(musicPill !== undefined)
+        mouseClick(musicPill, musicPill.width / 2, musicPill.height / 2)
+        compare(toggled, ["gaming", "music"])
+
+        var pillsClearBtn = find(widget, "desktopModesClearManual")[0]
+        verify(pillsClearBtn !== undefined && pillsClearBtn.visible)
+        mouseClick(pillsClearBtn, pillsClearBtn.width / 2, pillsClearBtn.height / 2)
+        compare(clearCount, 2)
+
+        // Switch to compact capsule style
+        widget.variant = "compact"
+        waitForRendering(widget)
+        compare(widget.effectiveStyle, "compact")
+        verify(widget.implicitWidth > 0)
+        verify(widget.implicitHeight > 0)
+
+        var customChip = find(widget, "desktopModeItem-custom")[0]
+        verify(customChip !== undefined)
+        mouseClick(customChip, customChip.width / 2, customChip.height / 2)
+        compare(toggled, ["gaming", "music", "custom"])
+    }
+
+    function test_desktop_modes_preview_sample_uses_defaults() {
+        var widget = build(desktopModesComponent, {
+            modes: [],
+            activeMode: null,
+            activeId: "",
+            reason: "none",
+            manualId: "",
+            previewSample: true,
+            interactive: false
+        })
+        waitForRendering(widget)
+
+        compare(widget.usingSample, true)
+        compare(widget.effectiveActiveId, "work")
+        compare(widget.effectiveReason, "manual")
+        compare(widget.effectiveManualId, "work")
+
+        var workTile = find(widget, "desktopModeItem-work")[0]
+        var gamingTile = find(widget, "desktopModeItem-gaming")[0]
+        var clearBtn = find(widget, "desktopModesClearManual")[0]
+        verify(workTile !== undefined)
+        verify(gamingTile !== undefined)
+        verify(clearBtn !== undefined && clearBtn.visible)
+
+        var toggled = []
+        widget.modeToggled.connect(function (id) { toggled.push(id) })
+        mouseClick(gamingTile, gamingTile.width / 2, gamingTile.height / 2)
+        compare(toggled, [])
     }
 }

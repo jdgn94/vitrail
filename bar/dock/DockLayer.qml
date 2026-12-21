@@ -32,6 +32,9 @@ PanelWindow {
     property string language: "en"
     property var clock: ({})
     property date now: new Date()
+    property var mediaPlayer: null
+    property var mediaOptions: ({})
+    property string mediaBarStyle: "nowbar"
     property var strings: ({})
     property real opacityLevel: VitrailTokens.opacity
     property var iconProvider: null
@@ -89,6 +92,7 @@ PanelWindow {
     signal launchRequested(var app, var rect)
     signal focusRequested(var app)
     signal contextMenuRequested(var app, var rect)
+    signal mediaClicked(var rect)
     signal reordered(string text)
     signal openReordered(var order)
     signal hovered(var item, bool on)
@@ -211,6 +215,9 @@ PanelWindow {
         now: root.now
         language: root.language
         clock: root.clock
+        mediaPlayer: root.mediaPlayer
+        mediaOptions: root.mediaOptions
+        mediaBarStyle: root.mediaBarStyle
         edge: root.edge
         attached: root.attached
         framed: root.framed && root.attached
@@ -244,6 +251,11 @@ PanelWindow {
             root.contextMenuRequested(app, rect ? Qt.rect(rect.x + dock.tooltipOriginX,
                                                           rect.y + dock.tooltipOriginY,
                                                           rect.width, rect.height) : null)
+        }
+        onMediaClicked: function (item, rect) {
+            root.mediaClicked(rect ? Qt.rect(rect.x + dock.tooltipOriginX,
+                                             rect.y + dock.tooltipOriginY,
+                                             rect.width, rect.height) : null)
         }
         onReordered: function (text) { root.reordered(text) }
         onOpenReordered: function (order) { root.openReordered(order) }

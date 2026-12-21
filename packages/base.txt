@@ -80,6 +80,10 @@ gtk4
 # The file manager "Open folder" and "Open file" use (the desktop's choice is
 # read with xdg-mime; this is the fallback installed with Vitrail)
 nautilus
+# Calendar app and GNOME Online Accounts for syncing Google, Microsoft 365 /
+# Outlook, Nextcloud and CalDAV calendars into evolution-data-server (.ics)
+gnome-calendar
+gnome-online-accounts
 
 # Runtime for `vitrail colors` (standard library only)
 python

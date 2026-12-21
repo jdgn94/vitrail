@@ -256,4 +256,51 @@ TestCase {
         verify(box.y + popup.y >= 0, "the menu stays on screen")
         verify(box.y + popup.y + popup.height <= testCase.height, "the menu stays on screen")
     }
+
+    function findTextNode(parent, text) {
+        if (!parent)
+            return null
+        if (parent.hasOwnProperty("text") && parent.hasOwnProperty("font") && parent.text === text)
+            return parent
+        var kids = parent.children || []
+        for (var i = 0; i < kids.length; i++) {
+            var hit = findTextNode(kids[i], text)
+            if (hit !== null)
+                return hit
+        }
+        return null
+    }
+
+    function test_options_with_fontFamily_preview_in_own_face() {
+        var box = make()
+        box.options = [
+            { key: "", label: "Inherit" },
+            { key: "DejaVu Sans", label: "DejaVu Sans", fontFamily: "DejaVu Sans" },
+            { key: "monospace", label: "Monospace", fontFamily: "monospace" }
+        ]
+        box.current = "DejaVu Sans"
+        waitForRendering(box)
+
+        var valueNode = findTextNode(box, "DejaVu Sans")
+        verify(valueNode !== null)
+        compare(valueNode.font.family, "DejaVu Sans")
+
+        box.current = ""
+        waitForRendering(box)
+        var inheritNode = findTextNode(box, "Inherit")
+        verify(inheritNode !== null)
+        compare(inheritNode.font.family, VitrailTokens.fontFamily)
+
+        keyClick(Qt.Key_Down)
+        var list = findChild(testCase.Window.contentItem, "options")
+        verify(list !== null)
+        tryVerify(function () { return list.visible && list.itemAtIndex(2) !== null })
+
+        var row0 = list.itemAtIndex(0)
+        var row1 = list.itemAtIndex(1)
+        var row2 = list.itemAtIndex(2)
+        compare(findTextNode(row0, "Inherit").font.family, VitrailTokens.fontFamily)
+        compare(findTextNode(row1, "DejaVu Sans").font.family, "DejaVu Sans")
+        compare(findTextNode(row2, "Monospace").font.family, "monospace")
+    }
 }

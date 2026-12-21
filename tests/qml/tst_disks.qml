@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/disks"
+import "../../bar/widgets"
 import "../../bar/disks/disks.js" as Disks
 
 // The disks element: the visibility rule, the ignore list, the button's
@@ -34,7 +35,11 @@ TestCase {
         "bar.disks.kind.removable": "Removable",
         "bar.disks.kind.internal": "Internal",
         "bar.disks.reason.mountpoint": "The drive has no mount point to open.",
-        "bar.disks.reason.busy": "Waiting for the drive…"
+        "bar.disks.reason.busy": "Waiting for the drive…",
+        "panel.widget.disks": "Disks & storage",
+        "disks.root": "System",
+        "disks.widget.empty": "No drives detected.",
+        "disks.widget.unmounted": "Unmounted"
     })
 
     readonly property real gb: 1024 * 1024 * 1024
@@ -90,11 +95,25 @@ TestCase {
         }
     }
 
+    Component {
+        id: desktopDisksComponent
+
+        DesktopDisks {
+            width: 340
+            strings: testCase.strings
+        }
+    }
+
     VitrailPalette {
         id: palette
     }
 
     SignalSpy { id: actions; signalName: "actionRequested" }
+    SignalSpy { id: openSpy; signalName: "openRequested" }
+    SignalSpy { id: mountSpy; signalName: "mountRequested" }
+    SignalSpy { id: unmountSpy; signalName: "unmountRequested" }
+    SignalSpy { id: ejectSpy; signalName: "ejectRequested" }
+    SignalSpy { id: refreshSpy; signalName: "refreshRequested" }
 
     function initTestCase() {
         VitrailTokens.configure(palette, true, "glass", ({}))
@@ -468,5 +487,138 @@ TestCase {
         panel.settingsRequested.connect(function () { asked++ })
         mouseClick(gear, gear.width / 2, gear.height / 2)
         compare(asked, 1)
+    }
+
+    // --- the desktop widget helpers & UI -----------------------------------
+
+    function test_combine_disks_drive_icon_and_sample_disks() {
+        var rootInfo = { total: 500 * testCase.gb, used: 200 * testCase.gb, free: 300 * testCase.gb }
+        var devMounted = mounted({ name: "/dev/sdb1", label: "Games", internal: true, removable: false })
+        var devUnmounted = device({ name: "/dev/sdc1", label: "Backup USB", removable: true, internal: false })
+        var snap = snapshot([devMounted, devUnmounted])
+
+        var combined = Disks.combineDisks(rootInfo, snap, "", true, true, testCase.strings)
+        compare(combined.length, 3)
+        compare(combined[0].isRoot, true)
+        compare(combined[0].name, "/")
+        compare(combined[0].label, "System")
+        compare(combined[0].mountpoint, "/")
+        compare(combined[1].label, "Games")
+        compare(combined[2].label, "Backup USB")
+
+        var noRoot = Disks.combineDisks(rootInfo, snap, "", false, true, testCase.strings)
+        compare(noRoot.length, 2)
+        compare(noRoot[0].label, "Games")
+
+        var onlyMounted = Disks.combineDisks(rootInfo, snap, "", true, false, testCase.strings)
+        compare(onlyMounted.length, 2)
+        compare(onlyMounted[1].label, "Games")
+
+        var ignored = Disks.combineDisks(rootInfo, snap, '["Games"]', true, true, testCase.strings)
+        compare(ignored.length, 2)
+        compare(ignored[1].label, "Backup USB")
+
+        compare(Disks.driveIcon(null), "storage")
+        compare(Disks.driveIcon({ isRoot: true }), "storage")
+        compare(Disks.driveIcon({ isRoot: false }), "hard_drive")
+
+        var samples = Disks.sampleDisks(testCase.strings)
+        compare(samples.length, 3)
+        compare(samples[0].isRoot, true)
+        compare(samples[0].label, "System")
+        compare(samples[1].label, "Games")
+        compare(samples[2].label, "Backup USB")
+        compare(samples[2].mounted, false)
+    }
+
+    function test_desktop_disks_empty_and_sample_states() {
+        var widget = make(desktopDisksComponent)
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopDisksEmpty").visible)
+        verify(!findChild(widget, "desktopDisksBars").visible)
+
+        widget.previewSample = true
+        waitForRendering(widget)
+        verify(!findChild(widget, "desktopDisksEmpty").visible)
+        verify(findChild(widget, "desktopDisksBars").visible)
+        verify(findChild(widget, "desktopDiskBar-0") !== null)
+        verify(findChild(widget, "desktopDiskBar-1") !== null)
+        verify(findChild(widget, "desktopDiskBar-2") !== null)
+    }
+
+    function test_desktop_disks_styles_signals_and_options() {
+        var rootInfo = { total: 500 * testCase.gb, used: 200 * testCase.gb, free: 300 * testCase.gb }
+        var internalMounted = mounted({ name: "/dev/sdb1", label: "Data", internal: true, removable: false, mountpoint: "/mnt/data" })
+        var usbMounted = mounted({ name: "/dev/sdc1", label: "USB", internal: false, removable: true, mountpoint: "/run/media/juan/USB" })
+        var usbUnmounted = device({ name: "/dev/sdd1", label: "Cold", internal: false, removable: true })
+
+        var widget = createTemporaryObject(desktopDisksComponent, testCase, {
+            rootDisk: rootInfo,
+            disksSnapshot: snapshot([internalMounted, usbMounted, usbUnmounted]),
+            variant: "bars",
+            bgOpacity: 0.75,
+            showRoot: true,
+            showUnmounted: true,
+            showActions: true,
+            interactive: true
+        })
+        verify(widget !== null)
+        waitForRendering(widget)
+
+        verify(findChild(widget, "desktopDisksBars").visible)
+        verify(findChild(widget, "desktopDiskBar-0") !== null)
+        verify(findChild(widget, "desktopDiskBar-1") !== null)
+        verify(findChild(widget, "desktopDiskBar-2") !== null)
+        verify(findChild(widget, "desktopDiskBar-3") !== null)
+
+        openSpy.target = widget; openSpy.clear()
+        mountSpy.target = widget; mountSpy.clear()
+        unmountSpy.target = widget; unmountSpy.clear()
+        ejectSpy.target = widget; ejectSpy.clear()
+        refreshSpy.target = widget; refreshSpy.clear()
+
+        findChild(widget, "desktopDisksRefresh").clicked()
+        compare(refreshSpy.count, 1)
+
+        findChild(widget, "desktopDiskOpen-0").clicked()
+        compare(openSpy.count, 1)
+        compare(openSpy.signalArguments[0][0], "/")
+
+        // Internal non-root mounted -> unmountRequested
+        findChild(widget, "desktopDiskEject-1").clicked()
+        compare(unmountSpy.count, 1)
+        compare(unmountSpy.signalArguments[0][0], "/dev/sdb1")
+
+        // Removable mounted -> ejectRequested
+        findChild(widget, "desktopDiskEject-2").clicked()
+        compare(ejectSpy.count, 1)
+        compare(ejectSpy.signalArguments[0][0], "/dev/sdc1")
+
+        // Unmounted -> mountRequested
+        findChild(widget, "desktopDiskMount-3").clicked()
+        compare(mountSpy.count, 1)
+        compare(mountSpy.signalArguments[0][0], "/dev/sdd1")
+
+        // showActions: false hides action buttons
+        widget.showActions = false
+        waitForRendering(widget)
+        verify(!findChild(widget, "desktopDiskOpen-0").visible)
+
+        // Switch to rings style
+        widget.showActions = true
+        widget.variant = "rings"
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopDisksRings").visible)
+        verify(findChild(widget, "desktopDiskRing-0") !== null)
+
+        // Switch to compact style: clicking a mounted pill emits openRequested
+        widget.variant = "compact"
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopDisksCompact").visible)
+        var pill0 = findChild(widget, "desktopDiskPill-0")
+        verify(pill0 !== null)
+        mouseClick(pill0, pill0.width / 2, pill0.height / 2)
+        compare(openSpy.count, 2)
+        compare(openSpy.signalArguments[1][0], "/")
     }
 }

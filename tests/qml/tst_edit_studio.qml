@@ -978,4 +978,235 @@ TestCase {
         verify(liveBar.visible)
         verify(liveDock.visible)
     }
+
+    function test_media_widget_shows_live_preview_and_syncs_style_prefs() {
+        var mode = makeMode({ mediaPlayer: null })
+        var prefSpy = watch(mode, "prefChanged")
+
+        mode.addWidget("media")
+        waitForRendering(mode)
+
+        var preview = findChild(mode, "desktopEditMediaPreview")
+        verify(preview !== null && preview.visible)
+        verify(preview.playing)
+        compare(preview.trackTitleText, "Midnight Stained Glass")
+        compare(preview.effectiveStyle, "disc")
+        compare(preview.effectiveSliderStyle, "wave")
+
+        mode.setStyle("media", "backdrop")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "backdrop")
+        var foundStylePref = false
+        for (var i = 0; i < prefSpy.count; i++) {
+            if (prefSpy.signalArguments[i][0] === "mediaStyle" && prefSpy.signalArguments[i][1] === "backdrop")
+                foundStylePref = true
+        }
+        verify(foundStylePref, "setStyle('media', 'backdrop') did not emit prefChanged('mediaStyle', 'backdrop')")
+
+        mode.setClockOption("media", {
+            sliderStyle: "oneui",
+            adaptiveColors: true,
+            showArtist: false,
+            bgOpacity: 0.75
+        })
+        waitForRendering(mode)
+        compare(preview.effectiveSliderStyle, "oneui")
+        compare(preview.adaptiveColors, true)
+        compare(preview.showArtist, false)
+        compare(preview.bgOpacity, 0.75)
+
+        var emitted = ({})
+        for (var j = 0; j < prefSpy.count; j++)
+            emitted[prefSpy.signalArguments[j][0]] = prefSpy.signalArguments[j][1]
+        compare(emitted["mediaSliderStyle"], "oneui")
+        compare(emitted["mediaAdaptiveColors"], true)
+        compare(emitted["mediaShowArtist"], false)
+        compare(emitted["mediaBgOpacity"], 0.75)
+        compare(mode.effectiveMediaOptions.style, "backdrop")
+        compare(mode.effectiveMediaOptions.sliderStyle, "oneui")
+
+        mode.chooseVariant("media", "cover")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "cover")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "mediaStyle")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], "cover")
+    }
+
+    function test_notes_widget_shows_live_sample_preview_and_updates_options() {
+        var mode = makeMode({ notesText: "" })
+        mode.addWidget("notes")
+        waitForRendering(mode)
+
+        var preview = findChild(mode, "desktopEditNotesPreview")
+        verify(preview !== null && preview.visible)
+        compare(preview.effectiveStyle, "card")
+        compare(preview.noteStats.total, 3)
+        compare(preview.noteStats.done, 1)
+        compare(preview.interactive, false)
+
+        mode.setStyle("notes", "sticky")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "sticky")
+        compare(preview.isSticky, true)
+
+        mode.setClockOption("notes", {
+            bgOpacity: 0.75,
+            visibleCount: 2,
+            showInput: false,
+            showCounter: false,
+            stickyTone: "info"
+        })
+        waitForRendering(mode)
+        compare(preview.bgOpacity, 0.75)
+        compare(preview.visibleCount, 2)
+        compare(preview.showInput, false)
+        compare(preview.showCounter, false)
+        compare(preview.stickyTone, "info")
+    }
+
+    function test_focus_widgets_show_live_sample_preview_and_update_options() {
+        var mode = makeMode({ timerEngine: null })
+        mode.addWidget("pomodoro")
+        mode.addWidget("timer")
+        waitForRendering(mode)
+
+        var pomoPreview = findChild(mode, "desktopEditFocusPreview.pomodoro")
+        var timerPreview = findChild(mode, "desktopEditFocusPreview.timer")
+        verify(pomoPreview !== null && pomoPreview.visible)
+        verify(timerPreview !== null && timerPreview.visible)
+        compare(pomoPreview.remaining, "18:42")
+        compare(pomoPreview.progress, 0.65)
+        compare(pomoPreview.interactive, false)
+        compare(timerPreview.remaining, "07:30")
+        compare(timerPreview.progress, 0.25)
+        compare(timerPreview.interactive, false)
+
+        mode.setStyle("pomodoro", "ring")
+        mode.setClockOption("pomodoro", { bgOpacity: 0.75, showPhase: false })
+        mode.setStyle("timer", "pill")
+        mode.setClockOption("timer", { bgOpacity: 0.5, showPhase: true, showPresets: false })
+        waitForRendering(mode)
+
+        compare(pomoPreview.effectiveStyle, "ring")
+        compare(pomoPreview.bgOpacity, 0.75)
+        compare(pomoPreview.showPhase, false)
+        compare(timerPreview.effectiveStyle, "pill")
+        compare(timerPreview.bgOpacity, 0.5)
+        compare(timerPreview.showPhase, true)
+        compare(timerPreview.showPresets, false)
+    }
+
+    function test_toggles_widget_shows_live_sample_preview_and_updates_options() {
+        var mode = makeMode({})
+        mode.addWidget("toggles")
+        waitForRendering(mode)
+
+        var preview = findChild(mode, "desktopEditTogglesPreview")
+        verify(preview !== null && preview.visible)
+        compare(preview.framed, true)
+        compare(preview.interactive, false)
+        compare(preview.previewSample, true)
+        compare(preview.effectiveStyle, "grid")
+        verify(preview.visibleKeys.indexOf("bluetooth") >= 0)
+
+        mode.setStyle("toggles", "pill")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "pill")
+
+        mode.setStyle("toggles", "compact")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "compact")
+
+        mode.setStyle("toggles", "grid")
+        mode.setClockOption("toggles", {
+            bgOpacity: 0.65,
+            columns: 2,
+            showLabels: false,
+            toggleItems: ["wifi", "dark", "vpn", "modes"]
+        })
+        waitForRendering(mode)
+
+        compare(preview.effectiveStyle, "grid")
+        compare(preview.bgOpacity, 0.65)
+        compare(preview.effectiveColumns, 2)
+        compare(preview.showLabels, false)
+        compare(preview.visibleKeys, ["wifi", "dark", "vpn", "modes"])
+    }
+
+    function test_calendar_widget_shows_live_sample_preview_and_updates_options() {
+        var mode = makeMode({})
+        mode.addWidget("calendar")
+        waitForRendering(mode)
+
+        var preview = findChild(mode, "desktopEditCalendarPreview")
+        verify(preview !== null && preview.visible)
+        compare(preview.framed, true)
+        compare(preview.interactive, false)
+        compare(preview.previewSample, true)
+        compare(preview.effectiveStyle, "month")
+
+        mode.setStyle("calendar", "day")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "day")
+
+        mode.setStyle("calendar", "week")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "week")
+
+        mode.setStyle("calendar", "minimal")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "minimal")
+        compare(preview.showCardFrame, false)
+
+        mode.setStyle("calendar", "month")
+        mode.setClockOption("calendar", {
+            bgOpacity: 0.7,
+            firstDay: "sunday",
+            showWeekNumbers: true,
+            showEvents: false
+        })
+        waitForRendering(mode)
+
+        compare(preview.effectiveStyle, "month")
+        compare(preview.bgOpacity, 0.7)
+        compare(preview.firstDay, "sunday")
+        compare(preview.showWeekNumbers, true)
+        compare(preview.showEvents, false)
+    }
+
+    function test_modes_widget_shows_live_sample_preview_and_updates_options() {
+        var mode = makeMode({})
+        mode.addWidget("modes")
+        waitForRendering(mode)
+
+        var preview = findChild(mode, "desktopEditModesPreview")
+        verify(preview !== null && preview.visible)
+        compare(preview.interactive, false)
+        compare(preview.previewSample, true)
+        compare(preview.effectiveStyle, "grid")
+        compare(preview.effectiveActiveId, "work")
+
+        mode.setStyle("modes", "pills")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "pills")
+
+        mode.setStyle("modes", "compact")
+        waitForRendering(mode)
+        compare(preview.effectiveStyle, "compact")
+
+        mode.setStyle("modes", "grid")
+        mode.setClockOption("modes", {
+            bgOpacity: 0.65,
+            columns: 3,
+            showReason: false,
+            showCaptions: false
+        })
+        waitForRendering(mode)
+
+        compare(preview.effectiveStyle, "grid")
+        compare(preview.bgOpacity, 0.65)
+        compare(preview.effectiveColumns, 3)
+        compare(preview.showReason, false)
+        compare(preview.showCaptions, false)
+    }
 }

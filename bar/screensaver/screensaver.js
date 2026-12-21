@@ -646,9 +646,11 @@ function stepStainedSeeds(seeds, dt, width, height) {
 
 function shouldActivateStaticMonitor(state, nowMs, timeoutMs) {
     if (!state || !state.enabled || state.locked || state.inhibited ||
-            state.caffeine || state.fullscreen || state.focused ||
-            state.pointerInside || state.active) {
+            state.caffeine || state.pointerInside || state.active ||
+            state.fullscreenBlocked === true) {
         return false
     }
+    if (state.focused && state.userInputIdle !== true)
+        return false
     return (Number(nowMs) - Number(state.lastActivityMs)) >= Number(timeoutMs)
 }

@@ -1,4 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.Mpris
@@ -6,23 +8,17 @@ import "../kit"
 import "../kit/base"
 import "media.js" as Media
 
-// Now playing, in two looks:
+// Now playing, in five art styles:
 //
-//   disc      a vinyl record with a ring of marks: dots while paused, bouncing
-//             bars while it plays, when the record turns (DiscArt);
-//   cassette  a tape with the cover in its window and two reels that turn
-//             (CassetteArt).
+//   disc      vinyl record with bouncing mark ring (DiscArt);
+//   cassette  tape with cover window and spinning reels (CassetteArt);
+//   cover     Material You rounded album art card;
+//   backdrop  full-bleed blurred album art with contrast scrim and thumbnail;
+//   minimal   compact text + progress + controls without cover art.
 //
-// The progress is the same in both: the shell's slider (seekable), with a wave
-// over its filled part that fades in while it plays. Below: loop, shuffle,
-// previous/play/next, and the application chip, whose list of players (when
-// more than one is running) opens upward over the card, so it never changes the
-// card's size (the popup is sized to its content and clips anything outside).
-// The chip and the list size to their content: a name takes its text width up to
-// `media.chip.nameMax`, then scrolls.
-//
-// One spacing (`unit`) separates every cell of the grid; the host card pads the
-// content by the same amount, so the padding is even on all sides.
+// Also supports adaptive album-art palette extraction, six progress slider
+// styles, idle display modes (show / compact / hide), standalone framed mode
+// for desktop/lockscreen widgets, click-to-focus player app, and wheel volume.
 Item {
     id: root
 
@@ -31,6 +27,18 @@ Item {
     property int index: 0
     property var strings: ({})
     property string style: "disc"
+    property string sliderStyle: "wave"
+    property bool adaptiveColors: false
+    property string idleMode: "show"
+    property bool showShuffleLoop: true
+    property bool showTime: true
+    property bool showAppChip: true
+    property bool showArtist: true
+    property bool animateArt: true
+    property bool marquee: true
+    property real bgOpacity: 1.0
+    property bool framed: false
+    property bool allowIdleHide: false
     // sm / md / lg: the card's spacing and control sizes. "md" is today's look.
     property string size: "md"
     // The widget's own typography; empty values keep the variant's look.
@@ -39,6 +47,8 @@ Item {
     property bool italic: false
 
     signal playerChosen(int index)
+    signal focusPlayerRequested(string desktopEntry, string identity)
+    signal volumeStepped(real delta)
 
     readonly property var current: root.players.length > root.index ? root.players[root.index] : root.player
     readonly property bool playing: root.current ? Media.isPlaying(root.current.playbackState) : false
@@ -47,9 +57,28 @@ Item {
     property real position: 0
     readonly property real length: root.current ? root.current.length : 0
     readonly property string trackLabel: root.current ? Media.label(root.current.metadata, root.current.identity) : ""
+    readonly property string trackTitleText: root.current ? Media.trackTitle(root.current.metadata, root.current.identity) : ""
+    readonly property string trackArtistText: root.current ? (Media.trackArtist(root.current.metadata) || root.current.trackArtist || "") : ""
     readonly property string elapsed: Media.clock(root.position)
     readonly property string total: Media.clock(root.length)
-    readonly property string cover: root.current ? root.current.trackArtUrl : ""
+    readonly property string cover: root.current ? (root.current.trackArtUrl || "") : ""
+
+    readonly property string effectiveStyle: Media.normalizeArtStyle(root.style)
+    readonly property string effectiveSliderStyle: Media.normalizeSliderStyle(root.sliderStyle)
+    readonly property string effectiveIdleMode: Media.normalizeIdleMode(root.idleMode)
+    readonly property bool isIdle: root.current === null
+    readonly property bool isBackdrop: root.effectiveStyle === "backdrop"
+    readonly property bool backdropActive: root.isBackdrop && root.cover !== ""
+    readonly property bool compactIdle: root.isIdle && root.effectiveIdleMode === "compact"
+    readonly property bool hiddenIdle: root.isIdle && root.effectiveIdleMode === "hide" && root.allowIdleHide
+    readonly property bool paddedCard: root.framed || root.backdropActive
+    readonly property real cardPad: root.paddedCard && !root.compactIdle ? VitrailTokens.gap("md") : 0
+
+    readonly property color effectiveAccent: coverPalette.accent
+    readonly property color effectiveAccentFg: coverPalette.accentForeground
+    readonly property color effectiveSecondary: coverPalette.secondary
+    readonly property color fgColor: root.backdropActive ? Qt.rgba(1, 1, 1, 0.96) : VitrailTokens.color("foreground", "#e2e2e9")
+    readonly property color mutedFgColor: root.backdropActive ? Qt.rgba(1, 1, 1, 0.74) : Qt.alpha(VitrailTokens.color("foreground", "#e2e2e9"), 0.7)
 
     readonly property var look: VitrailTokens.media
     readonly property var scaleBySize: ({
@@ -59,8 +88,11 @@ Item {
     })[root.size] || ({ small: "sm", main: "md", unit: "md" })
     readonly property real unit: VitrailTokens.gap(root.scaleBySize.unit)
 
-    implicitWidth: Math.max(root.look.panel.width, body.implicitWidth)
-    implicitHeight: body.implicitHeight
+    visible: !root.hiddenIdle
+    implicitWidth: root.look.panel.width
+    implicitHeight: root.compactIdle
+                    ? compactRow.implicitHeight + 2 * VitrailTokens.gap("sm")
+                    : body.implicitHeight + 2 * root.cardPad
 
     function appName(item) {
         return item ? (item.identity || item.desktopEntry || "") : ""
@@ -88,7 +120,7 @@ Item {
     Timer {
         interval: 250
         repeat: true
-        running: root.playing && !bar.pressed
+        running: root.playing && !progressSlider.pressed
         onTriggered: root.advance()
     }
 
@@ -105,42 +137,271 @@ Item {
         root.current.loopState = next
     }
 
+    MediaCoverPalette {
+        id: coverPalette
+
+        coverUrl: root.cover
+        active: root.adaptiveColors
+        dark: VitrailTokens.dark
+    }
+
+    WheelHandler {
+        enabled: !selector.open && root.current !== null
+        onWheel: function (event) {
+            if (!root.current)
+                return
+            var deltaY = event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y
+            if (deltaY === 0)
+                return
+            var step = (deltaY > 0 ? 1 : -1) * root.look.bar.wheelStep
+            if (root.current.volumeSupported)
+                root.current.volume = Math.max(0, Math.min(1, Number(root.current.volume || 0) + step))
+            root.volumeStepped(step)
+        }
+    }
+
+    // --- Card surface & adaptive/backdrop layers ----------------------------
+    Rectangle {
+        id: cardBg
+
+        anchors.fill: parent
+        radius: root.compactIdle
+                ? height / 2
+                : ((root.framed || root.backdropActive) ? VitrailTokens.radius : VitrailTokens.radius * 0.85)
+        visible: root.framed || root.backdropActive || coverPalette.adapted || root.compactIdle
+        opacity: root.backdropActive ? 1.0 : (root.framed ? Math.max(0, Math.min(1, root.bgOpacity)) : 1.0)
+        color: {
+            if (root.backdropActive)
+                return VitrailTokens.color("surface", "#13161a")
+            if (root.framed || root.compactIdle) {
+                if (coverPalette.adapted)
+                    return Qt.tint(VitrailTokens.color("surface", "#13161a"), Qt.alpha(coverPalette.surfaceTint, 0.55))
+                return VitrailTokens.color("surface", "#13161a")
+            }
+            if (coverPalette.adapted)
+                return Qt.alpha(coverPalette.surfaceTint, root.look.backdrop.tintAlpha)
+            return "transparent"
+        }
+        border.width: (root.framed || root.compactIdle) ? 1 : 0
+        border.color: root.backdropActive
+                      ? Qt.rgba(1, 1, 1, 0.14)
+                      : VitrailTokens.solid("foreground", 0.12)
+
+        Behavior on color { ColorAnimation { duration: VitrailTokens.duration("base") } }
+    }
+
+    Item {
+        id: backdropLayer
+
+        anchors.fill: cardBg
+        visible: root.backdropActive && !root.compactIdle
+
+        Image {
+            id: backdropImg
+
+            anchors.fill: parent
+            source: root.backdropActive ? root.cover : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            visible: false
+            layer.enabled: true
+        }
+
+        Item {
+            id: backdropMask
+
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
+
+            Rectangle {
+                anchors.fill: parent
+                radius: cardBg.radius
+                color: "black"
+            }
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            source: backdropImg
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blur: root.look.backdrop.blur
+            blurMax: 32
+            maskEnabled: true
+            maskSource: backdropMask
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: cardBg.radius
+            color: Qt.rgba(0.05, 0.05, 0.08,
+                           VitrailTokens.dark ? root.look.backdrop.scrimDark
+                                              : root.look.backdrop.scrimLight)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: cardBg.radius
+            color: Qt.alpha(coverPalette.accent, 0.14)
+        }
+    }
+
+    // --- Compact idle pill --------------------------------------------------
+    RowLayout {
+        id: compactRow
+
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width - 2 * VitrailTokens.gap("md"))
+        visible: root.compactIdle
+        spacing: VitrailTokens.gap("sm")
+
+        VitrailIcon {
+            icon: "music_note"
+            size: "sm"
+            color: root.mutedFgColor
+        }
+
+        VitrailText {
+            Layout.fillWidth: true
+            variant: "label"
+            family: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            color: root.mutedFgColor
+            elide: Text.ElideRight
+            text: root.t("media.nothing")
+        }
+    }
+
+    // --- Main player layout -------------------------------------------------
     GridLayout {
         id: body
 
-        width: parent.width
-        columns: root.style === "minimal" ? 1 : 2
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: root.cardPad
+        visible: !root.compactIdle
+        columns: root.effectiveStyle === "minimal" ? 1 : 2
         columnSpacing: root.unit
         rowSpacing: root.unit
 
-        // --- the cover, in either look: a cell as big as the larger one, so
-        // switching looks does not move anything.
+        // --- Artwork cell (disc, cassette, rounded cover, or backdrop thumb) -
         Item {
             id: art
 
+            readonly property real backdropThumbSize: 56
+
             Layout.alignment: Qt.AlignVCenter
-            visible: root.style !== "minimal"
-            implicitWidth: Math.max(disc.implicitWidth, cassette.implicitWidth)
-            implicitHeight: Math.max(disc.implicitHeight, cassette.implicitHeight)
+            visible: root.effectiveStyle !== "minimal"
+            implicitWidth: root.effectiveStyle === "backdrop"
+                           ? backdropThumbSize
+                           : (root.effectiveStyle === "cover"
+                              ? root.look.cover.size
+                              : Math.max(disc.implicitWidth, cassette.implicitWidth))
+            implicitHeight: root.effectiveStyle === "backdrop"
+                            ? backdropThumbSize
+                            : (root.effectiveStyle === "cover"
+                               ? root.look.cover.size
+                               : Math.max(disc.implicitHeight, cassette.implicitHeight))
 
             DiscArt {
                 id: disc
 
                 anchors.centerIn: parent
-                visible: root.style === "disc"
+                visible: root.effectiveStyle === "disc"
                 playing: root.playing && visible
+                animateArt: root.animateArt
                 cover: root.cover
                 label: root.trackLabel
+                primary: root.effectiveAccent
+                accentForeground: root.effectiveAccentFg
             }
 
             CassetteArt {
                 id: cassette
 
                 anchors.centerIn: parent
-                visible: root.style === "cassette"
+                visible: root.effectiveStyle === "cassette"
                 playing: root.playing && visible
+                animateArt: root.animateArt
                 cover: root.cover
                 label: root.trackLabel
+                primary: root.effectiveAccent
+                info: root.effectiveSecondary
+            }
+
+            Item {
+                id: coverCard
+
+                readonly property real cardRadius: root.effectiveStyle === "backdrop"
+                                                   ? root.look.cover.radius * 0.75
+                                                   : root.look.cover.radius
+
+                anchors.centerIn: parent
+                width: root.effectiveStyle === "backdrop" ? art.backdropThumbSize : root.look.cover.size
+                height: width
+                visible: root.effectiveStyle === "cover" || root.effectiveStyle === "backdrop"
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: coverCard.cardRadius
+                    color: Qt.alpha(root.effectiveAccent, 0.16)
+                    border.width: 1
+                    border.color: Qt.alpha(root.fgColor, 0.12)
+
+                    VitrailIcon {
+                        anchors.centerIn: parent
+                        visible: coverArtImg.status !== Image.Ready
+                        icon: "music_note"
+                        size: root.effectiveStyle === "backdrop" ? "md" : "lg"
+                        color: root.effectiveAccent
+                    }
+                }
+
+                Image {
+                    id: coverArtImg
+
+                    anchors.fill: parent
+                    source: coverCard.visible ? root.cover : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    visible: false
+                    layer.enabled: true
+                }
+
+                Item {
+                    id: coverArtMask
+
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: coverCard.cardRadius
+                        color: "black"
+                    }
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: coverArtImg
+                    visible: coverArtImg.status === Image.Ready
+                    maskEnabled: true
+                    maskSource: coverArtMask
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: root.current ? Qt.PointingHandCursor : Qt.ArrowCursor
+                enabled: root.current !== null
+                onClicked: {
+                    if (root.current)
+                        root.focusPlayerRequested(root.current.desktopEntry || "", root.current.identity || "")
+                }
             }
         }
 
@@ -151,121 +412,82 @@ Item {
 
             VitrailMarquee {
                 Layout.fillWidth: true
+                visible: root.marquee
                 variant: "body"
                 family: root.fontFamily
                 fontWeight: root.fontWeight
                 italic: root.italic
-                text: root.trackLabel !== "" ? root.trackLabel : root.t("media.nothing")
+                color: root.fgColor
+                text: root.trackTitleText !== "" ? root.trackTitleText : root.t("media.nothing")
+            }
+
+            VitrailText {
+                Layout.fillWidth: true
+                visible: !root.marquee
+                variant: "body"
+                family: root.fontFamily
+                fontWeight: root.fontWeight
+                italic: root.italic
+                color: root.fgColor
+                elide: Text.ElideRight
+                text: root.trackTitleText !== "" ? root.trackTitleText : root.t("media.nothing")
             }
 
             VitrailMarquee {
                 Layout.fillWidth: true
+                visible: root.marquee && root.showArtist && root.trackArtistText !== ""
                 variant: "label"
                 family: root.fontFamily
                 fontWeight: root.fontWeight
                 italic: root.italic
-                color: Qt.alpha(VitrailTokens.color("foreground"), 0.7)
-                text: root.current ? (root.current.trackArtist || root.current.identity || "") : ""
+                color: root.mutedFgColor
+                text: root.trackArtistText
             }
 
-            // The progress: the shell's slider, seekable, with a wave drawn
-            // over its filled part. Playing, the wave eases in (`energy`) while
-            // the straight fill steps aside; pausing eases it back.
-            Item {
-                id: progress
+            VitrailText {
+                Layout.fillWidth: true
+                visible: !root.marquee && root.showArtist && root.trackArtistText !== ""
+                variant: "label"
+                family: root.fontFamily
+                fontWeight: root.fontWeight
+                italic: root.italic
+                color: root.mutedFgColor
+                elide: Text.ElideRight
+                text: root.trackArtistText
+            }
 
-                // 0 paused .. 1 playing, eased with a token duration.
-                property real energy: root.playing ? 1 : 0
-                // How far the wave has travelled, in radians.
-                property real phase: 0
-                readonly property var wave: root.look.progress
+            MediaProgressSlider {
+                id: progressSlider
 
                 Layout.fillWidth: true
-                implicitHeight: bar.implicitHeight
-
-                Behavior on energy { NumberAnimation { duration: progress.wave.settle; easing.type: Easing.InOutQuad } }
-
-                onEnergyChanged: canvas.requestPaint()
-
-                VitrailSlider {
-                    id: bar
-
-                    width: parent.width
-                    size: "sm"
-                    stepSize: 0
-                    from: 0
-                    to: Math.max(root.length, 0)
-                    value: root.position
-                    readOnly: !root.current || !root.current.canSeek || root.length <= 0
-                    fillOpacity: progress.energy > 0 ? 0 : 1
-                    onMoved: function (v) {
-                        root.position = v
+                Layout.minimumWidth: 120
+                implicitWidth: 0
+                sliderStyle: root.effectiveSliderStyle
+                from: 0
+                to: Math.max(root.length, 0)
+                value: root.position
+                playing: root.playing
+                readOnly: !root.current || !root.current.canSeek || root.length <= 0
+                seed: root.trackTitleText
+                accentColor: root.effectiveAccent
+                backdropMode: root.backdropActive
+                onMoved: function (v) {
+                    root.position = v
+                    if (root.current)
                         root.current.position = v
-                    }
-                }
-
-                Canvas {
-                    id: canvas
-
-                    readonly property real end: bar.activeEnd
-
-                    anchors.fill: bar
-
-                    onEndChanged: requestPaint()
-                    onWidthChanged: requestPaint()
-                    onHeightChanged: requestPaint()
-                    Component.onCompleted: requestPaint()
-
-                    Connections {
-                        target: VitrailTokens
-
-                        function onPaletteChanged() { canvas.requestPaint() }
-                    }
-
-                    Connections {
-                        target: progress
-
-                        function onPhaseChanged() { canvas.requestPaint() }
-                    }
-
-                    // Frame clock: the wave slows to a stop as it flattens.
-                    FrameAnimation {
-                        running: root.playing || progress.energy > 0
-                        onTriggered: progress.phase = (progress.phase + 2 * Math.PI * frameTime * 1000
-                                                       / progress.wave.period * progress.energy) % (2 * Math.PI)
-                    }
-
-                    onPaint: {
-                        var ctx = getContext("2d")
-                        ctx.reset()
-                        var look = progress.wave
-                        var thick = bar.track
-                        var cap = thick / 2
-                        var amplitude = look.amplitude * progress.energy
-                        if (end <= 0 || progress.energy <= 0)
-                            return
-                        ctx.strokeStyle = VitrailTokens.color("primary")
-                        ctx.lineWidth = thick
-                        ctx.lineCap = "round"
-                        ctx.lineJoin = "round"
-                        ctx.beginPath()
-                        var tip = Math.max(cap, end - cap)
-                        for (var x = cap; x < tip; x += look.step)
-                            ctx.lineTo(x, height / 2 + Math.sin(2 * Math.PI * x / look.wavelength - progress.phase) * amplitude)
-                        ctx.lineTo(tip, height / 2 + Math.sin(2 * Math.PI * tip / look.wavelength - progress.phase) * amplitude)
-                        ctx.stroke()
-                    }
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
+                visible: root.showTime
 
                 VitrailText {
                     variant: "label"
                     family: root.fontFamily
                     fontWeight: root.fontWeight
                     italic: root.italic
+                    color: root.mutedFgColor
                     text: root.elapsed
                 }
 
@@ -276,18 +498,20 @@ Item {
                     family: root.fontFamily
                     fontWeight: root.fontWeight
                     italic: root.italic
+                    color: root.mutedFgColor
                     text: root.total
                 }
             }
         }
 
-        // --- the controls
+        // --- Controls row ---------------------------------------------------
         RowLayout {
-            Layout.columnSpan: 2
+            Layout.columnSpan: body.columns
             Layout.alignment: Qt.AlignHCenter
             spacing: VitrailTokens.gap("sm")
 
             VitrailButton {
+                visible: root.showShuffleLoop
                 variant: "plain"
                 fontFamily: root.fontFamily
                 fontWeight: root.fontWeight
@@ -312,6 +536,9 @@ Item {
             }
 
             VitrailButton {
+                id: playButton
+
+                visible: !coverPalette.adapted
                 variant: "filled"
                 fontFamily: root.fontFamily
                 fontWeight: root.fontWeight
@@ -320,6 +547,57 @@ Item {
                 icon: root.playing ? "pause" : "play_arrow"
                 enabled: root.current ? root.current.canTogglePlaying : false
                 onClicked: if (root.current) root.current.togglePlaying()
+            }
+
+            // Adaptive album-art play button matching VitrailButton's geometry.
+            Item {
+                id: adaptivePlayButton
+
+                visible: coverPalette.adapted
+                implicitWidth: playButton.implicitWidth
+                implicitHeight: playButton.implicitHeight
+                opacity: enabled ? 1 : 0.45
+                enabled: root.current ? root.current.canTogglePlaying : false
+                activeFocusOnTab: enabled
+                Keys.onReturnPressed: if (root.current) root.current.togglePlaying()
+                Keys.onSpacePressed: if (root.current) root.current.togglePlaying()
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: adaptivePlayArea.pressed
+                           ? Qt.darker(root.effectiveAccent, 1.1)
+                           : (adaptivePlayArea.containsMouse ? Qt.lighter(root.effectiveAccent, 1.06) : root.effectiveAccent)
+                    scale: adaptivePlayArea.pressed ? 0.97 : 1
+
+                    Behavior on color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
+                    Behavior on scale { NumberAnimation { duration: VitrailTokens.duration("fast"); easing.type: Easing.OutCubic } }
+                }
+
+                VitrailIcon {
+                    anchors.centerIn: parent
+                    icon: root.playing ? "pause" : "play_arrow"
+                    size: root.scaleBySize.main === "lg" ? "lg" : (root.scaleBySize.main === "sm" ? "sm" : "md")
+                    color: root.effectiveAccentFg
+                }
+
+                MouseArea {
+                    id: adaptivePlayArea
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: if (root.current) root.current.togglePlaying()
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: "transparent"
+                    border.width: adaptivePlayButton.activeFocus ? 2 : 0
+                    border.color: root.effectiveAccent
+                    visible: adaptivePlayButton.activeFocus
+                }
             }
 
             VitrailButton {
@@ -335,6 +613,7 @@ Item {
             }
 
             VitrailButton {
+                visible: root.showShuffleLoop
                 variant: "plain"
                 fontFamily: root.fontFamily
                 fontWeight: root.fontWeight
@@ -347,10 +626,7 @@ Item {
             }
         }
 
-        // --- the application: a chip with the icon, the name (its text width, up
-        // to `nameMax`) and a chevron when there is a list to open. Only the chip
-        // takes room in the grid; its list of players (when more than one is
-        // running) is drawn after the grid, over the card (see `choices`).
+        // --- Application chip / player switcher -----------------------------
         Item {
             id: selector
 
@@ -358,16 +634,25 @@ Item {
             readonly property bool open: selector.expanded && root.players.length > 1
             property bool expanded: false
 
-            Layout.columnSpan: 2
+            Layout.columnSpan: body.columns
             Layout.alignment: Qt.AlignHCenter
+            visible: root.showAppChip && root.current !== null
             implicitWidth: chip.implicitWidth
             implicitHeight: chip.implicitHeight
 
-            // Keyboard: Tab reaches the chip, Enter or Space opens the list,
-            // Down opens it on the current player, Escape closes it.
-            activeFocusOnTab: root.players.length > 1
-            Keys.onReturnPressed: if (root.players.length > 1) selector.expanded = !selector.expanded
-            Keys.onSpacePressed: if (root.players.length > 1) selector.expanded = !selector.expanded
+            activeFocusOnTab: visible
+            Keys.onReturnPressed: {
+                if (root.players.length > 1)
+                    selector.expanded = !selector.expanded
+                else if (root.current)
+                    root.focusPlayerRequested(root.current.desktopEntry || "", root.current.identity || "")
+            }
+            Keys.onSpacePressed: {
+                if (root.players.length > 1)
+                    selector.expanded = !selector.expanded
+                else if (root.current)
+                    root.focusPlayerRequested(root.current.desktopEntry || "", root.current.identity || "")
+            }
             Keys.onDownPressed: {
                 if (root.players.length < 2)
                     return
@@ -385,17 +670,18 @@ Item {
                 implicitWidth: chipRow.implicitWidth + 2 * VitrailTokens.gap("sm")
                 implicitHeight: chipRow.implicitHeight + 2 * selector.chipLook.padY
                 radius: height / 2
-                color: VitrailTokens.solid("foreground", selector.open ? selector.chipLook.open : selector.chipLook.rest)
+                color: root.backdropActive
+                       ? Qt.rgba(1, 1, 1, selector.open ? 0.22 : 0.14)
+                       : VitrailTokens.solid("foreground", selector.open ? selector.chipLook.open : selector.chipLook.rest)
 
                 Behavior on color { ColorAnimation { duration: VitrailTokens.duration("fast") } }
 
-                // Where the keyboard is.
                 Rectangle {
                     anchors.fill: parent
                     radius: height / 2
                     color: "transparent"
                     border.width: selector.activeFocus ? 2 : 0
-                    border.color: VitrailTokens.color("primary")
+                    border.color: root.effectiveAccent
                     visible: selector.activeFocus
                 }
 
@@ -423,6 +709,7 @@ Item {
                         family: root.fontFamily
                         fontWeight: root.fontWeight
                         italic: root.italic
+                        color: root.fgColor
                         text: root.appName(root.current)
                     }
 
@@ -431,15 +718,20 @@ Item {
                         visible: root.players.length > 1
                         icon: selector.open ? "expand_less" : "expand_more"
                         size: "sm"
-                        tone: "secondary"
+                        color: root.mutedFgColor
                     }
                 }
 
                 MouseArea {
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    enabled: root.players.length > 1
-                    onClicked: selector.expanded = !selector.expanded
+                    cursorShape: root.current ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    enabled: root.current !== null
+                    onClicked: {
+                        if (root.players.length > 1)
+                            selector.expanded = !selector.expanded
+                        else if (root.current)
+                            root.focusPlayerRequested(root.current.desktopEntry || "", root.current.identity || "")
+                    }
                 }
             }
         }
@@ -453,26 +745,22 @@ Item {
         onClicked: selector.expanded = false
     }
 
-    // One entry per application; the current one is shaded. It sits just above
-    // the chip, over the cover and the controls: as wide as its widest entry
-    // (plus padding), centred on the chip and kept inside the card. `body` fills
-    // the card from its corner, so `selector.x` is already in the card's space.
+    // Floating player switcher menu above the chip.
     Rectangle {
         id: choices
 
-        // The most an entry's name can take: the card's width less the padding.
-        readonly property real nameRoom: root.width - 2 * VitrailTokens.gap("xs") - 2 * VitrailTokens.gap("sm")
+        readonly property real nameRoom: root.width - 2 * root.cardPad - 2 * VitrailTokens.gap("xs") - 2 * VitrailTokens.gap("sm")
 
         z: 2
-        x: Math.max(0, Math.min(root.width - width, selector.x + (selector.width - width) / 2))
-        y: selector.y - height - VitrailTokens.gap("xs")
+        x: Math.max(0, Math.min(root.width - width, root.cardPad + selector.x + (selector.width - width) / 2))
+        y: Math.max(0, root.cardPad + selector.y - height - VitrailTokens.gap("xs"))
         width: Math.min(implicitWidth, root.width)
         height: implicitHeight
         visible: selector.open
         implicitWidth: listColumn.implicitWidth + 2 * VitrailTokens.gap("xs")
         implicitHeight: listColumn.implicitHeight + 2 * VitrailTokens.gap("xs")
         radius: VitrailTokens.radius * selector.chipLook.listRadius
-        color: VitrailTokens.color("surfaceHigh")
+        color: VitrailTokens.color("surfaceHigh", "#1d2024")
 
         ColumnLayout {
             id: listColumn
@@ -496,8 +784,6 @@ Item {
                     implicitWidth: choiceRow.implicitWidth + 2 * VitrailTokens.gap("sm")
                     implicitHeight: selector.chipLook.row
 
-                    // Keyboard: Tab reaches a row, the arrows move through the
-                    // list, Enter or Space picks it, Escape goes back to the chip.
                     activeFocusOnTab: choices.visible
                     KeyNavigation.up: choiceList.itemAt(choice.index - 1)
                     KeyNavigation.down: choiceList.itemAt(choice.index + 1)
@@ -520,7 +806,7 @@ Item {
                         anchors.fill: parent
                         radius: VitrailTokens.radius * selector.chipLook.rowRadius
                         color: choice.index === root.index
-                               ? Qt.alpha(VitrailTokens.color("primary"), selector.chipLook.current)
+                               ? Qt.alpha(root.effectiveAccent, selector.chipLook.current)
                                : "transparent"
                     }
 
@@ -564,13 +850,12 @@ Item {
                         }
                     }
 
-                    // Where the keyboard is.
                     Rectangle {
                         anchors.fill: parent
                         radius: VitrailTokens.radius * selector.chipLook.rowRadius
                         color: "transparent"
                         border.width: choice.activeFocus ? 2 : 0
-                        border.color: VitrailTokens.color("primary")
+                        border.color: root.effectiveAccent
                         visible: choice.activeFocus
                     }
                 }

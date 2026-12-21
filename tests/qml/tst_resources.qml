@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/resources"
+import "../../bar/widgets"
 import "../../bar/resources/resources.js" as Resources
 
 // The resources element: the face choice, the history ring, the unit
@@ -23,6 +24,7 @@ TestCase {
         "bar.resources.unreadable": "Cannot read the system's resources.",
         "bar.resources.disk.free": "%1 free of %2",
         "bar.resources.memory.used": "%1 of %2",
+        "bar.resources.memory.free": "%1 free",
         "bar.resources.temperature.missing": "No temperature sensor was found on this machine.",
         "bar.resources.disk.missing": "The disk cannot be read.",
         "bar.resources.kill": "End",
@@ -83,6 +85,14 @@ TestCase {
         for (var i = 0; i < item.children.length; i++)
             findAll(item.children[i], name, into)
         return into
+    }
+
+    VitrailPalette {
+        id: palette
+    }
+
+    function initTestCase() {
+        VitrailTokens.configure(palette, true, "glass", ({}))
     }
 
     Component {
@@ -375,6 +385,91 @@ TestCase {
         compare(readArcText(panel, "gpuTempArc"), "58 °C")
     }
 
+    function test_graphs_mosaic_tiles_have_equal_square_dimensions_and_arcs_fill_space() {
+        var data = snap(35, 62, 100, 100, 54, 54, 39, 48, 58)
+        var history = Resources.push(Resources.emptyHistory(), data, 60)
+        var panel = createTemporaryObject(panelComponent, testCase, {
+            popupStyle: "graphs",
+            snapshot: data,
+            history: history
+        })
+        verify(panel !== null)
+        waitForRendering(panel)
+
+        var grid = find(panel, "resourcesGraphGrid")
+        verify(grid !== null)
+        compare(grid.columns, 2)
+
+        var tiles = [
+            find(panel, "cpuGraph").parent,
+            find(panel, "memoryGraph").parent,
+            find(panel, "gpuGraph").parent,
+            find(panel, "networkGraph").parent
+        ]
+        var w0 = tiles[0].width
+        var h0 = tiles[0].height
+        verify(w0 > 0)
+        compare(w0, h0)
+        for (var i = 1; i < tiles.length; i++) {
+            compare(tiles[i].width, w0)
+            compare(tiles[i].height, h0)
+        }
+
+        panel.popupStyle = "arcs"
+        waitForRendering(panel)
+
+        var arcGrid = find(panel, "resourcesArcGrid")
+        verify(arcGrid !== null)
+        verify(arcGrid.visible)
+        compare(arcGrid.columns, 2)
+
+        var arcTiles = [
+            find(panel, "cpuUsageArc").parent.parent.parent,
+            find(panel, "memoryUsageArc").parent.parent.parent,
+            find(panel, "gpuUsageArc").parent.parent.parent,
+            find(panel, "networkRxArc").parent.parent.parent
+        ]
+        for (var j = 0; j < arcTiles.length; j++) {
+            compare(arcTiles[j].width, w0)
+            compare(arcTiles[j].height, h0)
+        }
+
+        verify(find(panel, "networkRxArc").visible)
+        verify(find(panel, "networkTxArc").visible)
+        compare(readArcText(panel, "networkRxArc"), "↓ 100 B/s")
+        compare(readArcText(panel, "networkTxArc"), "↑ 100 B/s")
+
+        var cpuUsageRing = find(find(panel, "cpuUsageArc"), "ring")
+        var cpuTempRing = find(find(panel, "cpuTempArc"), "ring")
+        verify(cpuUsageRing !== null)
+        verify(cpuTempRing !== null)
+        verify(cpuUsageRing.width >= 96)
+        verify(cpuUsageRing.height >= 96)
+        verify(cpuTempRing.width >= 56)
+        verify(cpuTempRing.height >= 56)
+        verify(cpuTempRing.width < cpuUsageRing.width)
+
+        var cpuUsageValue = find(find(panel, "cpuUsageArc"), "value")
+        var cpuTempValue = find(find(panel, "cpuTempArc"), "value")
+        verify(cpuUsageValue !== null)
+        verify(cpuTempValue !== null)
+        verify(!Qt.colorEqual(cpuUsageValue.color, cpuTempValue.color))
+        verify(Qt.colorEqual(cpuUsageValue.color, VitrailTokens.color("primary")))
+        verify(Qt.colorEqual(cpuTempValue.color, VitrailTokens.color("warning")))
+
+        var usagePos = cpuUsageValue.mapToItem(cpuTempRing, 0, 0)
+        var tempPos = cpuTempValue.mapToItem(cpuTempRing, 0, 0)
+        verify(usagePos.x >= cpuTempRing.strokeWidth)
+        verify(usagePos.x + cpuUsageValue.width <= cpuTempRing.width - cpuTempRing.strokeWidth)
+        verify(usagePos.y >= cpuTempRing.strokeWidth)
+        verify(usagePos.y + cpuUsageValue.height <= cpuTempRing.height - cpuTempRing.strokeWidth)
+        verify(tempPos.x >= cpuTempRing.strokeWidth)
+        verify(tempPos.x + cpuTempValue.width <= cpuTempRing.width - cpuTempRing.strokeWidth)
+        verify(tempPos.y >= cpuTempRing.strokeWidth)
+        verify(tempPos.y + cpuTempValue.height <= cpuTempRing.height - cpuTempRing.strokeWidth)
+        verify(usagePos.y + cpuUsageValue.height <= tempPos.y)
+    }
+
     function test_an_unread_snapshot_shows_one_line_instead_of_the_graphs() {
         var panel = createTemporaryObject(panelComponent, testCase, { snapshot: { error: "unreadable" } })
         verify(find(panel, "unavailable").visible)
@@ -436,5 +531,258 @@ TestCase {
         panel.snapshot = second
         compare(findAll(panel, "processRow", [])[0], row)
         compare(find(row, "cpu").text, "80%")
+    }
+
+    function test_hardware_formatters_handle_populated_and_missing_fields() {
+        var sample = {
+            memory: { used: 8589934592, total: 68719476736, percent: 12.5 },
+            hardware: {
+                cpu: { name: "AMD Ryzen 7 8700G", cores: 8, threads: 16, freqGHz: 5.2 },
+                memory: {
+                    total: 68719476736,
+                    available: 60129542144,
+                    cached: 4294967296,
+                    swapUsed: 0,
+                    swapTotal: 17179869184
+                },
+                gpu: {
+                    name: "Radeon RX 9050 / 9060 XT",
+                    driver: "amdgpu",
+                    vramUsed: 1073741824,
+                    vramTotal: 17179869184
+                },
+                network: { iface: "eno1", kind: "ethernet", speedMbps: 1000, ip: "192.168.1.192" }
+            }
+        }
+        compare(Resources.cpuName(sample), "AMD Ryzen 7 8700G")
+        compare(Resources.cpuSpecs(sample), "8C/16T · 5.2 GHz")
+        compare(Resources.memoryName(sample, "auto"), "64 GiB RAM")
+        compare(Resources.memorySpecs(sample, "auto", t), "56 GiB free · Swap 16 GiB")
+        compare(Resources.gpuName(sample), "Radeon RX 9050 / 9060 XT")
+        compare(Resources.gpuSpecs(sample, "auto"), "1.0 GiB / 16 GiB VRAM")
+        compare(Resources.networkName(sample), "eno1 · Ethernet")
+        compare(Resources.networkSpecs(sample), "1 Gbps · 192.168.1.192")
+
+        var partial = {
+            hardware: {
+                cpu: { name: "", cores: 4, threads: null, freqGHz: null },
+                memory: { total: 8589934592, available: 4294967296, swapUsed: 1073741824, swapTotal: 2147483648 },
+                gpu: { name: null, driver: "xe", vramUsed: null, vramTotal: null },
+                network: { iface: "wlan0", kind: "wifi", speedMbps: 866, ip: "10.0.0.5" }
+            }
+        }
+        compare(Resources.cpuName(partial), "")
+        compare(Resources.cpuSpecs(partial), "4C")
+        compare(Resources.memorySpecs(partial, "binary", t), "4.0 GiB free · Swap 1.0 GiB/2.0 GiB")
+        compare(Resources.gpuName(partial), "")
+        compare(Resources.gpuSpecs(partial, "auto"), "xe")
+        compare(Resources.networkName(partial), "wlan0 · Wi-Fi")
+        compare(Resources.networkSpecs(partial), "866 Mbps · 10.0.0.5")
+
+        compare(Resources.hardware(null), ({}))
+        compare(Resources.cpuName({}), "")
+        compare(Resources.cpuSpecs({}), "")
+        compare(Resources.gpuName({}), "")
+        compare(Resources.gpuSpecs({}, "auto"), "")
+        compare(Resources.memoryName({}, "auto"), "")
+        compare(Resources.memorySpecs({}, "auto", t), "")
+        compare(Resources.networkName({}), "")
+        compare(Resources.networkSpecs({}), "")
+    }
+
+    function test_hardware_name_and_specs_render_without_overlap_in_graphs_and_arcs() {
+        var data = snap(35, 62, 1000, 500, 54, 54, 39, 48, 58)
+        data.hardware = {
+            cpu: { name: "AMD Ryzen 7 8700G", cores: 8, threads: 16, freqGHz: 5.2 },
+            memory: {
+                total: 68719476736,
+                available: 60129542144,
+                cached: 4294967296,
+                swapUsed: 0,
+                swapTotal: 17179869184
+            },
+            gpu: {
+                name: "Radeon RX 9050 / 9060 XT",
+                driver: "amdgpu",
+                vramUsed: 1073741824,
+                vramTotal: 17179869184
+            },
+            network: { iface: "eno1", kind: "ethernet", speedMbps: 1000, ip: "192.168.1.192" }
+        }
+        var history = Resources.push(Resources.emptyHistory(), data, 60)
+        var panel = createTemporaryObject(panelComponent, testCase, {
+            popupStyle: "graphs",
+            snapshot: data,
+            history: history
+        })
+        verify(panel !== null)
+        waitForRendering(panel)
+
+        var graphs = [
+            { id: "cpuGraph", name: "AMD Ryzen 7 8700G", specs: "8C/16T · 5.2 GHz" },
+            { id: "memoryGraph", name: "64 GiB RAM", specs: "56 GiB free · Swap 16 GiB" },
+            { id: "gpuGraph", name: "Radeon RX 9050 / 9060 XT", specs: "1.0 GiB / 16 GiB VRAM" },
+            { id: "networkGraph", name: "eno1 · Ethernet", specs: "1 Gbps · 192.168.1.192" }
+        ]
+        var w0 = find(panel, "cpuGraph").parent.width
+        var h0 = find(panel, "cpuGraph").parent.height
+        compare(w0, h0)
+        for (var i = 0; i < graphs.length; i++) {
+            var g = find(panel, graphs[i].id)
+            verify(g !== null)
+            compare(g.parent.width, w0)
+            compare(g.parent.height, h0)
+            var nameItem = find(g, "hardwareName")
+            var specsItem = find(g, "hardwareSpecs")
+            var valueItem = find(g, "value")
+            var sparkItem = find(g, "graph")
+            verify(nameItem !== null && nameItem.visible)
+            verify(specsItem !== null && specsItem.visible)
+            compare(nameItem.text, graphs[i].name)
+            compare(specsItem.text, graphs[i].specs)
+            var specsBottom = specsItem.mapToItem(g, 0, specsItem.height).y
+            var valueTop = valueItem.mapToItem(g, 0, 0).y
+            var sparkBottom = sparkItem.mapToItem(g, 0, sparkItem.height).y
+            verify(specsBottom <= valueTop)
+            verify(sparkBottom <= g.height + 1)
+        }
+
+        panel.popupStyle = "arcs"
+        waitForRendering(panel)
+
+        var arcGrid = find(panel, "resourcesArcGrid")
+        var names = findAll(arcGrid, "hardwareName", [])
+        var specs = findAll(arcGrid, "hardwareSpecs", [])
+        compare(names.length, 4)
+        compare(specs.length, 4)
+        for (var j = 0; j < 4; j++) {
+            verify(names[j].visible)
+            verify(specs[j].visible)
+            compare(names[j].text, graphs[j].name)
+            compare(specs[j].text, graphs[j].specs)
+        }
+
+        var cpuTile = find(panel, "cpuUsageArc").parent.parent.parent
+        compare(cpuTile.width, w0)
+        compare(cpuTile.height, h0)
+        var cpuUsageRing = find(find(panel, "cpuUsageArc"), "ring")
+        var cpuStage = find(panel, "cpuUsageArc").parent
+        verify(cpuUsageRing.width >= 96)
+        verify(cpuUsageRing.height <= cpuStage.height + 1)
+        var stageBottom = cpuStage.mapToItem(cpuTile, 0, cpuStage.height).y
+        var nameTop = names[0].mapToItem(cpuTile, 0, 0).y
+        verify(stageBottom <= nameTop)
+    }
+
+    Component {
+        id: dashboardResourcesComponent
+
+        DashboardResources {
+            strings: testCase.strings
+        }
+    }
+
+    function test_widget_metrics_and_samples() {
+        compare(Resources.WIDGET_METRICS, ["cpu", "memory", "gpu", "network", "disk"])
+        compare(Resources.DEFAULT_WIDGET_METRICS, ["cpu", "memory", "gpu", "network"])
+        compare(Resources.cleanWidgetMetrics(null), ["cpu", "memory", "gpu", "network"])
+        compare(Resources.cleanWidgetMetrics([]), ["cpu", "memory", "gpu", "network"])
+        compare(Resources.cleanWidgetMetrics(["bogus"]), ["cpu", "memory", "gpu", "network"])
+        compare(Resources.cleanWidgetMetrics(["gpu", "cpu", "gpu", "disk", "nope"]), ["gpu", "cpu", "disk"])
+
+        var sample = Resources.sampleSnapshot()
+        verify(Resources.ready(sample))
+        verify(sample.cpu > 0)
+        verify(sample.cpuTemperature > 0)
+        verify(sample.memory && sample.memory.total > 0 && sample.memory.percent > 0)
+        verify(sample.ramTemperature > 0)
+        verify(sample.gpu > 0)
+        verify(sample.gpuTemperature > 0)
+        verify(sample.disk && sample.disk.total > 0 && sample.disk.free > 0)
+        verify(sample.network && sample.rate && sample.rate.rx > 0 && sample.rate.tx > 0)
+        verify(sample.hardware && sample.hardware.cpu && sample.hardware.cpu.name !== "")
+        verify(sample.hardware.memory && sample.hardware.memory.total > 0)
+        verify(sample.hardware.gpu && sample.hardware.gpu.name !== "")
+        verify(sample.hardware.network && sample.hardware.network.iface !== "")
+
+        var hist = Resources.sampleHistory()
+        for (var i = 0; i < Resources.SERIES.length; i++) {
+            var key = Resources.SERIES[i]
+            verify(Array.isArray(hist[key]), key)
+            compare(hist[key].length, 24, key)
+            verify(Resources.hasData(hist, key), key)
+        }
+    }
+
+    function test_dashboard_resources_four_styles_and_options() {
+        var widget = createTemporaryObject(dashboardResourcesComponent, testCase, {
+            previewSample: true,
+            framed: true
+        })
+        verify(widget !== null)
+        waitForRendering(widget)
+
+        // Default desktop style is mosaic with sample preview
+        compare(widget.effectiveStyle, "mosaic")
+        verify(widget.usingSample)
+        verify(widget.hasResources)
+        compare(widget.implicitWidth, 360)
+        verify(find(widget, "resourcesMosaicStyle").visible)
+        verify(!find(widget, "resourcesArcsStyle").visible)
+        verify(!find(widget, "resourcesBarsStyle").visible)
+        verify(!find(widget, "resourcesPillsStyle").visible)
+
+        var mosaicCpu = find(widget, "mosaicGraph_cpu")
+        verify(mosaicCpu !== null && mosaicCpu.hasData)
+        verify(find(mosaicCpu, "hardwareName").visible)
+        verify(find(widget, "mosaicGraph_disk") === null)
+
+        // Filtering metrics updates mosaic tiles and toggles disk in
+        widget.metricsFilter = ["cpu", "disk"]
+        waitForRendering(widget)
+        verify(find(widget, "mosaicGraph_cpu") !== null)
+        verify(find(widget, "mosaicGraph_disk") !== null)
+        verify(find(widget, "mosaicGraph_memory") === null)
+
+        // Toggle showHardware off hides hardware lines
+        widget.showHardware = false
+        waitForRendering(widget)
+        verify(!find(find(widget, "mosaicGraph_cpu"), "hardwareName").visible)
+
+        // Switch to arcs style (dual rings for cpu, single ring for disk)
+        widget.showHardware = true
+        widget.variant = "arcs"
+        waitForRendering(widget)
+        compare(widget.effectiveStyle, "arcs")
+        verify(find(widget, "resourcesArcsStyle").visible)
+        verify(find(widget, "arcsOuter_cpu").visible)
+        verify(find(widget, "arcsInner_cpu").visible)
+        verify(find(widget, "arcsOuter_disk").visible)
+        verify(!find(widget, "arcsInner_disk").visible)
+
+        // Switch to bars style (legacy "full" also maps to bars when framed)
+        widget.variant = "full"
+        waitForRendering(widget)
+        compare(widget.effectiveStyle, "bars")
+        verify(find(widget, "resourcesBarsStyle").visible)
+        compare(widget.implicitWidth, 320)
+        verify(find(widget, "dashboardValue_cpu").visible)
+        verify(find(widget, "dashboardValue_disk").visible)
+
+        // Switch to pills style (legacy "compact" also maps to pills when framed)
+        widget.variant = "compact"
+        waitForRendering(widget)
+        compare(widget.effectiveStyle, "pills")
+        verify(find(widget, "resourcesPillsStyle").visible)
+        compare(widget.implicitWidth, 340)
+
+        // Legacy dashboard mode when framed is false
+        widget.framed = false
+        widget.variant = ""
+        widget.previewSample = false
+        widget.readings = ({})
+        waitForRendering(widget)
+        compare(widget.effectiveStyle, "legacy")
+        verify(find(widget, "dashboardPerformanceEmpty").visible)
     }
 }

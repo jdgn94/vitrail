@@ -97,3 +97,53 @@ function wave(source, count, width, height, wave) {
     }
     return out
 }
+
+var VISUALIZER_PLACEMENTS = ["free", "bottom", "top", "left", "right", "topBottom", "leftRight", "allEdges"]
+
+function isEdgePlacement(placement) {
+    return VISUALIZER_PLACEMENTS.indexOf(placement) > 0
+}
+
+// Smooth synthetic spectrum for Studio previews when no audio is playing.
+// Multi-harmonic rhythm (sub-bass swell + mid melody + treble shimmer + edge
+// taper) in 12..95 so previews look genuinely alive.
+function sampleFrame(phase, count) {
+    var total = Math.max(1, Math.floor(count || 32))
+    var p = (typeof phase === "number" && isFinite(phase)) ? phase : 0
+    var out = []
+    for (var i = 0; i < total; i++) {
+        var u = total === 1 ? 0.5 : i / (total - 1)
+        var x = u * Math.PI * 2
+        var edgeTaper = 0.72 + 0.28 * Math.sin(u * Math.PI)
+        var subBass = 18 * Math.sin(u * Math.PI * 2.5 + p * 1.4)
+        var midMelody = 14 * Math.cos(x * 2.0 - p * 1.9)
+        var trebleShimmer = 9 * Math.sin(x * 4.5 + p * 2.7) + 5 * Math.cos(x * 7.0 - p * 3.1)
+        var pulse = 6 * Math.sin(p * 2.2)
+        var raw = (52 + subBass + midMelody + trebleShimmer + pulse) * edgeTaper
+        out.push(Math.max(12, Math.min(95, Math.round(raw))))
+    }
+    return out
+}
+
+// True when every level in `source` is at or below the silence threshold.
+function isSilent(source) {
+    var list = listOf(source)
+    for (var i = 0; i < list.length; i++) {
+        if (number(list[i]) > 0.5)
+            return false
+    }
+    return true
+}
+
+// Finite integer angle normalized into 0..359; invalid inputs return 0.
+function normalizeAngle(value) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean")
+        return 0
+    var n = Number(value)
+    if (!isFinite(n))
+        return 0
+    var deg = Math.round(n) % 360
+    if (deg < 0)
+        deg += 360
+    return deg === 0 ? 0 : deg
+}

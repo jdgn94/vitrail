@@ -34,6 +34,9 @@ Item {
     property var mediaPlayers: []
     property int mediaIndex: 0
     property string mediaStyle: "disc"
+    property var mediaOptions: ({})
+    property var calendarEvents: []
+    property var calendarOptions: ({})
     // The shell's clock engine: the popup only draws and asks.
     property var timerEngine: null
     // The clock popup's widgets, in order (bar.ini `dashboardWidgets`).
@@ -44,7 +47,10 @@ Item {
     property var refreshFor: function (key) {}
 
     signal playerChosen(int index)
+    signal focusPlayerRequested(string desktopEntry, string identity)
     signal settingsRequested()
+    signal calendarOpenAppRequested()
+    signal calendarSyncRequested()
 
     property var weather: ({})
     property var resources: ({})
@@ -88,12 +94,16 @@ Item {
         mediaPlayers: root.mediaPlayers
         mediaIndex: root.mediaIndex
         mediaStyle: root.mediaStyle
+        calendarEvents: root.calendarEvents
+        calendarOptions: root.calendarOptions
         timerEngine: root.timerEngine
         dashboardWidgets: root.dashboardWidgets
         panelFor: root.panelFor
         mediaPanel: mediaComponent
         onPlayerChosen: function (index) { root.playerChosen(index) }
         onSettingsRequested: root.settingsRequested()
+        onCalendarOpenAppRequested: root.calendarOpenAppRequested()
+        onCalendarSyncRequested: root.calendarSyncRequested()
     }
 
     // A tab that comes up (or the popup that opens on one) asks for its data.
@@ -157,9 +167,20 @@ Item {
             player: root.mediaPlayer
             players: root.mediaPlayers
             index: root.mediaIndex
-            style: root.mediaStyle
+            style: root.mediaOptions && root.mediaOptions.style ? String(root.mediaOptions.style) : root.mediaStyle
+            sliderStyle: root.mediaOptions && root.mediaOptions.sliderStyle ? String(root.mediaOptions.sliderStyle) : "wave"
+            adaptiveColors: root.mediaOptions && root.mediaOptions.adaptiveColors !== undefined ? root.mediaOptions.adaptiveColors === true : false
+            idleMode: root.mediaOptions && root.mediaOptions.idleMode ? String(root.mediaOptions.idleMode) : "show"
+            showShuffleLoop: root.mediaOptions && root.mediaOptions.showShuffleLoop !== undefined ? root.mediaOptions.showShuffleLoop !== false : true
+            showTime: root.mediaOptions && root.mediaOptions.showTime !== undefined ? root.mediaOptions.showTime !== false : true
+            showAppChip: root.mediaOptions && root.mediaOptions.showAppChip !== undefined ? root.mediaOptions.showAppChip !== false : true
+            showArtist: root.mediaOptions && root.mediaOptions.showArtist !== undefined ? root.mediaOptions.showArtist !== false : true
+            animateArt: root.mediaOptions && root.mediaOptions.animateArt !== undefined ? root.mediaOptions.animateArt !== false : true
+            marquee: root.mediaOptions && root.mediaOptions.marquee !== undefined ? root.mediaOptions.marquee !== false : true
+            bgOpacity: root.mediaOptions && root.mediaOptions.bgOpacity !== undefined && Number(root.mediaOptions.bgOpacity) >= 0 ? Number(root.mediaOptions.bgOpacity) : 1.0
             strings: root.strings
             onPlayerChosen: function (index) { root.playerChosen(index) }
+            onFocusPlayerRequested: function (entry, ident) { root.focusPlayerRequested(entry, ident) }
         }
     }
 }

@@ -3,6 +3,7 @@ import QtTest
 import "../../bar/kit"
 import "../../bar/kit/base"
 import "../../bar/weather"
+import "../../bar/widgets"
 import "../../bar/weather/weather.js" as Weather
 
 // The weather element: the temperature and unit the button shows, the WMO code
@@ -327,5 +328,137 @@ TestCase {
         settingsAsked.clear()
         gears[0].clicked()
         compare(settingsAsked.count, 1)
+    }
+
+    // --- desktop weather logic & redesigned widget -------------------------
+
+    Component {
+        id: dashboardWeatherComponent
+
+        DashboardWeather {
+            width: 320
+            strings: testCase.strings
+            language: "en"
+        }
+    }
+
+    function test_isNight_uses_sunrise_sunset_and_falls_back_to_hours() {
+        var withSun = { daily: [{ sunrise: "07:15", sunset: "19:45" }] }
+        compare(Weather.isNight(withSun, new Date(2026, 10, 4, 7, 14)), true)
+        compare(Weather.isNight(withSun, new Date(2026, 10, 4, 7, 15)), false)
+        compare(Weather.isNight(withSun, new Date(2026, 10, 4, 14, 0)), false)
+        compare(Weather.isNight(withSun, new Date(2026, 10, 4, 19, 45)), true)
+        compare(Weather.isNight(withSun, new Date(2026, 10, 4, 23, 0)), true)
+
+        compare(Weather.isNight({}, new Date(2026, 10, 4, 5, 59)), true)
+        compare(Weather.isNight({}, new Date(2026, 10, 4, 6, 0)), false)
+        compare(Weather.isNight({}, new Date(2026, 10, 4, 19, 59)), false)
+        compare(Weather.isNight({}, new Date(2026, 10, 4, 20, 0)), true)
+    }
+
+    function test_backdropMood_and_iconFor_cover_wmo_and_night() {
+        compare(Weather.backdropMood(0, false), "clearDay")
+        compare(Weather.backdropMood(1, false), "clearDay")
+        compare(Weather.backdropMood(0, true), "clearNight")
+        compare(Weather.backdropMood(1, true), "clearNight")
+        compare(Weather.backdropMood(2, false), "cloudy")
+        compare(Weather.backdropMood(3, true), "cloudy")
+        compare(Weather.backdropMood(45, false), "cloudy")
+        compare(Weather.backdropMood(48, false), "cloudy")
+        compare(Weather.backdropMood(51, false), "rain")
+        compare(Weather.backdropMood(65, false), "rain")
+        compare(Weather.backdropMood(82, true), "rain")
+        compare(Weather.backdropMood(71, false), "snow")
+        compare(Weather.backdropMood(86, true), "snow")
+        compare(Weather.backdropMood(95, false), "storm")
+        compare(Weather.backdropMood(99, true), "storm")
+
+        compare(Weather.iconFor(0, false), "sunny")
+        compare(Weather.iconFor(1, false), "partly_cloudy_day")
+        compare(Weather.iconFor(0, true), "bedtime")
+        compare(Weather.iconFor(1, true), "bedtime")
+        compare(Weather.iconFor(61, true), "rainy")
+    }
+
+    function test_sampleSnapshot_builds_hours_and_days_from_now() {
+        var base = new Date(2026, 10, 4, 22, 30)
+        var sample = Weather.sampleSnapshot(base)
+        compare(sample.location.name, "Madrid")
+        compare(sample.current.temperature, 22)
+        compare(sample.current.humidity, 48)
+        compare(sample.current.wind, 12)
+        compare(sample.current.code, 2)
+        compare(sample.units.temperature, "°C")
+        compare(sample.hourly.length, 6)
+        compare(Weather.hourLabel(sample.hourly[0].time), "23:00")
+        compare(Weather.hourLabel(sample.hourly[1].time), "00:00")
+        compare(sample.hourly[0].temperature, 22)
+        compare(sample.hourly[5].temperature, 16)
+        compare(sample.daily.length, 5)
+        compare(sample.daily[0].date, "2026-11-04")
+        compare(sample.daily[0].sunrise, "07:15")
+        compare(sample.daily[0].sunset, "19:45")
+    }
+
+    function test_dashboard_weather_renders_all_five_styles_and_options() {
+        var dayNow = new Date(2026, 10, 4, 14, 0)
+        var widget = build(dashboardWeatherComponent, {
+            now: dayNow,
+            previewSample: true
+        })
+        waitForRendering(widget)
+
+        // Default ("") resolves to forecast with sampleSnapshot
+        compare(widget.effectiveStyle, "forecast")
+        verify(find(widget, "weatherForecastStyle")[0].visible)
+        verify(find(widget, "dashboardWeatherData")[0].visible)
+        compare(find(widget, "dashboardWeatherLocation")[0].text, "Madrid")
+        compare(find(widget, "dashboardWeatherTemperature")[0].text, "22 °C")
+        verify(find(widget, "dashboardWeatherDay0")[0].visible)
+        verify(find(widget, "dashboardWeatherDay3")[0].visible)
+        verify(find(widget, "weatherAdaptiveWash")[0].visible)
+
+        // Legacy "full" maps to forecast; legacy "compact" maps to card without details
+        widget.variant = "full"
+        compare(widget.effectiveStyle, "forecast")
+        widget.variant = "compact"
+        compare(widget.effectiveStyle, "card")
+        verify(find(widget, "weatherCardStyle")[0].visible)
+        verify(!find(widget, "dashboardWeatherHumidity")[0].visible)
+
+        // Card with details
+        widget.variant = "card"
+        verify(find(widget, "dashboardWeatherHumidity")[0].visible)
+        verify(find(widget, "dashboardWeatherWind")[0].visible)
+        widget.showDetails = false
+        verify(!find(widget, "dashboardWeatherHumidity")[0].visible)
+
+        // Pill
+        widget.variant = "pill"
+        waitForRendering(widget)
+        verify(find(widget, "weatherPillStyle")[0].visible)
+        compare(find(widget, "dashboardWeatherTemperature")[0].text, "22 °C")
+
+        // Hourly
+        widget.variant = "hourly"
+        waitForRendering(widget)
+        verify(find(widget, "weatherHourlyStyle")[0].visible)
+        compare(find(widget, "weatherHourCol0").length, 1)
+        compare(find(widget, "weatherHourCol5").length, 1)
+
+        // Minimal omits card frame & adaptive wash
+        widget.variant = "minimal"
+        waitForRendering(widget)
+        verify(find(widget, "weatherMinimalStyle")[0].visible)
+        verify(!find(widget, "weatherCardBg")[0].visible)
+        verify(!find(widget, "weatherAdaptiveWash")[0].visible)
+
+        // Monochrome suppresses adaptive wash on framed styles
+        widget.variant = "card"
+        widget.monochrome = true
+        verify(!find(widget, "weatherAdaptiveWash")[0].visible)
+        widget.monochrome = false
+        widget.adaptiveBackdrop = false
+        verify(!find(widget, "weatherAdaptiveWash")[0].visible)
     }
 }

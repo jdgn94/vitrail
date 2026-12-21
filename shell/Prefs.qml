@@ -70,6 +70,22 @@ QtObject {
     property alias clipboardRich: barFile.clipboardRich
     property alias clipboardPreview: barFile.clipboardPreview
     property alias mediaStyle: barFile.mediaStyle
+    property alias mediaSliderStyle: barFile.mediaSliderStyle
+    property alias mediaAdaptiveColors: barFile.mediaAdaptiveColors
+    property alias mediaIdleMode: barFile.mediaIdleMode
+    property alias mediaShowShuffleLoop: barFile.mediaShowShuffleLoop
+    property alias mediaShowTime: barFile.mediaShowTime
+    property alias mediaShowAppChip: barFile.mediaShowAppChip
+    property alias mediaShowArtist: barFile.mediaShowArtist
+    property alias mediaAnimateArt: barFile.mediaAnimateArt
+    property alias mediaMarquee: barFile.mediaMarquee
+    property alias mediaBgOpacity: barFile.mediaBgOpacity
+    property alias mediaBarStyle: barFile.mediaBarStyle
+    property alias mediaBarShowArt: barFile.mediaBarShowArt
+    property alias mediaBarShowArtist: barFile.mediaBarShowArtist
+    property alias mediaBarMaxWidth: barFile.mediaBarMaxWidth
+    property alias mediaBarScrollAction: barFile.mediaBarScrollAction
+    property alias mediaBarAdaptive: barFile.mediaBarAdaptive
     property alias trayStyle: barFile.trayStyle
     property alias barBatteryChip: barFile.barBatteryChip
     property alias barBluetoothChip: barFile.barBluetoothChip
@@ -135,6 +151,11 @@ QtObject {
     property alias timerMinutes: barFile.timerMinutes
     property alias dashboardWidgets: barFile.dashboardWidgets
     property alias notesPopupMax: barFile.notesPopupMax
+    property alias calendarSources: barFile.calendarSources
+    property alias calendarLocalAuto: barFile.calendarLocalAuto
+    property alias calendarInterval: barFile.calendarInterval
+    property alias calendarFirstDay: barFile.calendarFirstDay
+    property alias calendarWeekNumbers: barFile.calendarWeekNumbers
     property alias lockscreenLayout: barFile.lockscreenLayout
     property alias lockscreenSyncDesktop: barFile.lockscreenSyncDesktop
     property alias lockscreenSyncMonitors: barFile.lockscreenSyncMonitors
@@ -274,6 +295,9 @@ QtObject {
     property alias weatherInterval: weatherFile.weatherInterval
     property alias selftest: miscFile.selftest
     property alias quickNotes: miscFile.quickNotes
+    property alias dailyHabits: miscFile.dailyHabits
+    property alias countdownEvents: miscFile.countdownEvents
+    property alias worldClockCities: miscFile.worldClockCities
     property alias clipboardColors: miscFile.clipboardColors
     property alias pomodoroState: miscFile.pomodoroState
     property alias timerState: miscFile.timerState
@@ -362,8 +386,24 @@ QtObject {
         property bool clipboardRich: true
         // The hover card of the clipboard panel.
         property bool clipboardPreview: true
-        // The player's look: "disc" or "cassette".
+        // The player's look: "disc", "cassette", "cover", "backdrop", or "minimal".
         property string mediaStyle: "disc"
+        property string mediaSliderStyle: "wave"
+        property bool mediaAdaptiveColors: false
+        property string mediaIdleMode: "show"
+        property bool mediaShowShuffleLoop: true
+        property bool mediaShowTime: true
+        property bool mediaShowAppChip: true
+        property bool mediaShowArtist: true
+        property bool mediaAnimateArt: true
+        property bool mediaMarquee: true
+        property real mediaBgOpacity: 1.0
+        property string mediaBarStyle: "icon"
+        property bool mediaBarShowArt: true
+        property bool mediaBarShowArtist: false
+        property int mediaBarMaxWidth: VitrailTokens.ranges.mediaBarMaxWidth.value
+        property string mediaBarScrollAction: "volume"
+        property bool mediaBarAdaptive: true
         // The tray's look: "inline" folds the icons out, "popup" lists them.
         property string trayStyle: "inline"
         // The battery and Bluetooth chips: each still needs its hardware.
@@ -485,6 +525,12 @@ QtObject {
         property string dashboardWidgets: ""
         // The notes bar element: how many notes its popup lists.
         property int notesPopupMax: VitrailTokens.ranges.notesPopupMax.value
+        // The calendar widget and synced .ics sources.
+        property string calendarSources: "[]"
+        property bool calendarLocalAuto: true
+        property int calendarInterval: 30
+        property string calendarFirstDay: "monday"
+        property bool calendarWeekNumbers: false
         // Lock screen widgets and behaviour (bar/layouts.js, bar/widgets.js).
         property string lockscreenLayout: ""
         property bool lockscreenSyncDesktop: false
@@ -832,6 +878,12 @@ QtObject {
         // and the end time, so a running one continues after a reload.
         property string pomodoroState: ""
         property string timerState: ""
+        // Daily habits tracker JSON array for the greeting desktop widget.
+        property string dailyHabits: ""
+        // Countdown events JSON array for the countdown desktop widget.
+        property string countdownEvents: ""
+        // World clock cities JSON array for the worldclock desktop widget.
+        property string worldClockCities: ""
         // Written by the smoke test, never by the UI.
         property string selftest: ""
     }

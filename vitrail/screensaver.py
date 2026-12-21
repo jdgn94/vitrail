@@ -155,6 +155,138 @@ def is_visual_change(
     return ratio >= ratio_threshold, round(ratio, 4)
 
 
+def diff_ratio_masked(prev: list[int], curr: list[int], mask: list[bool], cell_threshold: int = 6) -> float:
+    """Fraction of `True`-masked grid cells differing by more than `cell_threshold`."""
+    if len(prev) != len(curr) or len(mask) != len(curr):
+        return 1.0
+    active = sum(1 for m in mask if m)
+    if active == 0:
+        return 0.0
+    changed = sum(1 for a, b, m in zip(prev, curr, mask) if m and abs(a - b) > cell_threshold)
+    return changed / active
+
+
+def normalize_window_regions(
+    monitors: list[dict],
+    clients: list[dict],
+    output: str,
+    inset: float = 0.015,
+) -> list[tuple[float, float, float, float]]:
+    """Normalizes visible client window rects on `output`'s active workspace to `[0..1]`."""
+    mon = next((m for m in monitors if isinstance(m, dict) and m.get("name") == output), None)
+    if mon is None:
+        return []
+
+    scale = float(mon.get("scale") or 1.0)
+    if scale <= 0:
+        scale = 1.0
+    transform = int(mon.get("transform") or 0)
+    raw_w, raw_h = float(mon.get("width") or 0), float(mon.get("height") or 0)
+    if transform in (1, 3, 5, 7):
+        raw_w, raw_h = raw_h, raw_w
+    mw, mh = raw_w / scale, raw_h / scale
+    if mw <= 0 or mh <= 0:
+        return []
+
+    mx, my = float(mon.get("x") or 0), float(mon.get("y") or 0)
+    active_ws = (mon.get("activeWorkspace") or {}).get("id")
+    if active_ws is None:
+        return []
+
+    regions: list[tuple[float, float, float, float]] = []
+    for client in clients:
+        if not isinstance(client, dict):
+            continue
+        if client.get("mapped") is False or client.get("hidden") is True:
+            continue
+        if (client.get("workspace") or {}).get("id") != active_ws:
+            continue
+        at = client.get("at")
+        size = client.get("size")
+        if not isinstance(at, (list, tuple)) or not isinstance(size, (list, tuple)):
+            continue
+        if len(at) < 2 or len(size) < 2:
+            continue
+        cx, cy = float(at[0]), float(at[1])
+        cw, ch = float(size[0]), float(size[1])
+        if cw <= 0 or ch <= 0:
+            continue
+
+        x0 = max(0.0, min(1.0, (cx - mx) / mw))
+        y0 = max(0.0, min(1.0, (cy - my) / mh))
+        x1 = max(0.0, min(1.0, (cx + cw - mx) / mw))
+        y1 = max(0.0, min(1.0, (cy + ch - my) / mh))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        if inset > 0 and (x1 - x0) > inset * 3 and (y1 - y0) > inset * 3:
+            x0 += inset
+            x1 -= inset
+            y0 += inset
+            y1 -= inset
+        regions.append((round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)))
+
+    regions.sort()
+    return regions
+
+
+def layout_signature(regions: list[tuple[float, float, float, float]]) -> str:
+    """Deterministic 2-decimal signature of window regions (ignores 1px jitter)."""
+    parts: list[str] = []
+    for x0, y0, x1, y1 in sorted(regions):
+        vals = [0.0 if round(float(v), 2) == 0.0 else round(float(v), 2) for v in (x0, y0, x1, y1)]
+        parts.append(f"{vals[0]:.2f},{vals[1]:.2f},{vals[2]:.2f},{vals[3]:.2f}")
+    return ";".join(parts)
+
+
+def mask_for_regions(
+    regions: list[tuple[float, float, float, float]],
+    cols: int = 16,
+    rows: int = 9,
+) -> list[bool]:
+    """Boolean `cols * rows` mask covering cells inside `regions` (and each window center)."""
+    mask = [False] * (max(0, cols) * max(0, rows))
+    if cols <= 0 or rows <= 0 or not regions:
+        return mask
+
+    for row in range(rows):
+        cy = (row + 0.5) / rows
+        offset = row * cols
+        for col in range(cols):
+            cx = (col + 0.5) / cols
+            for x0, y0, x1, y1 in regions:
+                if x0 <= cx <= x1 and y0 <= cy <= y1:
+                    mask[offset + col] = True
+                    break
+
+    for x0, y0, x1, y1 in regions:
+        if x1 <= x0 or y1 <= y0:
+            continue
+        mid_x = max(0.0, min(1.0, (x0 + x1) * 0.5))
+        mid_y = max(0.0, min(1.0, (y0 + y1) * 0.5))
+        cc = min(cols - 1, max(0, int(mid_x * cols)))
+        rr = min(rows - 1, max(0, int(mid_y * rows)))
+        mask[rr * cols + cc] = True
+    return mask
+
+
+def query_window_regions(output: str, runner: ByteRunner) -> list[tuple[float, float, float, float]] | None:
+    """Queries Hyprland for visible window regions on `output`, or None on failure."""
+    mon_raw = runner(["hyprctl", "-j", "monitors"])
+    cli_raw = runner(["hyprctl", "-j", "clients"])
+    if mon_raw is None or cli_raw is None:
+        return None
+    try:
+        monitors = json.loads(mon_raw.decode("utf-8"))
+        clients = json.loads(cli_raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(monitors, list) or not isinstance(clients, list):
+        return None
+    if not any(isinstance(m, dict) and m.get("name") == output for m in monitors):
+        return None
+    return normalize_window_regions(monitors, clients, output)
+
+
 def _baseline_path(folder: Path, safe: str) -> Path:
     return folder / f"{safe}.json"
 
@@ -171,19 +303,36 @@ def _write_atomic(path: Path, data: bytes) -> None:
         raise
 
 
-def _read_baseline(path: Path) -> list[int] | None:
+def _read_baseline_state(path: Path) -> tuple[list[int], str | None, int] | None:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if isinstance(doc, dict) and isinstance(doc.get("grid"), list):
         grid = doc["grid"]
-        if all(isinstance(v, int) for v in grid):
-            return grid
+        if all(isinstance(v, int) and not isinstance(v, bool) for v in grid):
+            sig = doc["sig"] if isinstance(doc.get("sig"), str) else None
+            raw_wins = doc.get("windows")
+            windows = raw_wins if isinstance(raw_wins, int) and not isinstance(raw_wins, bool) else 0
+            return grid, sig, windows
     return None
 
 
-def sample(output: str, *, runtime: Path | None = None, runner: ByteRunner | None = None) -> dict:
+def _save_baseline(path: Path, payload: dict) -> None:
+    _write_atomic(path, json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+
+
+def sample(
+    output: str,
+    *,
+    runtime: Path | None = None,
+    runner: ByteRunner | None = None,
+    auto_regions: bool = False,
+    regions: list[tuple[float, float, float, float]] | None = None,
+    rebaseline: bool = False,
+    cell_threshold: int = 6,
+    ratio_threshold: float = 0.03,
+) -> dict:
     """Samples one monitor at low resolution and compares against its prior baseline."""
     safe = safe_output(output)
     if not safe:
@@ -192,6 +341,22 @@ def sample(output: str, *, runtime: Path | None = None, runner: ByteRunner | Non
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     run = runner or run_bytes
+    if auto_regions and regions is None:
+        regions = query_window_regions(output, run)
+
+    baseline = _baseline_path(folder, safe)
+    prev = _read_baseline_state(baseline)
+
+    # Case A: empty desktop / wallpaper-only monitor — skip grim completely.
+    if regions is not None and len(regions) == 0:
+        prev_windows = prev[2] if prev is not None else 0
+        changed = (not rebaseline) and (prev_windows > 0)
+        try:
+            _save_baseline(baseline, {"grid": [], "sig": "", "windows": 0})
+        except OSError as exc:
+            return {"output": output, "error": str(exc)}
+        return {"output": output, "changed": changed, "ratio": 0.0, "windows": 0}
+
     raw = run(["grim", "-o", output, "-s", "0.04", "-t", "ppm", "-"])
     if raw is None:
         return {"output": output, "error": "grim failed"}
@@ -202,11 +367,44 @@ def sample(output: str, *, runtime: Path | None = None, runner: ByteRunner | Non
     except ValueError as exc:
         return {"output": output, "error": str(exc)}
 
-    baseline = _baseline_path(folder, safe)
-    prev = _read_baseline(baseline)
-    changed, ratio = is_visual_change(prev, grid)
+    # Case B: monitor has visible open windows — mask out desktop wallpaper gaps.
+    if regions is not None:
+        sig = layout_signature(regions)
+        win_count = len(regions)
+        if rebaseline:
+            try:
+                _save_baseline(baseline, {"grid": grid, "sig": sig, "windows": win_count})
+            except OSError as exc:
+                return {"output": output, "error": str(exc)}
+            return {
+                "output": output,
+                "changed": False,
+                "ratio": 0.0,
+                "rebaselined": True,
+                "windows": win_count,
+            }
+        if prev is None:
+            changed, ratio = False, 0.0
+        elif prev[1] != sig:
+            changed, ratio = True, 1.0
+        else:
+            mask = mask_for_regions(regions)
+            ratio = diff_ratio_masked(prev[0], grid, mask, cell_threshold)
+            changed = ratio >= ratio_threshold
+        try:
+            _save_baseline(baseline, {"grid": grid, "sig": sig, "windows": win_count})
+        except OSError as exc:
+            return {"output": output, "error": str(exc)}
+        return {"output": output, "changed": changed, "ratio": round(ratio, 4), "windows": win_count}
+
+    # Case C: legacy full-screen mode.
+    prev_grid = prev[0] if prev is not None else None
+    if rebaseline:
+        changed, ratio = False, 0.0
+    else:
+        changed, ratio = is_visual_change(prev_grid, grid, cell_threshold, ratio_threshold)
     try:
-        _write_atomic(baseline, json.dumps({"grid": grid}, separators=(",", ":")).encode("utf-8"))
+        _save_baseline(baseline, {"grid": grid})
     except OSError as exc:
         return {"output": output, "error": str(exc)}
 
@@ -254,21 +452,60 @@ def reset(output: str, *, runtime: Path | None = None) -> dict:
     return {"output": output, "reset": True}
 
 
-USAGE = "usage: screensaver <sample|snapshot|reset> <output>"
+USAGE = "usage: screensaver <sample|snapshot|reset> <output> [--auto-regions] [--rebaseline] [--cell-threshold N]"
+
+
+def _parse_sample_flags(flags: list[str]) -> tuple[bool, bool, int] | None:
+    auto_regions = False
+    rebaseline = False
+    cell_threshold = 6
+    idx = 0
+    while idx < len(flags):
+        flag = flags[idx]
+        if flag == "--auto-regions":
+            auto_regions = True
+            idx += 1
+        elif flag == "--rebaseline":
+            rebaseline = True
+            idx += 1
+        elif flag == "--cell-threshold":
+            if idx + 1 >= len(flags):
+                return None
+            try:
+                cell_threshold = int(flags[idx + 1])
+            except ValueError:
+                return None
+            if cell_threshold < 0:
+                return None
+            idx += 2
+        else:
+            return None
+    return auto_regions, rebaseline, cell_threshold
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) != 2 or args[0] not in ("sample", "snapshot", "reset"):
+    if len(args) < 2 or args[0] not in ("sample", "snapshot", "reset"):
         print(USAGE, file=sys.stderr)
         return 2
-    action, output = args
+    action, output = args[0], args[1]
     if action == "sample":
-        result = sample(output)
-    elif action == "snapshot":
-        result = snapshot(output)
+        parsed = _parse_sample_flags(args[2:])
+        if parsed is None:
+            print(USAGE, file=sys.stderr)
+            return 2
+        auto_regions, rebaseline, cell_threshold = parsed
+        result = sample(
+            output,
+            auto_regions=auto_regions,
+            rebaseline=rebaseline,
+            cell_threshold=cell_threshold,
+        )
     else:
-        result = reset(output)
+        if len(args) != 2:
+            print(USAGE, file=sys.stderr)
+            return 2
+        result = snapshot(output) if action == "snapshot" else reset(output)
     print(json.dumps(result, separators=(",", ":")))
     return 0 if "error" not in result else 1
 

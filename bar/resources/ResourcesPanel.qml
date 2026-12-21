@@ -5,8 +5,8 @@ import "../kit"
 import "../kit/base"
 import "resources.js" as Resources
 
-// The Resources popup: graphs or dual-arc cards for CPU, RAM and GPU (plus
-// network in graphs mode), and the busiest processes as Vitrail cards with a
+// The Resources popup: 2x2 mosaic of graphs or concentric dual-arc cards for
+// CPU, RAM, GPU and network, and the busiest processes as Vitrail cards with a
 // two-step kill button. Ending is two steps: "End" sends SIGTERM; a process
 // that is still there offers "Force quit", which asks for a confirmation before
 // it sends SIGKILL. Nothing is ever killed without a click. A metric that is
@@ -33,49 +33,82 @@ Item {
     readonly property bool ready: Resources.ready(root.snapshot)
     readonly property var now: Resources.reading(root.snapshot)
     readonly property string resolvedPopupStyle: Resources.popupStyle(root.popupStyle)
-    readonly property var arcCategories: [
-        {
-            icon: "speed",
-            label: root.t("bar.resources.cpu"),
-            detail: "",
-            usageName: "cpuUsageArc",
-            usageShare: Resources.percentShare(root.now.cpu),
-            usageTone: "primary",
-            usageText: Resources.percent(root.now.cpu),
-            tempName: "cpuTempArc",
-            tempShare: Resources.tempShare(root.now.cpuTemperature),
-            tempText: Resources.temperature(root.now.cpuTemperature)
-        },
-        {
-            icon: "memory",
-            label: root.t("bar.resources.memory"),
-            detail: Resources.memoryUsed(root.snapshot.memory, root.units, root.t),
-            usageName: "memoryUsageArc",
-            usageShare: Resources.percentShare(root.now.memory),
-            usageTone: "info",
-            usageText: Resources.percent(root.now.memory),
-            tempName: "memoryTempArc",
-            tempShare: Resources.tempShare(root.now.ramTemperature),
-            tempText: Resources.temperature(root.now.ramTemperature)
-        },
-        {
-            icon: "monitoring",
-            label: root.t("bar.resources.gpu"),
-            detail: "",
-            usageName: "gpuUsageArc",
-            usageShare: Resources.percentShare(root.now.gpu),
-            usageTone: "primary",
-            usageText: Resources.percent(root.now.gpu),
-            tempName: "gpuTempArc",
-            tempShare: Resources.tempShare(root.now.gpuTemperature),
-            tempText: Resources.temperature(root.now.gpuTemperature)
-        }
-    ]
+    readonly property var arcCategories: {
+        var netRate = root.snapshot && root.snapshot.rate ? root.snapshot.rate : null
+        var rxRate = netRate ? Resources.number(netRate.rx) : null
+        var txRate = netRate ? Resources.number(netRate.tx) : null
+        var netCeiling = Math.max(1, Resources.networkCeiling(root.history))
+        var rxText = Resources.bytes(rxRate, root.units, "network")
+        var txText = Resources.bytes(txRate, root.units, "network")
+        return [
+            {
+                icon: "speed",
+                label: root.t("bar.resources.cpu"),
+                detail: "",
+                hardwareName: Resources.cpuName(root.snapshot),
+                hardwareSpecs: Resources.cpuSpecs(root.snapshot),
+                usageName: "cpuUsageArc",
+                usageShare: Resources.percentShare(root.now.cpu),
+                usageTone: "primary",
+                usageText: Resources.percent(root.now.cpu),
+                tempName: "cpuTempArc",
+                tempShare: Resources.tempShare(root.now.cpuTemperature),
+                tempTone: "warning",
+                tempText: Resources.temperature(root.now.cpuTemperature)
+            },
+            {
+                icon: "memory",
+                label: root.t("bar.resources.memory"),
+                detail: Resources.memoryUsed(root.snapshot.memory, root.units, root.t),
+                hardwareName: Resources.memoryName(root.snapshot, root.units),
+                hardwareSpecs: Resources.memorySpecs(root.snapshot, root.units, root.t),
+                usageName: "memoryUsageArc",
+                usageShare: Resources.percentShare(root.now.memory),
+                usageTone: "info",
+                usageText: Resources.percent(root.now.memory),
+                tempName: "memoryTempArc",
+                tempShare: Resources.tempShare(root.now.ramTemperature),
+                tempTone: "warning",
+                tempText: Resources.temperature(root.now.ramTemperature)
+            },
+            {
+                icon: "monitoring",
+                label: root.t("bar.resources.gpu"),
+                detail: "",
+                hardwareName: Resources.gpuName(root.snapshot),
+                hardwareSpecs: Resources.gpuSpecs(root.snapshot, root.units),
+                usageName: "gpuUsageArc",
+                usageShare: Resources.percentShare(root.now.gpu),
+                usageTone: "primary",
+                usageText: Resources.percent(root.now.gpu),
+                tempName: "gpuTempArc",
+                tempShare: Resources.tempShare(root.now.gpuTemperature),
+                tempTone: "warning",
+                tempText: Resources.temperature(root.now.gpuTemperature)
+            },
+            {
+                icon: "swap_vert",
+                label: root.t("bar.resources.network"),
+                detail: "",
+                hardwareName: Resources.networkName(root.snapshot),
+                hardwareSpecs: Resources.networkSpecs(root.snapshot),
+                usageName: "networkRxArc",
+                usageShare: rxRate !== null && rxRate >= 0 ? Math.min(1, rxRate / netCeiling) : -1,
+                usageTone: "primary",
+                usageText: rxText === "--" ? "--" : "↓ " + rxText + "/s",
+                tempName: "networkTxArc",
+                tempShare: txRate !== null && txRate >= 0 ? Math.min(1, txRate / netCeiling) : -1,
+                tempTone: "info",
+                tempText: txText === "--" ? "--" : "↑ " + txText + "/s"
+            }
+        ]
+    }
     readonly property var list: Resources.processes(root.snapshot)
     // Per pid: the kill button's stage ("sent", "confirm", "done"); absent is idle.
     property var stages: ({})
     readonly property string killProblem: root.killResult && root.killResult.error
                                           ? root.t(Resources.killError(root.killResult.error)) : ""
+    readonly property real tileSide: Math.max(144, Math.min(196, Math.round(((root.width > 0 ? root.width : root.implicitWidth) - VitrailTokens.popup.cardGap) / 2)))
 
     function t(key) {
         var value = root.strings[key]
@@ -119,7 +152,7 @@ Item {
     onListChanged: root.syncRows()
     Component.onCompleted: root.syncRows()
 
-    implicitWidth: VitrailTokens.size("display") * 14
+    implicitWidth: 396
     implicitHeight: body.implicitHeight
 
     ListModel {
@@ -153,14 +186,24 @@ Item {
             text: root.t("bar.resources.unreadable")
         }
 
-        ColumnLayout {
+        GridLayout {
+            id: graphGrid
+            objectName: "resourcesGraphGrid"
+
             Layout.fillWidth: true
             visible: root.ready && root.resolvedPopupStyle === "graphs"
-            spacing: VitrailTokens.popup.cardGap
+            columns: 2
+            columnSpacing: VitrailTokens.popup.cardGap
+            rowSpacing: VitrailTokens.popup.cardGap
 
             Rectangle {
+                id: cpuTile
+
                 Layout.fillWidth: true
-                implicitHeight: cpuGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: root.tileSide
+                implicitHeight: root.tileSide
                 radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
                 color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
                 border.width: 1
@@ -171,12 +214,12 @@ Item {
                     objectName: "cpuGraph"
 
                     anchors.fill: parent
-                    anchors.leftMargin: VitrailTokens.gap("md")
-                    anchors.rightMargin: VitrailTokens.gap("md")
-                    anchors.topMargin: VitrailTokens.popup.cardPadY
-                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    anchors.margins: VitrailTokens.gap("sm")
+                    tileMode: true
                     icon: "speed"
                     label: root.t("bar.resources.cpu")
+                    hardwareName: Resources.cpuName(root.snapshot)
+                    hardwareSpecs: Resources.cpuSpecs(root.snapshot)
                     valueText: Resources.percent(root.now.cpu)
                     secondValueText: root.now.cpuTemperature !== null ? Resources.temperature(root.now.cpuTemperature) : ""
                     values: root.history.cpu
@@ -188,8 +231,13 @@ Item {
             }
 
             Rectangle {
+                id: memoryTile
+
                 Layout.fillWidth: true
-                implicitHeight: memoryGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: root.tileSide
+                implicitHeight: root.tileSide
                 radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
                 color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
                 border.width: 1
@@ -200,12 +248,12 @@ Item {
                     objectName: "memoryGraph"
 
                     anchors.fill: parent
-                    anchors.leftMargin: VitrailTokens.gap("md")
-                    anchors.rightMargin: VitrailTokens.gap("md")
-                    anchors.topMargin: VitrailTokens.popup.cardPadY
-                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    anchors.margins: VitrailTokens.gap("sm")
+                    tileMode: true
                     icon: "memory"
                     label: root.t("bar.resources.memory")
+                    hardwareName: Resources.memoryName(root.snapshot, root.units)
+                    hardwareSpecs: Resources.memorySpecs(root.snapshot, root.units, root.t)
                     valueText: Resources.memoryUsed(root.snapshot.memory, root.units, root.t)
                     secondValueText: root.now.ramTemperature !== null ? Resources.temperature(root.now.ramTemperature) : ""
                     values: root.history.memory
@@ -217,8 +265,13 @@ Item {
             }
 
             Rectangle {
+                id: gpuTile
+
                 Layout.fillWidth: true
-                implicitHeight: gpuGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: root.tileSide
+                implicitHeight: root.tileSide
                 radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
                 color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
                 border.width: 1
@@ -229,12 +282,12 @@ Item {
                     objectName: "gpuGraph"
 
                     anchors.fill: parent
-                    anchors.leftMargin: VitrailTokens.gap("md")
-                    anchors.rightMargin: VitrailTokens.gap("md")
-                    anchors.topMargin: VitrailTokens.popup.cardPadY
-                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    anchors.margins: VitrailTokens.gap("sm")
+                    tileMode: true
                     icon: "monitoring"
                     label: root.t("bar.resources.gpu")
+                    hardwareName: Resources.gpuName(root.snapshot)
+                    hardwareSpecs: Resources.gpuSpecs(root.snapshot, root.units)
                     valueText: Resources.percent(root.now.gpu)
                     secondValueText: root.now.gpuTemperature !== null ? Resources.temperature(root.now.gpuTemperature) : ""
                     values: root.history.gpu
@@ -246,8 +299,13 @@ Item {
             }
 
             Rectangle {
+                id: networkTile
+
                 Layout.fillWidth: true
-                implicitHeight: networkGraph.implicitHeight + 2 * VitrailTokens.popup.cardPadY
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: root.tileSide
+                implicitHeight: root.tileSide
                 radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
                 color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
                 border.width: 1
@@ -258,12 +316,12 @@ Item {
                     objectName: "networkGraph"
 
                     anchors.fill: parent
-                    anchors.leftMargin: VitrailTokens.gap("md")
-                    anchors.rightMargin: VitrailTokens.gap("md")
-                    anchors.topMargin: VitrailTokens.popup.cardPadY
-                    anchors.bottomMargin: VitrailTokens.popup.cardPadY
+                    anchors.margins: VitrailTokens.gap("sm")
+                    tileMode: true
                     icon: "swap_vert"
                     label: root.t("bar.resources.network")
+                    hardwareName: Resources.networkName(root.snapshot)
+                    hardwareSpecs: Resources.networkSpecs(root.snapshot)
                     valueText: Resources.networkLine(root.snapshot, root.units)
                     values: root.history.rx
                     second: root.history.tx
@@ -273,103 +331,204 @@ Item {
             }
         }
 
-        ColumnLayout {
+        GridLayout {
+            id: arcGrid
+            objectName: "resourcesArcGrid"
+
             Layout.fillWidth: true
             visible: root.ready && root.resolvedPopupStyle === "arcs"
-            spacing: VitrailTokens.popup.cardGap
+            columns: 2
+            columnSpacing: VitrailTokens.popup.cardGap
+            rowSpacing: VitrailTokens.popup.cardGap
 
             Repeater {
                 model: root.arcCategories
 
-                delegate: PopupCard {
-                    id: arcCard
+                delegate: Rectangle {
+                    id: arcTile
 
                     required property var modelData
+                    readonly property var usageFamily: VitrailVariants.tone[arcTile.modelData.usageTone] || VitrailVariants.tone.primary
+                    readonly property color usageColor: VitrailTokens.color(arcTile.usageFamily.role, VitrailTokens.color("foreground", "transparent"))
+                    readonly property var tempFamily: VitrailVariants.tone[arcTile.modelData.tempTone] || VitrailVariants.tone.warning
+                    readonly property color tempColor: VitrailTokens.color(arcTile.tempFamily.role, VitrailTokens.color("foreground", "transparent"))
 
-                    icon: arcCard.modelData.icon
-                    tone: arcCard.modelData.usageTone
-                    title: arcCard.modelData.label
-                    caption: arcCard.modelData.detail
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: root.tileSide
+                    implicitHeight: root.tileSide
+                    radius: Math.round(VitrailTokens.radius * VitrailTokens.popup.cardRadiusFactor)
+                    color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardFillAlpha)
+                    border.width: 1
+                    border.color: VitrailTokens.solid("foreground", VitrailTokens.popup.cardBorderAlpha)
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: VitrailTokens.gap("lg")
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: VitrailTokens.gap("sm")
+                        spacing: 2
 
-                        ColumnLayout {
-                            objectName: arcCard.modelData.usageName
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: VitrailTokens.gap("sm")
+
+                            Rectangle {
+                                Layout.alignment: Qt.AlignVCenter
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                radius: 12
+                                color: Qt.alpha(arcTile.usageColor, 0.14)
+
+                                VitrailIcon {
+                                    anchors.centerIn: parent
+                                    icon: arcTile.modelData.icon
+                                    size: "sm"
+                                    container: false
+                                    tone: arcTile.modelData.usageTone
+                                }
+                            }
+
+                            VitrailText {
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                                variant: "label"
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                text: arcTile.modelData.label
+                            }
+
+                            VitrailText {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.maximumWidth: Math.max(56, Math.round((arcTile.width > 0 ? arcTile.width : root.tileSide) * 0.48))
+                                visible: arcTile.modelData.detail !== ""
+                                variant: "label"
+                                opacity: 0.7
+                                elide: Text.ElideRight
+                                text: arcTile.modelData.detail
+                            }
+                        }
+
+                        Item {
+                            id: arcStage
 
                             Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("xs")
+                            Layout.fillHeight: true
+
+                            readonly property real outerDiameter: Math.max(Math.min(96, arcStage.height), Math.min(arcStage.width, arcStage.height))
+                            readonly property real outerStroke: Math.max(7, Math.round(outerDiameter * 0.085))
+                            readonly property real innerGap: 4
+                            readonly property real innerDiameter: Math.max(56, outerDiameter - 2 * outerStroke - 2 * innerGap)
+                            readonly property real innerStroke: Math.max(6, Math.round(outerStroke * 0.8))
+                            readonly property real innerCavity: Math.max(44, arcStage.innerDiameter - 2 * arcStage.innerStroke - 6)
 
                             Item {
-                                Layout.alignment: Qt.AlignHCenter
-                                implicitWidth: VitrailTokens.size("display") * 2.4
-                                implicitHeight: VitrailTokens.size("display") * 2.4
+                                objectName: arcTile.modelData.usageName
+
+                                anchors.centerIn: parent
+                                width: arcStage.outerDiameter
+                                height: arcStage.outerDiameter
 
                                 VitrailRing {
+                                    objectName: "ring"
+
                                     anchors.fill: parent
                                     startAngle: 135
                                     sweepSpan: 270
-                                    strokeWidth: VitrailTokens.gap("xs")
-                                    value: arcCard.modelData.usageShare
-                                    tone: arcCard.modelData.usageTone
+                                    strokeWidth: arcStage.outerStroke
+                                    value: arcTile.modelData.usageShare
+                                    tone: arcTile.modelData.usageTone
                                 }
 
                                 VitrailText {
                                     objectName: "value"
 
-                                    anchors.centerIn: parent
-                                    variant: "label"
-                                    font.weight: Font.DemiBold
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.verticalCenter
+                                    anchors.bottomMargin: 1
+                                    width: arcStage.innerCavity
+                                    horizontalAlignment: Text.AlignHCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 10
+                                    elide: Text.ElideRight
+                                    variant: arcTile.modelData.usageText.length > 6 ? "label" : "body"
+                                    font.weight: Font.Bold
                                     font.features: ({ "tnum": 1 })
+                                    color: arcTile.usageColor
                                     opacity: 1
-                                    text: arcCard.modelData.usageText
+                                    text: arcTile.modelData.usageText
                                 }
                             }
 
-                            VitrailText {
-                                Layout.alignment: Qt.AlignHCenter
-                                variant: "label"
-                                text: root.t("bar.resources.usage")
+                            Item {
+                                objectName: arcTile.modelData.tempName
+
+                                anchors.centerIn: parent
+                                width: arcStage.innerDiameter
+                                height: arcStage.innerDiameter
+
+                                VitrailRing {
+                                    objectName: "ring"
+
+                                    anchors.fill: parent
+                                    startAngle: 135
+                                    sweepSpan: 270
+                                    strokeWidth: arcStage.innerStroke
+                                    value: arcTile.modelData.tempShare
+                                    tone: arcTile.modelData.tempTone
+                                }
+
+                                VitrailText {
+                                    objectName: "value"
+
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.verticalCenter
+                                    anchors.topMargin: 2
+                                    width: arcStage.innerCavity
+                                    horizontalAlignment: Text.AlignHCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 9
+                                    elide: Text.ElideRight
+                                    variant: "label"
+                                    font.weight: Font.DemiBold
+                                    font.features: ({ "tnum": 1 })
+                                    color: arcTile.tempColor
+                                    opacity: 1
+                                    text: arcTile.modelData.tempText
+                                }
                             }
                         }
 
                         ColumnLayout {
-                            objectName: arcCard.modelData.tempName
-
                             Layout.fillWidth: true
-                            spacing: VitrailTokens.gap("xs")
+                            spacing: 0
+                            visible: arcTile.modelData.hardwareName !== "" || arcTile.modelData.hardwareSpecs !== ""
 
-                            Item {
-                                Layout.alignment: Qt.AlignHCenter
-                                implicitWidth: VitrailTokens.size("display") * 2.4
-                                implicitHeight: VitrailTokens.size("display") * 2.4
+                            VitrailText {
+                                objectName: "hardwareName"
 
-                                VitrailRing {
-                                    anchors.fill: parent
-                                    startAngle: 135
-                                    sweepSpan: 270
-                                    strokeWidth: VitrailTokens.gap("xs")
-                                    value: arcCard.modelData.tempShare
-                                    tone: "warning"
-                                }
-
-                                VitrailText {
-                                    objectName: "value"
-
-                                    anchors.centerIn: parent
-                                    variant: "label"
-                                    font.weight: Font.DemiBold
-                                    font.features: ({ "tnum": 1 })
-                                    opacity: 1
-                                    text: arcCard.modelData.tempText
-                                }
+                                Layout.fillWidth: true
+                                visible: arcTile.modelData.hardwareName !== ""
+                                horizontalAlignment: Text.AlignHCenter
+                                variant: "label"
+                                font.weight: Font.Medium
+                                opacity: 0.88
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                text: arcTile.modelData.hardwareName
                             }
 
                             VitrailText {
-                                Layout.alignment: Qt.AlignHCenter
+                                objectName: "hardwareSpecs"
+
+                                Layout.fillWidth: true
+                                visible: arcTile.modelData.hardwareSpecs !== ""
+                                horizontalAlignment: Text.AlignHCenter
                                 variant: "label"
-                                text: root.t("bar.resources.tempShort")
+                                opacity: 0.62
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                font.features: ({ "tnum": 1 })
+                                text: arcTile.modelData.hardwareSpecs
                             }
                         }
                     }

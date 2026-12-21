@@ -179,4 +179,52 @@ TestCase {
         mouseClick(gear, gear.width / 2, gear.height / 2)
         compare(asked, 1)
     }
+
+    function test_starting_with_stale_now_never_jumps_to_25_01() {
+        var started = Timers.start(Timers.pomodoro(25, 5, 4), 1000000)
+        var staleFace = Pomodoro.face(started, Timers.timer(10), 999100)
+        compare(staleFace.text, "25:00")
+
+        var engine = make(engineComponent)
+        engine.now = 1000
+        engine.startPomodoro()
+        verify(engine.now > 1000)
+        compare(Pomodoro.face(engine.pomodoro, engine.timer, engine.now).text, "25:00")
+
+        var button = createTemporaryObject(buttonComponent, testCase, { engine: engine })
+        verify(button !== null)
+        engine.now = engine.pomodoro.end - 25 * 60 * 1000 - 900
+        compare(button.text, "25:00")
+    }
+
+    function test_button_pill_ring_and_text_are_vertically_centered() {
+        var engine = make(engineComponent)
+        var button = createTemporaryObject(buttonComponent, testCase, { engine: engine })
+        verify(button !== null)
+        engine.startPomodoro()
+        waitForRendering(button)
+
+        var pill = findChild(button, "pomodoroPill")
+        var ring = findChild(button, "pomodoroRing")
+        var label = findChild(button, "pomodoroLabel")
+        verify(pill !== null)
+        verify(ring !== null)
+        verify(label !== null)
+
+        var ringCenterY = ring.mapToItem(pill, 0, ring.height / 2).y
+        var labelCenterY = label.mapToItem(pill, 0, label.height / 2).y
+        var pillCenterY = pill.height / 2
+        verify(Math.abs(ringCenterY - labelCenterY) <= 1,
+               "ringCenterY=" + ringCenterY + " labelCenterY=" + labelCenterY)
+        verify(Math.abs(ringCenterY - pillCenterY) <= 1,
+               "ringCenterY=" + ringCenterY + " pillCenterY=" + pillCenterY)
+        verify(Math.abs(labelCenterY - pillCenterY) <= 1,
+               "labelCenterY=" + labelCenterY + " pillCenterY=" + pillCenterY)
+        compare(button.face.running, true)
+
+        engine.pomodoro = Timers.pause(engine.pomodoro, engine.now + 5000)
+        compare(button.active, true)
+        compare(button.face.running, false)
+        fuzzyCompare(label.opacity, 0.72, 0.01)
+    }
 }

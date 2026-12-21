@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Services.Notifications
 import Quickshell.Services.Polkit
 import Quickshell.Services.SystemTray
+import Quickshell.Services.UPower
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
@@ -38,6 +39,7 @@ import "keyboard"
 import "keyboard/keyboard.js" as Keyboard
 import "keyboard/wtype.js" as Wtype
 import "devices"
+import "devices/devices.js" as DevicesJS
 import "dialogs"
 import "launcher"
 import "network"
@@ -45,6 +47,9 @@ import "tray"
 import "notifications"
 import "notifications/notifications.js" as Notifications
 import "notes/notes.js" as Notes
+import "greeting/greeting.js" as GreetingJS
+import "countdown/countdown.js" as CountdownJS
+import "worldclock/worldclock.js" as WorldClockJS
 import "clipboard"
 import "dashboard"
 import "desktop"
@@ -61,6 +66,8 @@ import "droplet"
 import "droplet/droplet.js" as DropletJS
 import "binds"
 import "media"
+import "media/media.js" as MediaJS
+import "widgets"
 import "launcher/commands.js" as Commands
 import "launcher/desktop.js" as LauncherDesktop
 import "clipboard/clipboard.js" as Clipboard
@@ -68,6 +75,8 @@ import Quickshell.Services.Mpris
 import "clipboard/colors.js" as Colors
 import "toggles/toggles.js" as Toggles
 import "network/connection.js" as Connection
+import "network/vpn.js" as Vpn
+import "modes/modes_ui.js" as ModesUI
 import "osd"
 import "osd/osd.js" as Osd
 import "session"
@@ -79,6 +88,7 @@ import "containers"
 import "battery"
 import "brightness"
 import "resources"
+import "resources/resources.js" as Resources
 import "netusage"
 import "health"
 import "privacy"
@@ -174,6 +184,13 @@ ShellRoot {
     property bool dnd: Notifications.enabled(shell.prefs.notificationDnd)
     // The quick-notes widget's text: one JSON array on a single line.
     property string notes: shell.prefs.quickNotes || ""
+    // The greeting widget's daily habits JSON array and formatted username.
+    property string dailyHabits: shell.prefs.dailyHabits || ""
+    property string countdownEvents: shell.prefs.countdownEvents || ""
+    property string worldClockCities: shell.prefs.worldClockCities || ""
+    property var worldClockOffsets: ({})
+    onWorldClockCitiesChanged: shell.refreshWorldClockOffsets()
+    property string userName: GreetingJS.formatUserName(Quickshell.env("USER") || "")
     // The monitor the panel was opened on. It stays there whatever the focus
     // does, until it is opened on another one.
     property var notificationsScreen: null
@@ -205,6 +222,12 @@ ShellRoot {
     property string desktopEditLayout: ""
     property string lockscreenEditLayout: ""
     property string aodEditLayout: ""
+    property var imageFolderCache: ({})
+    property var imageScanQueue: []
+    onPrefsChanged: shell.refreshImageFolderCache()
+    onDesktopEditLayoutChanged: shell.refreshImageFolderCache()
+    onLockscreenEditLayoutChanged: shell.refreshImageFolderCache()
+    onEditModeChanged: shell.refreshImageFolderCache()
     property string editSurface: "desktop"
     property bool editBusy: false
     property string barEditLayout: ""
@@ -290,6 +313,9 @@ ShellRoot {
     // Bluetooth: `vitrail.network bluetooth` prints the adapter, its power and
     // its devices; the chip and the connection popup's Bluetooth tab share it.
     property var bluetoothDevices: ({})
+    // VPN tunnels from `vitrail-vpn list --json`, shared with quick toggles.
+    property var vpnConnections: []
+    readonly property bool vpnActive: Vpn.active(shell.vpnConnections) !== null
 
     function refreshPowerProfile() {
         powerRead.run(Commands.powerProfile(), "")
@@ -394,6 +420,14 @@ ShellRoot {
         else if (key === "dnd") {
             shell.dnd = !shell.dnd
             shell.setPref("notificationDnd", shell.dnd ? "true" : "false")
+        } else if (key === "caffeine") {
+            shell.toggleCaffeine()
+        } else if (key === "dark") {
+            shell.setPref("appearance", VitrailTokens.dark ? "light" : "dark")
+        } else if (key === "vpn") {
+            shell.togglePopup("vpn", null, shell.focusedScreen)
+        } else if (key === "modes") {
+            shell.togglePopup("modes", null, shell.focusedScreen)
         }
     }
 
@@ -792,6 +826,32 @@ ShellRoot {
         else
             shell.postNotification(shell.t("dashboard.pomodoro.restDone"),
                                    shell.t("dashboard.pomodoro.restDone.body"), "work")
+    }
+
+    // Due countdown events notify once and optionally ring the arrival alarm.
+    function checkCountdownAlerts() {
+        var list = CountdownJS.parseEvents(shell.countdownEvents)
+        if (list.length === 0)
+            return
+        var due = CountdownJS.dueEvents(list, new Date())
+        if (due.length === 0)
+            return
+        var ids = []
+        var playSound = false
+        for (var i = 0; i < due.length; i++) {
+            var ev = due[i]
+            ids.push(ev.id)
+            shell.postNotification(shell.t("countdown.alert.title"),
+                                   CountdownJS.eventTitle(ev, shell.t),
+                                   ev.icon || "hourglass_top")
+            if (ev.alarm !== false)
+                playSound = true
+        }
+        var updated = CountdownJS.markNotified(list, ids)
+        shell.countdownEvents = CountdownJS.serializeEvents(updated)
+        shell.setPref("countdownEvents", shell.countdownEvents)
+        if (playSound && !shell.dnd && !countdownAlarmSound.running)
+            countdownAlarmSound.running = true
     }
 
     // A picture or file attachment opens with the desktop's file manager; a
@@ -1284,6 +1344,7 @@ ShellRoot {
     property var screensaverState: ({})
     property bool screensaverManual: false
     property var monitorActivity: ({})
+    property var screensaverRebaselinePending: ({})
     property int screensaverSeedCounter: 1
     property int screensaverSampleIndex: 0
     readonly property bool screensaverAnyActive: {
@@ -1304,6 +1365,18 @@ ShellRoot {
         shell.monitorActivity = next
         if (shell.screensaverState[name] && shell.screensaverState[name].active)
             shell.wakeScreensaver(name)
+    }
+
+    function markScreensaverRebaseline(outputName) {
+        var next = Object.assign({}, shell.screensaverRebaselinePending)
+        if (outputName) {
+            next[outputName] = true
+        } else {
+            var screens = Quickshell.screens
+            for (var i = 0; i < screens.length; i++)
+                next[screens[i].name] = true
+        }
+        shell.screensaverRebaselinePending = next
     }
 
     function activateScreensaverEntry(outputName, style, seed, snapshotPath) {
@@ -1975,13 +2048,16 @@ ShellRoot {
     readonly property bool visualiserEnabled: shell.prefBool("visualiserEnabled", false)
     readonly property bool audioPlaying: osdController.outputApps.length > 0
     readonly property string visualiserVariant: shell.prefs.visualiserVariant || VitrailStyle.defaults.visualiser
+    readonly property bool visualiserWanted: shell.visualiserEnabled || shell.desktopShows("visualizer")
     readonly property bool visualiserActive: shell.visualiserEnabled && shell.audioPlaying
                                              && shell.visualiserValues.length > 0
+    readonly property color visualizerAccentTint: visualizerCoverPalette.adapted
+                                                  ? visualizerCoverPalette.accent : "transparent"
     // Whether any monitor places a desktop widget; the data services run only
     // then, and an empty document costs nothing.
     readonly property bool desktopWidgetsActive: Layouts.desktopCount(shell.prefs.desktopLayout || "",
                                                                         shell.prefBool("desktopSync", true)) > 0
-    onVisualiserEnabledChanged: if (!shell.visualiserEnabled) shell.visualiserValues = []
+    onVisualiserWantedChanged: if (!shell.visualiserWanted) shell.visualiserValues = []
     onAudioPlayingChanged: if (!shell.audioPlaying) shell.visualiserValues = []
     // The palette both modes use, written with the theme files by
     // `vitrail colors` (`vitrail/colors.py`). Reading it is one small file
@@ -2037,7 +2113,12 @@ ShellRoot {
     readonly property string wallpaperSource: shell.wallpaperFor("")
     // A new picture starts its change animation: hold the palette until it
     // ends, so the interface does not recolour halfway through.
-    onWallpaperSourceChanged: shell.armPaletteHold()
+    onWallpaperSourceChanged: {
+        shell.armPaletteHold()
+        shell.markScreensaverRebaseline("")
+    }
+    readonly property string wallpaperMonitorsKey: shell.prefs.wallpaperMonitors || ""
+    onWallpaperMonitorsKeyChanged: shell.markScreensaverRebaseline("")
     readonly property int rotationCount: {
         var raw = shell.prefs.wallpaperSelection || ""
         if (shell.prefBool("wallpaperSplit", false) && !shell.dark) {
@@ -2188,6 +2269,7 @@ ShellRoot {
         shell.refreshKeyboards()
         // A previous bar may have left the Escape bind of its keyboard enabled.
         shell.grabKeyboardEscape(false)
+        calendarLoadDebounce.restart()
     }
     Component.onDestruction: if (shell.keyboardOskOpen) shell.grabKeyboardEscape(false)
 
@@ -2215,6 +2297,65 @@ ShellRoot {
         active: shell.desktopWidgetsActive || shell.locked
     }
 
+    // Live calendar events (vitrail/calendar.py): cached on disk, synced on an
+    // interval and whenever calendarSources / calendarLocalAuto change.
+    property var calendarEvents: []
+    property bool calendarSyncing: false
+    readonly property var calendarOptions: ({
+        firstDay: shell.prefs.calendarFirstDay || "monday",
+        weekNumbers: shell.prefBool("calendarWeekNumbers", false)
+    })
+    readonly property string calendarSourcesKey: String(shell.prefs.calendarSources || "")
+                                               + "|" + String(shell.prefs.calendarLocalAuto)
+    onCalendarSourcesKeyChanged: calendarLoadDebounce.restart()
+
+    function refreshCalendar(force) {
+        if (calendarProc.running)
+            return
+        shell.calendarSyncing = true
+        calendarProc.mode = force === true ? "sync" : "state"
+        calendarProc.running = true
+    }
+
+    function openCalendarApp() {
+        Quickshell.execDetached(["gnome-calendar"])
+    }
+
+    Timer {
+        id: calendarLoadDebounce
+
+        interval: 250
+        onTriggered: shell.refreshCalendar(false)
+    }
+
+    Timer {
+        id: calendarSyncTimer
+
+        interval: Math.max(5, shell.prefNumber("calendarInterval", 30)) * 60000
+        repeat: true
+        running: shell.prefNumber("calendarInterval", 30) > 0
+        onTriggered: shell.refreshCalendar(true)
+    }
+
+    Process {
+        id: calendarProc
+
+        property string mode: "state"
+
+        command: ["python3", "-m", "vitrail.calendar", calendarProc.mode]
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var doc = JSON.parse(this.text)
+                    shell.calendarEvents = (doc && Array.isArray(doc.events)) ? doc.events : []
+                } catch (e) {}
+                shell.calendarSyncing = false
+            }
+        }
+        onExited: shell.calendarSyncing = false
+    }
+
     // The elements that show only while active (bar.ini `barActiveOnly`).
     readonly property var activeOnlyIds: Elements.activeOnly(shell.prefs.barActiveOnly)
 
@@ -2223,6 +2364,19 @@ ShellRoot {
         var text = shell.prefs.barLayout || ""
         return Quickshell.screens.some(function (screen) {
             return Layouts.effective(text, screen.name).hidden.indexOf(id) < 0
+        })
+    }
+
+    function desktopShows(id) {
+        var text = shell.prefs.desktopLayout || ""
+        var sync = shell.prefBool("desktopSync", true)
+        return Quickshell.screens.some(function (screen) {
+            var list = Layouts.effective(text, screen.name, null, "desktop", sync).widgets
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].id === id)
+                    return true
+            }
+            return false
         })
     }
 
@@ -2262,7 +2416,7 @@ ShellRoot {
 
         module: "updates"
         interval: Updates.intervalMs(shell.prefs.updatesInterval)
-        active: shell.barShows("updates") || shell.dashboardShows("updates")
+        active: shell.barShows("updates") || shell.dashboardShows("updates") || shell.desktopShows("health")
     }
 
     // The last usable snapshot: the baseline the "new updates" notice diffs
@@ -2286,6 +2440,7 @@ ShellRoot {
         interval: shell.prefNumber("resourcesInterval", VitrailTokens.ranges.resourcesInterval.value)
         active: shell.barShows("resources") || shell.barShows("netusage")
                 || shell.dashboardShows("resources") || shell.dashboardShows("netusage")
+                || shell.desktopWidgetsActive || shell.locked
         withTop: (shell.popupOpen && shell.popupKind === "resources")
                  || (shell.popupOpen && shell.popupKind === "dashboard"
                      && shell.dashboardTab === "resources")
@@ -2300,7 +2455,7 @@ ShellRoot {
 
         module: "health"
         interval: 60000
-        active: shell.barShows("health") || shell.dashboardShows("health")
+        active: shell.barShows("health") || shell.dashboardShows("health") || shell.desktopShows("health")
     }
 
     readonly property string healthKey: String(shell.prefs.healthChecks) + "|" + String(shell.prefs.healthDiskThreshold)
@@ -2374,7 +2529,7 @@ ShellRoot {
                                       || (shell.popupKind === "dashboard" && shell.dashboardTab === "disks"))
                   ? 1000 : 4000
         active: shell.barShows("disks") || shell.prefBool("disksAutomount", false)
-                || shell.dashboardShows("disks")
+                || shell.dashboardShows("disks") || shell.desktopShows("disks")
     }
 
     // The names automount has already tried: a drive stays here while it is
@@ -2482,7 +2637,7 @@ ShellRoot {
         interval: shell.popupOpen && (shell.popupKind === "containers"
                                       || (shell.popupKind === "dashboard" && shell.dashboardTab === "containers"))
                   ? 4000 : 15000
-        active: shell.barShows("containers") || shell.dashboardShows("containers")
+        active: shell.barShows("containers") || shell.dashboardShows("containers") || shell.desktopShows("containers")
     }
 
     // The last start/stop failure: the popup shows it as a calm line.
@@ -2541,6 +2696,19 @@ ShellRoot {
                                       || (shell.popupKind === "dashboard" && shell.dashboardTab === "peripherals"))
                   ? 3000 : 30000
         active: shell.barShows("peripherals") || shell.dashboardShows("peripherals")
+                || shell.desktopWidgetsActive || shell.locked
+    }
+
+    readonly property var mainBatteryInfo: {
+        var dev = UPower.displayDevice
+        if (!DevicesJS.batteryShown(dev))
+            return ({ present: false, percentage: null, state: "unknown", timeToEmpty: 0 })
+        return ({
+            present: true,
+            percentage: Math.round(dev.percentage * (dev.percentage <= 1 ? 100 : 1)),
+            state: DevicesJS.batteryState(dev.state),
+            timeToEmpty: Math.round(DevicesJS.batterySeconds(dev) / 60)
+        })
     }
 
     // --- brightness: the OSD's monitors and the night light -----------------
@@ -2596,7 +2764,7 @@ ShellRoot {
         module: "market"
         arguments: Market.commandArguments(shell.prefs.marketSymbols, shell.prefs.marketCurrency)
         interval: Market.intervalMs(shell.prefs.marketInterval)
-        active: (shell.barShows("market") || shell.dashboardShows("market"))
+        active: (shell.barShows("market") || shell.dashboardShows("market") || shell.desktopShows("market"))
                 && Market.symbolsOf(shell.prefs.marketSymbols).length > 0
     }
 
@@ -2949,6 +3117,30 @@ ShellRoot {
         weight: shell.prefs.clockWeight || "",
         italic: shell.prefBool("clockItalic", false)
     })
+
+    readonly property var mediaOptions: ({
+        style: shell.prefs.mediaStyle || "disc",
+        sliderStyle: shell.prefs.mediaSliderStyle || "wave",
+        adaptiveColors: shell.prefBool("mediaAdaptiveColors", false),
+        idleMode: shell.prefs.mediaIdleMode || "show",
+        showShuffleLoop: shell.prefBool("mediaShowShuffleLoop", true),
+        showTime: shell.prefBool("mediaShowTime", true),
+        showAppChip: shell.prefBool("mediaShowAppChip", true),
+        showArtist: shell.prefBool("mediaShowArtist", true),
+        animateArt: shell.prefBool("mediaAnimateArt", true),
+        marquee: shell.prefBool("mediaMarquee", true),
+        bgOpacity: shell.prefNumber("mediaBgOpacity", 1)
+    })
+
+    function focusMediaPlayer(desktopEntry, identity) {
+        var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
+        var addr = MediaJS.findPlayerWindowAddress(toplevels, desktopEntry, identity)
+        if (addr !== "") {
+            var cmd = Hyprl.focusWindow(addr)
+            if (cmd !== "")
+                Hyprland.dispatch(cmd)
+        }
+    }
 
     function setDockPinned(text) {
         if (String(text) !== String(shell.prefs.dockPinned || ""))
@@ -3433,13 +3625,21 @@ ShellRoot {
         onExited: downloadsData.refresh()
     }
 
-    // The visualiser's cava runs only while the preference is on and an app
-    // is playing audio; when either stops, the Process ends and the supervisor
-    // clears its runtime file.
+    // The visualiser's cava runs only while the preference is on (or the
+    // desktop visualizer widget is placed) and an app is playing audio; when
+    // either stops, the Process ends and the supervisor clears its runtime file.
     Process {
-        running: shell.visualiserEnabled && shell.audioPlaying && !shell.wallpaperHeld
+        running: shell.visualiserWanted && shell.audioPlaying && !shell.wallpaperHeld
         command: ["python3", "-m", "vitrail.visualiser", "start"]
         environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+    }
+
+    MediaCoverPalette {
+        id: visualizerCoverPalette
+
+        coverUrl: shell.mprisPlayer ? (shell.mprisPlayer.trackArtUrl || "") : ""
+        active: (shell.desktopShows("visualizer") || shell.editMode) && shell.audioPlaying
+        dark: VitrailTokens.dark
     }
 
     // The last frame the supervisor wrote (vitrail/visualiser.py).
@@ -3550,6 +3750,30 @@ ShellRoot {
         repeat: true
         triggeredOnStart: true
         onTriggered: if (!bluetoothRead.running) bluetoothRead.running = true
+    }
+
+    Process {
+        id: vpnRead
+
+        command: ["vitrail-vpn", "list", "--json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var parsed = JSON.parse(this.text)
+                    shell.vpnConnections = Array.isArray(parsed) ? parsed : []
+                } catch (error) {
+                    shell.vpnConnections = []
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 10000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: if (!vpnRead.running) vpnRead.running = true
     }
 
     // The clipboard's programs: the history, a thumbnail, a pick, the paste.
@@ -4161,12 +4385,165 @@ ShellRoot {
         environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
     }
 
+    function collectImagePaths(docText, surface) {
+        var doc = Layouts.sanitize(docText, surface)
+        var paths = []
+        function scanList(list) {
+            if (!Array.isArray(list))
+                return
+            for (var i = 0; i < list.length; i++) {
+                var w = list[i]
+                if (w && Layouts.isImageId(w.id) && typeof w.photoPath === "string") {
+                    var p = w.photoPath.trim()
+                    if (p !== "" && paths.indexOf(p) < 0)
+                        paths.push(p)
+                }
+            }
+        }
+        if (Array.isArray(doc.shared))
+            scanList(doc.shared)
+        var mons = doc.monitors || {}
+        for (var m in mons) {
+            if (mons[m] && Array.isArray(mons[m].widgets))
+                scanList(mons[m].widgets)
+        }
+        return paths
+    }
+
+    function refreshImageFolderCache() {
+        var deskText = shell.editMode ? shell.desktopEditLayout : (shell.prefs.desktopLayout || "")
+        var lockText = shell.editMode ? shell.lockscreenEditLayout : (shell.prefs.lockscreenLayout || "")
+        var seen = {}
+        var needed = []
+        var all = shell.collectImagePaths(deskText, "desktop")
+                  .concat(shell.collectImagePaths(lockText, "lockscreen"))
+        for (var i = 0; i < all.length; i++) {
+            var p = all[i]
+            if (!seen[p]) {
+                seen[p] = true
+                needed.push(p)
+            }
+        }
+        shell.imageScanQueue = needed.filter(function (p) {
+            return shell.imageFolderCache[p] === undefined && p !== imageScanProc.activePath
+        })
+        if (!imageScanProc.running && shell.imageScanQueue.length > 0)
+            shell.scanNextImageFolder()
+    }
+
+    function scanImageFolder(path) {
+        var p = String(path || "").trim()
+        if (p === "" || p === imageScanProc.activePath || shell.imageScanQueue.indexOf(p) >= 0)
+            return
+        shell.imageScanQueue = shell.imageScanQueue.concat([p])
+        if (!imageScanProc.running)
+            shell.scanNextImageFolder()
+    }
+
+    function scanNextImageFolder() {
+        if (imageScanProc.running || shell.imageScanQueue.length === 0)
+            return
+        var next = shell.imageScanQueue.shift()
+        if (!next || shell.imageFolderCache[next] !== undefined) {
+            shell.scanNextImageFolder()
+            return
+        }
+        imageScanProc.activePath = next
+        imageScanProc.command = ["python3", "-m", "vitrail.files", "images", next]
+        imageScanProc.running = true
+    }
+
+    Process {
+        id: imageScanProc
+
+        property string activePath: ""
+
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var p = imageScanProc.activePath
+                var list = []
+                try {
+                    var parsed = JSON.parse(this.text)
+                    if (Array.isArray(parsed))
+                        list = parsed
+                } catch (e) {}
+                if (p !== "") {
+                    var nextCache = Object.assign({}, shell.imageFolderCache)
+                    nextCache[p] = list
+                    shell.imageFolderCache = nextCache
+                }
+            }
+        }
+        onExited: {
+            imageScanProc.activePath = ""
+            shell.scanNextImageFolder()
+        }
+    }
+
     Timer {
         interval: 30000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: shell.wakeSnoozes()
+    }
+
+    Process {
+        id: countdownAlarmSound
+
+        command: ["sh", "-c", "for f in /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga /usr/share/sounds/freedesktop/stereo/bell.oga /usr/share/sounds/freedesktop/stereo/complete.oga; do [ -f \"$f\" ] && exec pw-play \"$f\"; done", "vitrail-alarm"]
+    }
+
+    Timer {
+        interval: 30000
+        repeat: true
+        triggeredOnStart: true
+        running: shell.countdownEvents !== ""
+        onTriggered: shell.checkCountdownAlerts()
+    }
+
+    function refreshWorldClockOffsets() {
+        var list = WorldClockJS.parseCities(shell.worldClockCities)
+        var zones = []
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].tz)
+                zones.push(list[i].tz)
+        }
+        if (zones.length === 0) {
+            shell.worldClockOffsets = ({})
+            return
+        }
+        worldClockOffsetsProc.zones = zones
+        if (worldClockOffsetsProc.running)
+            worldClockOffsetsProc.running = false
+        worldClockOffsetsProc.running = true
+    }
+
+    Process {
+        id: worldClockOffsetsProc
+
+        property var zones: []
+
+        command: ["python3", "-m", "vitrail.timezones", "offsets"].concat(worldClockOffsetsProc.zones)
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var parsed = JSON.parse(this.text)
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+                        shell.worldClockOffsets = parsed
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 3600000
+        repeat: true
+        triggeredOnStart: true
+        running: true
+        onTriggered: shell.refreshWorldClockOffsets()
     }
 
     // A one-hour silence from the bell ends by itself.
@@ -4756,6 +5133,22 @@ ShellRoot {
     }
 
     IdleMonitor {
+        id: screensaverInputIdle
+
+        enabled: shell.prefBool("screensaverEnabled", false)
+                 && (shell.prefs.screensaverScope || "static") === "static"
+                 && !shell.locked && !shell.caffeineOn
+        timeout: 5
+        onIsIdleChanged: {
+            if (!isIdle) {
+                var focusedName = shell.focusedScreen ? shell.focusedScreen.name : ""
+                if (focusedName !== "")
+                    shell.touchMonitor(focusedName)
+            }
+        }
+    }
+
+    IdleMonitor {
         id: autoLockIdle
 
         enabled: shell.prefBool("lockscreenAutoLock", false)
@@ -4886,6 +5279,7 @@ ShellRoot {
                     caffeine: shell.caffeineOn,
                     fullscreen: shell.screenFullscreen(targetScr),
                     focused: focusedName === out,
+                    userInputIdle: screensaverInputIdle.isIdle,
                     pointerInside: false,
                     active: isActive,
                     lastActivityMs: lastMs
@@ -4907,6 +5301,7 @@ ShellRoot {
             if (screensaverSampleProc.running)
                 return
             var focusedName = shell.focusedScreen ? shell.focusedScreen.name : ""
+            var inputIdle = screensaverInputIdle.isIdle
             var screens = Quickshell.screens
             var candidates = []
             var nowMs = Date.now()
@@ -4915,7 +5310,7 @@ ShellRoot {
             for (var i = 0; i < screens.length; i++) {
                 var scr = screens[i]
                 var out = scr.name
-                if (out === focusedName) {
+                if (out === focusedName && !inputIdle) {
                     if (act[out] !== nowMs) {
                         act[out] = nowMs
                         actChanged = true
@@ -4926,8 +5321,6 @@ ShellRoot {
                     act[out] = nowMs
                     actChanged = true
                 }
-                if (shell.screenFullscreen(scr))
-                    continue
                 if (shell.screensaverState[out] && shell.screensaverState[out].active)
                     continue
                 candidates.push(out)
@@ -4938,9 +5331,21 @@ ShellRoot {
                 return
             var chosen = candidates[shell.screensaverSampleIndex % candidates.length]
             shell.screensaverSampleIndex = (shell.screensaverSampleIndex + 1) % candidates.length
+            var cmd = ["python3", "-m", "vitrail.screensaver", "sample", chosen, "--auto-regions"]
+            if (shell.screensaverRebaselinePending[chosen]) {
+                var nextPending = Object.assign({}, shell.screensaverRebaselinePending)
+                delete nextPending[chosen]
+                shell.screensaverRebaselinePending = nextPending
+                cmd.push("--rebaseline")
+            }
+            var rawWall = WallpaperMonitors.of(shell.prefs.wallpaperMonitors || "", chosen).wallpaper
+                          || shell.activeWallpaperPath()
+            if (WallpaperTransition.isVideo(shell.wallpaperFor(chosen))
+                    || WallpaperTransition.isVideo(rawWall))
+                cmd.push("--cell-threshold", "12")
             screensaverSampleProc.targetOutput = chosen
             screensaverSampleProc.outputText = ""
-            screensaverSampleProc.command = ["python3", "-m", "vitrail.screensaver", "sample", chosen]
+            screensaverSampleProc.command = cmd
             screensaverSampleProc.running = true
         }
     }
@@ -5077,19 +5482,35 @@ ShellRoot {
         keyboardLayout: Keyboard.language(Keyboard.activeCode(shell.keyboards))
         clock: shell.clockConfig
         weather: desktopData.weather
-        resourcesData: desktopData.resources
+        resourcesData: Resources.ready(resourcesSampler.snapshot) ? resourcesSampler.snapshot : desktopData.resources
+        resourcesHistory: resourcesSampler.history
+        resourcesUnits: shell.prefs.resourcesUnits || "auto"
         timerEngine: focusTimers
+        calendarEvents: shell.calendarEvents
+        calendarOptions: shell.calendarOptions
         mediaPlayer: shell.mprisPlayer
         mediaPlayers: shell.mprisPlayers
         mediaIndex: shell.mprisIndex
         mediaStyle: shell.prefs.mediaStyle || "disc"
+        mediaOptions: shell.mediaOptions
         notes: shell.notes
+        dailyHabits: shell.dailyHabits
+        countdownEvents: shell.countdownEvents
+        worldClockCities: shell.worldClockCities
+        worldClockOffsets: shell.worldClockOffsets
+        mainBattery: shell.mainBatteryInfo
+        peripheralsSnapshot: peripheralsData.snapshot
+        peripheralsHide: shell.prefs.peripheralsHide || ""
+        peripheralsLow: shell.prefNumber("peripheralsLow", VitrailTokens.ranges.peripheralLow.value)
         imageSource: shell.wallpaperSource
+        imageFolderCache: shell.imageFolderCache
         onUnlocked: {
             shell.locked = false
             shell.lockAodActive = false
         }
         onPowerActionRequested: function (key) { shell.executeSession(key) }
+        onCalendarOpenAppRequested: shell.openCalendarApp()
+        onCalendarSyncRequested: shell.refreshCalendar(true)
     }
 
     Variants {
@@ -5163,6 +5584,15 @@ ShellRoot {
                 // A fullscreen window with the bar's own switch on: the bar
                 // and the frame leave the screen alone.
                 readonly property bool hiddenFullscreen: monitor.barDocument.hideFullscreen && monitor.fullscreen
+                readonly property var placedVisualizer: {
+                    var list = Layouts.effective(shell.prefs.desktopLayout || "", monitor.modelData.name,
+                                                 null, "desktop", shell.prefBool("desktopSync", true)).widgets
+                    for (var i = 0; i < list.length; i++) {
+                        if (list[i].id === "visualizer")
+                            return list[i]
+                    }
+                    return null
+                }
                 // A fullscreen window takes the notification panel with it: an
                 // open panel closes, it does not just hide and reappear later.
                 onFullscreenChanged: if (monitor.fullscreen && shell.notificationsOpen)
@@ -5338,6 +5768,13 @@ ShellRoot {
                         visible: shell.mprisPlayer !== null
                         player: shell.mprisPlayer
                         strings: shell.strings
+                        vertical: bar.vertical
+                        barStyle: shell.prefs.mediaBarStyle || "icon"
+                        showArt: shell.prefBool("mediaBarShowArt", true)
+                        showArtist: shell.prefBool("mediaBarShowArtist", false)
+                        maxWidth: Math.round(shell.prefNumber("mediaBarMaxWidth", VitrailTokens.ranges.mediaBarMaxWidth.value))
+                        scrollAction: shell.prefs.mediaBarScrollAction || "volume"
+                        adaptiveColors: shell.prefBool("mediaBarAdaptive", true)
                         onClicked: shell.togglePopup("media", mediaButton, monitor.modelData)
                         onHoveredChanged: {
                             tooltips.hover(mediaButton, hovered)
@@ -6095,6 +6532,7 @@ ShellRoot {
                 PanelWindow {
                     screen: monitor.modelData
                     visible: shell.activeWallpaperPath() !== "" || shell.visualiserActive
+                             || (monitor.placedVisualizer !== null && !monitor.hiddenFullscreen && !shell.editMode)
                     anchors {
                         top: true
                         bottom: true
@@ -6139,7 +6577,7 @@ ShellRoot {
                                                           ? VitrailTokens.visualiser.panel.width
                                                           : VitrailTokens.visualiser.width
 
-                        visible: shell.visualiserActive
+                        visible: shell.visualiserActive && !desktopVisualizer.entry
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: bar.layout.hole.bottom + VitrailTokens.gap("xl")
@@ -6149,6 +6587,72 @@ ShellRoot {
                         values: shell.visualiserValues
                         tint: VitrailTokens.color("primary")
                         opacityLevel: VitrailTokens.opacity
+                    }
+
+                    // Placed desktop audio visualizer: shares the WlrLayer.Background
+                    // wallpaper window so it sits above the wallpaper and strictly
+                    // below every WlrLayer.Bottom widget in DesktopLayer.qml.
+                    DesktopVisualizer {
+                        id: desktopVisualizer
+
+                        readonly property var entry: monitor.placedVisualizer
+                        readonly property var edgeInset: bar.layout.dock
+                        readonly property string entryPlacement: desktopVisualizer.entry && desktopVisualizer.entry.placement
+                                                                 ? String(desktopVisualizer.entry.placement) : "free"
+                        readonly property bool edgeMode: desktopVisualizer.entryPlacement !== ""
+                                                         && desktopVisualizer.entryPlacement !== "free"
+                        readonly property int visW: desktopVisualizer.edgeMode
+                                                    ? (desktopVisualizer.edgeInset
+                                                       ? Math.max(1, parent.width - Math.round(desktopVisualizer.edgeInset.left) - Math.round(desktopVisualizer.edgeInset.right))
+                                                       : parent.width)
+                                                    : (desktopVisualizer.entry && desktopVisualizer.entry.w > 0
+                                                       ? desktopVisualizer.entry.w
+                                                       : Math.round(520 * (desktopVisualizer.entry && desktopVisualizer.entry.scale > 0 ? desktopVisualizer.entry.scale : 1)))
+                        readonly property int visH: desktopVisualizer.edgeMode
+                                                    ? (desktopVisualizer.edgeInset
+                                                       ? Math.max(1, parent.height - Math.round(desktopVisualizer.edgeInset.top) - Math.round(desktopVisualizer.edgeInset.bottom))
+                                                       : parent.height)
+                                                    : (desktopVisualizer.entry && desktopVisualizer.entry.h > 0
+                                                       ? desktopVisualizer.entry.h
+                                                       : Math.round((desktopVisualizer.entry && desktopVisualizer.entry.style === "circle" ? 260 : 140)
+                                                                    * (desktopVisualizer.entry && desktopVisualizer.entry.scale > 0 ? desktopVisualizer.entry.scale : 1)))
+                        readonly property int marginX: desktopVisualizer.edgeMode
+                                                       ? (desktopVisualizer.edgeInset ? Math.round(desktopVisualizer.edgeInset.left) : 0)
+                                                       : (desktopVisualizer.entry
+                                                          ? Math.max(0, Math.min(parent.width - desktopVisualizer.visW,
+                                                                                 Math.round(desktopVisualizer.entry.x * parent.width)))
+                                                          : 0)
+                        readonly property int marginY: desktopVisualizer.edgeMode
+                                                       ? (desktopVisualizer.edgeInset ? Math.round(desktopVisualizer.edgeInset.top) : 0)
+                                                       : (desktopVisualizer.entry
+                                                          ? Math.max(0, Math.min(parent.height - desktopVisualizer.visH,
+                                                                                 Math.round(desktopVisualizer.entry.y * parent.height)))
+                                                          : 0)
+
+                        visible: desktopVisualizer.entry !== null && !monitor.hiddenFullscreen && !shell.editMode
+                        x: desktopVisualizer.marginX
+                        y: desktopVisualizer.marginY
+                        width: desktopVisualizer.visW
+                        height: desktopVisualizer.visH
+                        values: shell.visualiserValues
+                        audioPlaying: shell.audioPlaying
+                        size: desktopVisualizer.entry ? desktopVisualizer.entry.size : "md"
+                        variant: desktopVisualizer.entry ? desktopVisualizer.entry.style : ""
+                        placement: desktopVisualizer.entryPlacement
+                        colorMode: desktopVisualizer.entry && desktopVisualizer.entry.colorMode
+                                   ? String(desktopVisualizer.entry.colorMode) : ""
+                        edgeThickness: desktopVisualizer.entry && desktopVisualizer.entry.h > 0
+                                       ? Math.max(36, Math.min(400, desktopVisualizer.entry.h)) : 110
+                        cornerRadius: bar.layout.radius
+                        bgOpacity: desktopVisualizer.entry && desktopVisualizer.entry.bgOpacity !== undefined
+                                   && desktopVisualizer.entry.bgOpacity >= 0
+                                   ? desktopVisualizer.entry.bgOpacity : 1.0
+                        angle: desktopVisualizer.entry && desktopVisualizer.entry.rotation !== undefined
+                               ? desktopVisualizer.entry.rotation : 0
+                        adaptiveTint: !desktopVisualizer.entry || desktopVisualizer.entry.adaptiveTint !== false
+                        accentTint: shell.visualizerAccentTint
+                        hideOnSilence: !desktopVisualizer.entry || desktopVisualizer.entry.hideOnSilence !== false
+                        strings: shell.strings
                     }
                 }
 
@@ -6180,24 +6684,160 @@ ShellRoot {
                     clockWeight: shell.prefs.clockWeight || ""
                     clockItalic: shell.prefBool("clockItalic", false)
                     weather: desktopData.weather
-                    resources: desktopData.resources
+                    resources: Resources.ready(resourcesSampler.snapshot) ? resourcesSampler.snapshot : desktopData.resources
+                    resourcesHistory: resourcesSampler.history
+                    resourcesUnits: shell.prefs.resourcesUnits || "auto"
+                    netusageUnits: shell.prefs.netusageUnits || "auto"
                     timerEngine: focusTimers
+                    calendarEvents: shell.calendarEvents
+                    calendarOptions: shell.calendarOptions
                     mediaPlayer: shell.mprisPlayer
                     mediaPlayers: shell.mprisPlayers
                     mediaIndex: shell.mprisIndex
                     mediaStyle: shell.prefs.mediaStyle || "disc"
+                    mediaOptions: shell.mediaOptions
                     wifiOn: shell.wifiOn
                     bluetoothOn: shell.bluetoothOn
                     bluetoothPresent: shell.bluetoothPresent
                     micMuted: shell.micMuted
                     airplaneOn: shell.airplaneOn
                     dnd: shell.dnd
+                    caffeineOn: shell.caffeineOn
+                    darkOn: VitrailTokens.dark
+                    vpnOn: shell.vpnActive
+                    modeActive: shell.activeModeId !== ""
+                    activeModeName: shell.activeMode ? ModesUI.labelOf(shell.activeMode, shell.t) : ""
+                    systemModes: shell.systemModesList
+                    activeMode: shell.activeMode
+                    activeModeId: shell.activeModeId
+                    activeModeReason: shell.activeModeReason
+                    manualModeId: String(shell.prefs.activeModeManual || "")
                     notes: shell.notes
+                    dailyHabits: shell.dailyHabits
+                    countdownEvents: shell.countdownEvents
+                    worldClockCities: shell.worldClockCities
+                    worldClockOffsets: shell.worldClockOffsets
+                    mainBattery: shell.mainBatteryInfo
+                    peripheralsSnapshot: peripheralsData.snapshot
+                    peripheralsHide: shell.prefs.peripheralsHide || ""
+                    peripheralsLow: shell.prefNumber("peripheralsLow", VitrailTokens.ranges.peripheralLow.value)
+                    healthSnapshot: healthData.snapshot
+                    healthFailed: shell.barFailedIds
+                    updatesSnapshot: updatesData.snapshot
+                    disksSnapshot: disksData.snapshot
+                    disksIgnore: shell.prefs.disksIgnore || ""
+                    marketSnapshot: marketData.snapshot
+                    marketSymbols: String(shell.prefs.marketSymbols || "")
+                    marketCurrency: String(shell.prefs.marketCurrency || "eur")
+                    containersSnapshot: containersData.snapshot
+                    containersPinned: shell.prefs.containersPinned || ""
+                    userName: shell.userName
                     imageSource: shell.wallpaperFor(monitor.modelData.name)
+                    imageFolderCache: shell.imageFolderCache
                     onPlayerChosen: function (index) { shell.mprisIndex = index }
+                    onFocusPlayerRequested: function (entry, ident) { shell.focusMediaPlayer(entry, ident) }
                     onQuickToggled: function (key) { shell.toggleQuick(key) }
-                    onNoteAdded: function (note) { shell.notes = Notes.add(shell.notes, note) }
-                    onNoteRemoved: function (index) { shell.notes = Notes.remove(shell.notes, index) }
+                    onNoteAdded: function (note) {
+                        shell.notes = Notes.add(shell.notes, note)
+                        shell.setPref("quickNotes", shell.notes)
+                    }
+                    onNoteRemoved: function (index) {
+                        shell.notes = Notes.remove(shell.notes, index)
+                        shell.setPref("quickNotes", shell.notes)
+                    }
+                    onNoteToggled: function (index) {
+                        shell.notes = Notes.toggleDone(shell.notes, index)
+                        shell.setPref("quickNotes", shell.notes)
+                    }
+                    onCompletedCleared: {
+                        shell.notes = Notes.clearCompleted(shell.notes)
+                        shell.setPref("quickNotes", shell.notes)
+                    }
+                    onCalendarOpenAppRequested: shell.openCalendarApp()
+                    onCalendarSyncRequested: shell.refreshCalendar(true)
+                    onModeToggled: function (id) {
+                        var cur = String(shell.prefs.activeModeManual || "")
+                        shell.setPref("activeModeManual", cur === id ? "" : id)
+                    }
+                    onModeClearManualRequested: shell.setPref("activeModeManual", "")
+                    onHabitToggled: function (id) {
+                        var list = GreetingJS.parseHabits(shell.dailyHabits)
+                        var next = GreetingJS.toggleToday(list, id, GreetingJS.isoDate(new Date()))
+                        shell.dailyHabits = GreetingJS.serializeHabits(next)
+                        shell.setPref("dailyHabits", shell.dailyHabits)
+                    }
+                    onHabitAdded: function (label, icon) {
+                        var list = GreetingJS.parseHabits(shell.dailyHabits)
+                        var next = GreetingJS.addHabit(list, label, icon)
+                        shell.dailyHabits = GreetingJS.serializeHabits(next)
+                        shell.setPref("dailyHabits", shell.dailyHabits)
+                    }
+                    onHabitRemoved: function (id) {
+                        var list = GreetingJS.parseHabits(shell.dailyHabits)
+                        var next = GreetingJS.removeHabit(list, id)
+                        shell.dailyHabits = GreetingJS.serializeHabits(next)
+                        shell.setPref("dailyHabits", shell.dailyHabits)
+                    }
+                    onCountdownAdded: function (title, target, icon, alarm) {
+                        var list = CountdownJS.parseEvents(shell.countdownEvents)
+                        var next = CountdownJS.addEvent(list, title, target, icon, new Date(), alarm, true)
+                        shell.countdownEvents = CountdownJS.serializeEvents(next)
+                        shell.setPref("countdownEvents", shell.countdownEvents)
+                    }
+                    onCountdownRemoved: function (id) {
+                        var list = CountdownJS.parseEvents(shell.countdownEvents)
+                        var next = CountdownJS.removeEvent(list, id)
+                        shell.countdownEvents = CountdownJS.serializeEvents(next)
+                        shell.setPref("countdownEvents", shell.countdownEvents)
+                    }
+                    onWorldClockCityAdded: function (tz, label) {
+                        var list = WorldClockJS.parseCities(shell.worldClockCities)
+                        var next = WorldClockJS.addCity(list, tz, label)
+                        shell.worldClockCities = WorldClockJS.serializeCities(next)
+                        shell.setPref("worldClockCities", shell.worldClockCities)
+                    }
+                    onWorldClockCityRemoved: function (tz) {
+                        var list = WorldClockJS.parseCities(shell.worldClockCities)
+                        var next = WorldClockJS.removeCity(list, tz)
+                        shell.worldClockCities = WorldClockJS.serializeCities(next)
+                        shell.setPref("worldClockCities", shell.worldClockCities)
+                    }
+                    onHealthRefreshRequested: {
+                        healthData.refresh()
+                        updatesData.refresh()
+                    }
+                    onDiskOpenRequested: function (mountpoint) { shell.disksAct(["open", mountpoint]) }
+                    onDiskMountRequested: function (device) { shell.disksAct(["mount", device]) }
+                    onDiskUnmountRequested: function (device) { shell.disksAct(["unmount", device]) }
+                    onDiskEjectRequested: function (device) { shell.disksAct(["eject", device]) }
+                    onDisksRefreshRequested: disksData.refresh()
+                    onMarketRefreshRequested: marketData.refresh()
+                    onMarketCurrencyRequested: function (code) { shell.setPref("marketCurrency", code) }
+                    onContainerActionRequested: function (action, id) { shell.containersAct(action, id) }
+                    onContainersRefreshRequested: containersData.refresh()
+                    onUpdatesRunRequested: function (commands) {
+                        if (!commands || !(commands.length > 0))
+                            return
+                        if (typeof commands[0] === "string") {
+                            var single = []
+                            for (var k = 0; k < commands.length; k++)
+                                single.push(String(commands[k]))
+                            shell.runUpdates(single)
+                            return
+                        }
+                        var parts = []
+                        for (var i = 0; i < commands.length; i++) {
+                            var argv = commands[i]
+                            if (argv && typeof argv === "object" && argv.length > 0) {
+                                var words = []
+                                for (var j = 0; j < argv.length; j++)
+                                    words.push(Commands.quote(String(argv[j])))
+                                parts.push(words.join(" "))
+                            }
+                        }
+                        if (parts.length > 0)
+                            shell.runUpdates(parts.join(" && "))
+                    }
                 }
 
                 // The frame, the bar and the panel: a transparent full-screen
@@ -6610,12 +7250,54 @@ ShellRoot {
                     element: shell.editElement
                     wallpaperPath: WallpaperMonitors.of(shell.prefs.wallpaperMonitors || "", monitor.modelData.name).wallpaper
                                    || shell.activeWallpaperPath()
+                    imageFolderCache: shell.imageFolderCache
+                    onPhotoPathScanRequested: function (path) { shell.scanImageFolder(path) }
                     lockscreenLayout: shell.lockscreenEditLayout
                     aodLayout: shell.aodEditLayout
                     surface: shell.editSurface
                     onSurfacePicked: function (key) { shell.editSurface = key }
                     busy: shell.editBusy
                     barOpacity: shell.barOpacity
+                    resourcesData: Resources.ready(resourcesSampler.snapshot) ? resourcesSampler.snapshot : desktopData.resources
+                    resourcesHistory: resourcesSampler.history
+                    resourcesUnits: shell.prefs.resourcesUnits || "auto"
+                    netusageUnits: shell.prefs.netusageUnits || "auto"
+                    vpnOn: shell.vpnActive
+                    timerEngine: focusTimers
+                    calendarEvents: shell.calendarEvents
+                    calendarOptions: shell.calendarOptions
+                    onCalendarOpenAppRequested: shell.openCalendarApp()
+                    onCalendarSyncRequested: shell.refreshCalendar(true)
+                    mediaPlayer: shell.mprisPlayer
+                    mediaOptions: shell.mediaOptions
+                    notesText: shell.notes
+                    dailyHabits: shell.dailyHabits
+                    countdownEvents: shell.countdownEvents
+                    worldClockCities: shell.worldClockCities
+                    worldClockOffsets: shell.worldClockOffsets
+                    mainBattery: shell.mainBatteryInfo
+                    peripheralsSnapshot: peripheralsData.snapshot
+                    peripheralsHide: shell.prefs.peripheralsHide || ""
+                    peripheralsLow: shell.prefNumber("peripheralsLow", VitrailTokens.ranges.peripheralLow.value)
+                    healthSnapshot: healthData.snapshot
+                    healthFailed: shell.barFailedIds
+                    updatesSnapshot: updatesData.snapshot
+                    disksSnapshot: disksData.snapshot
+                    disksIgnore: shell.prefs.disksIgnore || ""
+                    marketSnapshot: marketData.snapshot
+                    marketSymbols: String(shell.prefs.marketSymbols || "")
+                    marketCurrency: String(shell.prefs.marketCurrency || "eur")
+                    containersSnapshot: containersData.snapshot
+                    containersPinned: shell.prefs.containersPinned || ""
+                    visualiserValues: shell.visualiserValues
+                    audioPlaying: shell.audioPlaying
+                    visualizerAccentTint: shell.visualizerAccentTint
+                    userName: shell.userName
+                    systemModes: shell.systemModesList
+                    activeMode: shell.activeMode
+                    activeModeId: shell.activeModeId
+                    activeModeReason: shell.activeModeReason
+                    manualModeId: String(shell.prefs.activeModeManual || "")
                     iconProvider: function (app) {
                         var icon = app && app.icon ? app.icon : ""
                         return icon === "" ? "" : (/^(\/|file:|qrc:)/.test(icon) ? icon : Quickshell.iconPath(icon, true))
@@ -6813,12 +7495,18 @@ ShellRoot {
                     bluetoothPresent: shell.bluetoothPresent
                     micMuted: shell.micMuted
                     airplaneOn: shell.airplaneOn
+                    caffeineOn: shell.caffeineOn
+                    darkOn: VitrailTokens.dark
+                    vpnOn: shell.vpnActive
+                    modeActive: shell.activeModeId !== ""
+                    activeModeName: shell.activeMode ? ModesUI.labelOf(shell.activeMode, shell.t) : ""
                     onQuickToggled: function (key) { shell.toggleQuick(key) }
                     recording: shell.recording
                     onShotRequested: function (mode) { shell.openCapture(mode) }
                     onRecordRequested: shell.prefBool("captureRecordRegion", false)
                         ? shell.openCapture("record") : shell.toggleRecording()
                     mediaStyle: shell.prefs.mediaStyle || "disc"
+                    mediaOptions: shell.mediaOptions
                     mediaPlayers: shell.mprisPlayers
                     mediaIndex: shell.mprisIndex
                     // The panel's widget order, visibility and per-widget
@@ -6826,6 +7514,7 @@ ShellRoot {
                     layoutText: shell.prefs.panelLayout || ""
                     onOpenRequested: shell.openNotifications(notificationLayer.screen)
                     onCloseRequested: shell.notificationsOpen = false
+                    onFocusPlayerRequested: function (entry, ident) { shell.focusMediaPlayer(entry, ident) }
                     onDndToggled: {
                         shell.dnd = !shell.dnd
                         shell.setPref("notificationDnd", shell.dnd ? "true" : "false")
@@ -6839,6 +7528,14 @@ ShellRoot {
                     }
                     onNoteRemoved: function (index) {
                         shell.notes = Notes.remove(shell.notes, index)
+                        shell.setPref("quickNotes", shell.notes)
+                    }
+                    onNoteToggled: function (index) {
+                        shell.notes = Notes.toggleDone(shell.notes, index)
+                        shell.setPref("quickNotes", shell.notes)
+                    }
+                    onCompletedCleared: {
+                        shell.notes = Notes.clearCompleted(shell.notes)
                         shell.setPref("quickNotes", shell.notes)
                     }
                 }
@@ -7584,11 +8281,22 @@ ShellRoot {
 
                     MediaPanel {
                         player: shell.mprisPlayer
-                        style: shell.prefs.mediaStyle || "disc"
+                        style: shell.mediaOptions.style
+                        sliderStyle: shell.mediaOptions.sliderStyle
+                        adaptiveColors: shell.mediaOptions.adaptiveColors
+                        idleMode: shell.mediaOptions.idleMode
+                        showShuffleLoop: shell.mediaOptions.showShuffleLoop
+                        showTime: shell.mediaOptions.showTime
+                        showAppChip: shell.mediaOptions.showAppChip
+                        showArtist: shell.mediaOptions.showArtist
+                        animateArt: shell.mediaOptions.animateArt
+                        marquee: shell.mediaOptions.marquee
+                        bgOpacity: shell.mediaOptions.bgOpacity
                         players: shell.mprisPlayers
                         index: shell.mprisIndex
                         strings: shell.strings
                         onPlayerChosen: function (index) { shell.mprisIndex = index }
+                        onFocusPlayerRequested: function (entry, ident) { shell.focusMediaPlayer(entry, ident) }
                     }
                 }
 
@@ -7617,12 +8325,18 @@ ShellRoot {
                         mediaPlayers: shell.mprisPlayers
                         mediaIndex: shell.mprisIndex
                         mediaStyle: shell.prefs.mediaStyle || "disc"
+                        mediaOptions: shell.mediaOptions
                         timerEngine: focusTimers
+                        calendarEvents: shell.calendarEvents
+                        calendarOptions: shell.calendarOptions
                         dashboardWidgets: shell.prefs.dashboardWidgets || ""
                         panelFor: shell.dashboardPanelFor
                         refreshFor: shell.dashboardRefresh
                         onPlayerChosen: function (index) { shell.mprisIndex = index }
+                        onFocusPlayerRequested: function (entry, ident) { shell.focusMediaPlayer(entry, ident) }
                         onSettingsRequested: shell.openElementSettings("clock")
+                        onCalendarOpenAppRequested: shell.openCalendarApp()
+                        onCalendarSyncRequested: shell.refreshCalendar(true)
                     }
                 }
 

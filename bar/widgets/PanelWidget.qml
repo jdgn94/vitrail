@@ -28,6 +28,19 @@ Item {
     property var mediaPlayer: null
     property var mediaPlayers: []
     property int mediaIndex: 0
+    property var mediaOptions: ({})
+    property bool mediaFramed: false
+    property bool mediaAllowIdleHide: false
+    property string mediaSliderStyle: ""
+    property var mediaAdaptiveColors: null
+    property string mediaIdleMode: ""
+    property var mediaShowShuffleLoop: null
+    property var mediaShowTime: null
+    property var mediaShowAppChip: null
+    property var mediaShowArtist: null
+    property var mediaAnimateArt: null
+    property var mediaMarquee: null
+    property real mediaBgOpacity: -1
 
     // The quick toggles' state.
     property bool wifiOn: false
@@ -36,22 +49,76 @@ Item {
     property bool micMuted: false
     property bool airplaneOn: false
     property bool dnd: false
+    property bool caffeineOn: false
+    property bool darkOn: false
+    property bool vpnOn: false
+    property bool modeActive: false
+    property string activeModeName: ""
+    property bool togglesFramed: false
+    property real togglesBgOpacity: 1.0
+    property var toggleItems: null
+    property int togglesColumns: -1
+    property bool togglesShowLabels: true
 
     // The notes and the capture row.
     property string notes: ""
+    property bool notesFramed: false
+    property real notesBgOpacity: 1.0
+    property int notesVisibleCount: 3
+    property bool notesShowInput: true
+    property bool notesShowCounter: true
+    property string notesStickyTone: "warning"
     property bool recording: false
 
     signal playerChosen(int index)
+    signal focusPlayerRequested(string desktopEntry, string identity)
     signal quickToggled(string key)
     signal shotRequested(string mode)
     signal recordRequested()
     signal noteAdded(string note)
     signal noteRemoved(int index)
+    signal noteToggled(int index)
+    signal completedCleared()
     signal sessionRequested(string key)
 
-    // The player has nothing to say when nothing is playing: the panel leaves
-    // its slot out, like today's fixed widget.
-    visible: root.widgetId !== "media" || root.mediaPlayer !== null
+    function mediaOptBool(overrideVal, key, fallback) {
+        if (overrideVal === true || overrideVal === false)
+            return overrideVal
+        if (root.mediaOptions && (root.mediaOptions[key] === true || root.mediaOptions[key] === false))
+            return root.mediaOptions[key]
+        return fallback
+    }
+
+    readonly property string effectiveMediaStyle: root.style !== ""
+                                                  ? root.style
+                                                  : (root.mediaOptions && root.mediaOptions.style
+                                                     ? String(root.mediaOptions.style) : "disc")
+    readonly property string effectiveMediaSliderStyle: root.mediaSliderStyle !== ""
+                                                        ? root.mediaSliderStyle
+                                                        : (root.mediaOptions && root.mediaOptions.sliderStyle
+                                                           ? String(root.mediaOptions.sliderStyle) : "wave")
+    readonly property bool effectiveMediaAdaptiveColors: root.mediaOptBool(root.mediaAdaptiveColors, "adaptiveColors", false)
+    readonly property string effectiveMediaIdleMode: root.mediaIdleMode !== ""
+                                                     ? root.mediaIdleMode
+                                                     : (root.mediaOptions && root.mediaOptions.idleMode
+                                                        ? String(root.mediaOptions.idleMode) : "show")
+    readonly property bool effectiveMediaShowShuffleLoop: root.mediaOptBool(root.mediaShowShuffleLoop, "showShuffleLoop", true)
+    readonly property bool effectiveMediaShowTime: root.mediaOptBool(root.mediaShowTime, "showTime", true)
+    readonly property bool effectiveMediaShowAppChip: root.mediaOptBool(root.mediaShowAppChip, "showAppChip", true)
+    readonly property bool effectiveMediaShowArtist: root.mediaOptBool(root.mediaShowArtist, "showArtist", true)
+    readonly property bool effectiveMediaAnimateArt: root.mediaOptBool(root.mediaAnimateArt, "animateArt", true)
+    readonly property bool effectiveMediaMarquee: root.mediaOptBool(root.mediaMarquee, "marquee", true)
+    readonly property real effectiveMediaBgOpacity: root.mediaBgOpacity >= 0
+                                                   ? root.mediaBgOpacity
+                                                   : (root.mediaOptions && root.mediaOptions.bgOpacity !== undefined
+                                                      && Number(root.mediaOptions.bgOpacity) >= 0
+                                                      ? Number(root.mediaOptions.bgOpacity) : 1.0)
+
+    // The player has nothing to say when nothing is playing unless framed
+    // with an idle mode other than hide (or idle hide is suppressed).
+    visible: root.widgetId !== "media"
+             || root.mediaPlayer !== null
+             || (root.mediaFramed && (!root.mediaAllowIdleHide || root.effectiveMediaIdleMode !== "hide"))
 
     implicitWidth: loader.implicitWidth
     implicitHeight: loader.implicitHeight
@@ -79,12 +146,27 @@ Item {
             fontFamily: root.fontFamily
             fontWeight: root.fontWeight
             italic: root.italic
-            style: root.style
+            style: root.effectiveMediaStyle
+            sliderStyle: root.effectiveMediaSliderStyle
+            adaptiveColors: root.effectiveMediaAdaptiveColors
+            idleMode: root.effectiveMediaIdleMode
+            showShuffleLoop: root.effectiveMediaShowShuffleLoop
+            showTime: root.effectiveMediaShowTime
+            showAppChip: root.effectiveMediaShowAppChip
+            showArtist: root.effectiveMediaShowArtist
+            animateArt: root.effectiveMediaAnimateArt
+            marquee: root.effectiveMediaMarquee
+            bgOpacity: root.effectiveMediaBgOpacity
+            framed: root.mediaFramed
+            allowIdleHide: root.mediaAllowIdleHide
             player: root.mediaPlayer
             players: root.mediaPlayers
             index: root.mediaIndex
             strings: root.strings
             onPlayerChosen: function (index) { root.playerChosen(index) }
+            onFocusPlayerRequested: function (desktopEntry, identity) {
+                root.focusPlayerRequested(desktopEntry, identity)
+            }
         }
     }
 
@@ -95,15 +177,27 @@ Item {
             width: loader.width
             height: loader.height
             size: root.size
+            style: root.style
             fontFamily: root.fontFamily
             fontWeight: root.fontWeight
             italic: root.italic
+            strings: root.strings
             wifiOn: root.wifiOn
             bluetoothOn: root.bluetoothOn
             bluetoothPresent: root.bluetoothPresent
             micMuted: root.micMuted
             airplaneOn: root.airplaneOn
             dnd: root.dnd
+            caffeineOn: root.caffeineOn
+            darkOn: root.darkOn
+            vpnOn: root.vpnOn
+            modeActive: root.modeActive
+            activeModeName: root.activeModeName
+            framed: root.togglesFramed
+            bgOpacity: root.togglesBgOpacity
+            items: root.toggleItems
+            columns: root.togglesColumns
+            showLabels: root.togglesShowLabels
             onToggled: function (key) { root.quickToggled(key) }
         }
     }
@@ -134,8 +228,16 @@ Item {
             italic: root.italic
             strings: root.strings
             text: root.notes
+            framed: root.notesFramed
+            bgOpacity: root.notesBgOpacity
+            visibleCount: root.notesVisibleCount
+            showInput: root.notesShowInput
+            showCounter: root.notesShowCounter
+            stickyTone: root.notesStickyTone
             onNoteAdded: function (note) { root.noteAdded(note) }
             onNoteRemoved: function (index) { root.noteRemoved(index) }
+            onNoteToggled: function (index) { root.noteToggled(index) }
+            onCompletedCleared: root.completedCleared()
         }
     }
 

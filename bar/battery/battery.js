@@ -204,3 +204,98 @@ function detailText(device, strings) {
         parts.push(time)
     return parts.join(" · ")
 }
+
+// Unified device list for the desktop/lockscreen/AOD `devices` widget:
+// optionally prepends the system battery when present, then appends every
+// watched peripheral.
+function combineDevices(mainBattery, peripheralsSnapshot, hideText, showMain, strings) {
+    var out = []
+    if (showMain !== false && mainBattery && mainBattery.present) {
+        out.push({
+            id: "main-battery",
+            name: translated(strings, "devices.mainBattery"),
+            kind: "laptop",
+            icon: "computer",
+            percentage: percentage(mainBattery),
+            state: String(mainBattery.state || "unknown"),
+            timeToEmpty: Number(mainBattery.timeToEmpty || 0),
+            isMain: true
+        })
+    }
+    var watched = watchedDevices(peripheralsSnapshot, hideText)
+    for (var i = 0; i < watched.length; i++) {
+        var d = watched[i]
+        var devKind = kind(d.kind)
+        out.push({
+            id: "dev-" + i + "-" + devKind,
+            name: String(d.name || ""),
+            kind: devKind,
+            icon: kindGlyph(d.kind),
+            percentage: percentage(d),
+            state: String(d.state || "unknown"),
+            timeToEmpty: Number(d.timeToEmpty || 0),
+            isMain: false
+        })
+    }
+    return out
+}
+
+// Realistic sample devices for Studio `previewSample` when no real devices are connected.
+function sampleDevices(strings) {
+    return [
+        {
+            id: "main-battery",
+            name: translated(strings, "devices.mainBattery"),
+            kind: "laptop",
+            icon: "computer",
+            percentage: 82,
+            state: "discharging",
+            timeToEmpty: 270,
+            isMain: true
+        },
+        {
+            id: "dev-0-mouse",
+            name: "MX Master 3S",
+            kind: "mouse",
+            icon: "mouse",
+            percentage: 64,
+            state: "discharging",
+            timeToEmpty: 0,
+            isMain: false
+        },
+        {
+            id: "dev-1-headphones",
+            name: "WH-1000XM5",
+            kind: "headphones",
+            icon: "headphones",
+            percentage: 92,
+            state: "charging",
+            timeToEmpty: 0,
+            isMain: false
+        },
+        {
+            id: "dev-2-gamepad",
+            name: "Controller",
+            kind: "gamepad",
+            icon: "sports_esports",
+            percentage: 18,
+            state: "discharging",
+            timeToEmpty: 0,
+            isMain: false
+        }
+    ]
+}
+
+// Visual tone for a device battery ring or bar.
+function ringTone(device, low) {
+    if (!device)
+        return "info"
+    var pct = percentage(device)
+    if (pct !== null && pct < Number(low || 20) && device.state !== "charging")
+        return "error"
+    if (device.state === "charging" || (pct !== null && pct >= 70))
+        return "primary"
+    if (pct !== null && pct < 35)
+        return "warning"
+    return "info"
+}

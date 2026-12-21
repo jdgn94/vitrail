@@ -45,7 +45,7 @@ Item {
             var ctx = getContext("2d")
             ctx.reset()
             var points = root.values
-            if (!Array.isArray(points) || points.length < 2)
+            if (!points || typeof points.length !== "number" || points.length < 2)
                 return
             var min = Infinity
             var max = -Infinity

@@ -33,6 +33,8 @@ Item {
     // The state of vitrail/weather.py and vitrail/resources.py; {} is empty.
     property var weather: ({})
     property var resources: ({})
+    property var calendarEvents: []
+    property var calendarOptions: ({})
     // The widget keys the popup shows, in order (DashboardPopout forwards
     // `dashboardWidgets`; empty shows all five in the built-in order).
     property string dashboardWidgets: ""
@@ -53,6 +55,8 @@ Item {
 
     signal playerChosen(int index)
     signal settingsRequested()
+    signal calendarOpenAppRequested()
+    signal calendarSyncRequested()
 
     // The dashboard's own pages, in their built-in order. Every other key is a
     // bar element with a popup body, which the host hands over in `panelFor`.
@@ -263,8 +267,16 @@ Item {
                         language: root.language
                         size: "md"
                         todayText: root.t("clock.today")
+                        strings: root.strings
+                        events: root.calendarEvents
+                        firstDay: (root.calendarOptions && root.calendarOptions.firstDay) || "monday"
+                        showWeekNumbers: !!(root.calendarOptions && root.calendarOptions.weekNumbers)
+                        showEvents: true
+                        framed: false
                         onPageRequested: function (step) { root.page(step) }
                         onTodayRequested: root.shown = new Date()
+                        onOpenAppRequested: root.calendarOpenAppRequested()
+                        onSyncRequested: root.calendarSyncRequested()
                     }
                 }
 
@@ -279,10 +291,12 @@ Item {
                         id: weatherWidget
 
                         anchors.fill: parent
+                        now: root.now
                         weather: root.weather
                         strings: root.strings
                         language: root.language
                         size: "md"
+                        framed: false
                     }
                 }
 
@@ -300,6 +314,7 @@ Item {
                         readings: root.resources
                         strings: root.strings
                         size: "md"
+                        framed: false
                     }
                 }
 

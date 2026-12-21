@@ -3,6 +3,7 @@ import QtTest
 import "../../bar/kit"
 import "../../bar/kit/base"
 import "../../bar/market"
+import "../../bar/widgets"
 import "../../bar/market/market.js" as Market
 
 // The market element: the price formatting, the day's change (its arrow, its
@@ -32,7 +33,9 @@ TestCase {
         "bar.market.source": "Prices from CoinGecko over the internet.",
         "bar.market.error": "Could not update the prices (%1).",
         "bar.market.notFound": "No price",
-        "bar.market.noSymbols": "No symbols chosen."
+        "bar.market.noSymbols": "No symbols chosen.",
+        "panel.widget.market": "Markets",
+        "market.widget.empty": "No symbols configured."
     })
 
     readonly property var bitcoin: ({
@@ -77,6 +80,16 @@ TestCase {
 
         MarketPanel {
             width: 400
+            strings: testCase.strings
+            symbols: '["bitcoin","ethereum"]'
+            currency: "eur"
+        }
+    }
+
+    Component {
+        id: desktopMarketComponent
+
+        DesktopMarket {
             strings: testCase.strings
             symbols: '["bitcoin","ethereum"]'
             currency: "eur"
@@ -290,5 +303,91 @@ TestCase {
         panel.symbols = "[]"
         panel.snapshot = { currency: "eur", prices: [], fetchedAt: null }
         compare(descendants(panel, "noSymbols")[0].visible, true)
+    }
+
+    function test_sample_symbols_sample_snapshot_and_sequence_hardening() {
+        compare(Market.sampleSymbols(), '["bitcoin","ethereum","solana"]')
+
+        var sample = Market.sampleSnapshot("USD")
+        compare(sample.currency, "usd")
+        compare(sample.cached, false)
+        compare(sample.error, null)
+        verify(sample.fetchedAt > 0)
+        compare(sample.prices.length, 3)
+        compare(sample.prices[0].id, "bitcoin")
+        compare(sample.prices[1].id, "ethereum")
+        compare(sample.prices[2].id, "solana")
+
+        // QML QVariantList sequence-like wrapper (non-Array with numeric length)
+        var seq = { 0: bitcoin, 1: ethereum, length: 2 }
+        var list = Market.priceList({ prices: seq })
+        compare(list.length, 2)
+        compare(list[0].id, "bitcoin")
+        compare(list[1].id, "ethereum")
+    }
+
+    function test_desktop_market_styles_sample_empty_and_signals() {
+        var widget = make(desktopMarketComponent)
+        widget.snapshot = ({ currency: "eur", prices: [] })
+        widget.symbols = "[]"
+        widget.previewSample = false
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopMarketEmpty").visible)
+
+        // Preview sample falls back to 3 sample coins when live prices are empty
+        widget.previewSample = true
+        waitForRendering(widget)
+        verify(!findChild(widget, "desktopMarketEmpty").visible)
+        verify(findChild(widget, "desktopMarketList").visible)
+        verify(findChild(widget, "desktopMarketRow-bitcoin") !== null)
+        verify(findChild(widget, "desktopMarketRow-ethereum") !== null)
+        verify(findChild(widget, "desktopMarketRow-solana") !== null)
+
+        // Live snapshot + signals
+        widget.previewSample = false
+        widget.symbols = '["bitcoin","ethereum"]'
+        widget.snapshot = snapshot
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopMarketRow-bitcoin") !== null)
+        verify(findChild(widget, "desktopMarketRow-solana") === null)
+        compare(descendants(widget, "sparkline").length, 2)
+
+        refreshSpy.target = widget; refreshSpy.clear()
+        currencySpy.target = widget; currencySpy.clear()
+
+        var refreshBtn = findChild(widget, "desktopMarketRefresh")
+        verify(refreshBtn !== null && refreshBtn.visible)
+        refreshBtn.clicked()
+        compare(refreshSpy.count, 1)
+
+        var currencyBtn = findChild(widget, "desktopMarketCurrency")
+        verify(currencyBtn !== null && currencyBtn.visible)
+        mouseClick(currencyBtn, currencyBtn.width / 2, currencyBtn.height / 2)
+        compare(currencySpy.count, 1)
+        compare(currencySpy.signalArguments[0][0], "usd")
+
+        // Toggles hide sparklines & changes
+        widget.showSparkline = false
+        widget.showChange = false
+        waitForRendering(widget)
+        var sparks = descendants(widget, "sparkline")
+        for (var i = 0; i < sparks.length; i++)
+            verify(!sparks[i].visible)
+
+        // Cards style
+        widget.showSparkline = true
+        widget.showChange = true
+        widget.variant = "cards"
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopMarketCards").visible)
+        verify(findChild(widget, "desktopMarketCard-bitcoin") !== null)
+        verify(findChild(widget, "desktopMarketCard-ethereum") !== null)
+
+        // Ticker style
+        widget.variant = "ticker"
+        waitForRendering(widget)
+        verify(findChild(widget, "desktopMarketTicker").visible)
+        verify(findChild(widget, "desktopMarketTickerItem-bitcoin") !== null)
+        verify(findChild(widget, "desktopMarketTickerItem-ethereum") !== null)
     }
 }

@@ -232,7 +232,9 @@ scheme and are ignored.
 
 The six designs from the roadmap (`white`, `black`, `oreo`, `minimal-v5`,
 `simplify-dot-2`, `outlier`) are waiting for their source archives and a
-licence check; `outlier` is the special case that must not tint (it keeps its
+licence check, except `simplify-dot-2`: that design is covered by the original
+Vitrail Dot pack (`VitrailDot-Light` / `VitrailDot-Dark`, drawn from scratch and
+bundled under `assets/cursors/`). `outlier` is the special case that must not tint (it keeps its
 own two colours, switches light/dark and gets a contrast ring).
 
 ## The busy cursor

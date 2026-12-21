@@ -138,13 +138,17 @@ Item {
 
     function startPomodoro() {
         root.claim()
-        root.pomodoro = Timers.start(root.pomodoro, Date.now())
+        var moment = Date.now()
+        root.now = moment
+        root.pomodoro = Timers.start(root.pomodoro, moment)
         root.persistState()
     }
 
     function pausePomodoro() {
         root.claim()
-        root.pomodoro = Timers.pause(root.pomodoro, Date.now())
+        var moment = Date.now()
+        root.now = moment
+        root.pomodoro = Timers.pause(root.pomodoro, moment)
         root.persistState()
     }
 
@@ -171,19 +175,25 @@ Item {
         root.claim()
         if (minutes !== undefined)
             root.setTimerMinutes(minutes)
-        root.timer = Timers.start(Timers.timer(root.timerMinutes), Date.now())
+        var moment = Date.now()
+        root.now = moment
+        root.timer = Timers.start(Timers.timer(root.timerMinutes), moment)
         root.persistState()
     }
 
     function resumeTimer() {
         root.claim()
-        root.timer = Timers.start(root.timer, Date.now())
+        var moment = Date.now()
+        root.now = moment
+        root.timer = Timers.start(root.timer, moment)
         root.persistState()
     }
 
     function pauseTimer() {
         root.claim()
-        root.timer = Timers.pause(root.timer, Date.now())
+        var moment = Date.now()
+        root.now = moment
+        root.timer = Timers.pause(root.timer, moment)
         root.persistState()
     }
 

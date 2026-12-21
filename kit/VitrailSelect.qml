@@ -337,6 +337,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             width: chevron.x - x - VitrailTokens.gap("xs")
             elide: Text.ElideRight
+            family: root.currentOption && root.currentOption.fontFamily ? root.currentOption.fontFamily : ""
             color: root.ink
             // Under a resting label the value waits for the label to rise.
             opacity: root.hasLabel ? root.labelLift : 1
@@ -461,6 +462,7 @@ FocusScope {
                     VitrailText {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
+                        family: row.modelData.fontFamily ? row.modelData.fontFamily : ""
                         color: row.chosen ? root.accent : root.ink
                         font.weight: row.chosen ? Font.DemiBold : Font.Normal
                         text: row.modelData.label

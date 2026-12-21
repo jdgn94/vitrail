@@ -99,12 +99,26 @@ var WEIGHTS = ["regular", "medium", "bold"]
 
 var SCALE_MIN = 0.5
 var SCALE_MAX = 2.5
+var MAX_IMAGE_INSTANCES = 8
 var WIDGET_MIN_W = 80
 var WIDGET_MAX_W = 960
 var WIDGET_MIN_H = 60
 var WIDGET_MAX_H = 720
+var VISUALIZER_MIN_W = 80
+var VISUALIZER_MAX_W = 3840
+var VISUALIZER_MIN_H = 36
+var VISUALIZER_MAX_H = 2160
+var VISUALIZER_PLACEMENTS = ["free", "bottom", "top", "left", "right", "topBottom", "leftRight", "allEdges"]
+var VISUALIZER_COLOR_MODES = ["frame", "theme", "gradient"]
 var ANALOG_BACKGROUNDS = ["none", "circle", "filled", "squircle", "cookie", "clover", "flower", "sunny", "gem"]
 var ANALOG_HANDS = ["classic", "material", "needle", "lollipop", "minimal"]
+var MEDIA_SLIDER_STYLES = ["wave", "bar", "bars", "dots", "glow", "oneui"]
+var MEDIA_IDLE_MODES = ["show", "compact", "hide"]
+var NOTES_TONES = ["primary", "info", "warning"]
+var TOGGLE_ITEMS = ["wifi", "bluetooth", "mic", "airplane", "dnd", "caffeine", "dark", "vpn", "modes"]
+var CALENDAR_FIRST_DAYS = ["monday", "sunday"]
+var RESOURCE_METRICS = ["cpu", "memory", "gpu", "network", "disk"]
+var IMAGE_FIT_MODES = ["cover", "contain"]
 
 function objectOf(value) {
     return value && typeof value === "object" && !Array.isArray(value) ? value : null
@@ -551,8 +565,26 @@ function cleanSetting(entry, widget) {
     var sizes = widget.sizes || []
     var styles = widget.styles || []
     var size = sizes.indexOf(value.size) >= 0 ? value.size : Registry.defaultSize(widget)
-    var style = typeof value.style === "string"
-                && (value.style === "" || styles.indexOf(value.style) >= 0) ? value.style : ""
+    var rawStyle = typeof value.style === "string" ? value.style : ""
+    if (widget.id === "weather") {
+        if (rawStyle === "full")
+            rawStyle = "forecast"
+        else if (rawStyle === "compact")
+            rawStyle = "card"
+    }
+    if (widget.id === "resources") {
+        if (rawStyle === "full")
+            rawStyle = "bars"
+        else if (rawStyle === "compact")
+            rawStyle = "pills"
+    }
+    if (isImageId(widget.id)) {
+        if (rawStyle === "frame")
+            rawStyle = "polaroid"
+        else if (rawStyle === "cover" || rawStyle === "contain")
+            rawStyle = "rounded"
+    }
+    var style = (rawStyle === "" || styles.indexOf(rawStyle) >= 0) ? rawStyle : ""
     return { size: size, style: style,
              font: cleanFont(value.font),
              weight: cleanWeight(value.weight),
@@ -701,7 +733,50 @@ function cleanOptionalBool(value) {
     return null
 }
 
+function cleanOptionalAngle(value) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean")
+        return 0
+    var number = Number(value)
+    if (!isFinite(number))
+        return 0
+    var deg = Math.round(number) % 360
+    if (deg < 0)
+        deg += 360
+    return deg === 0 ? 0 : deg
+}
+
+function cleanOptionalInt(value, minVal, maxVal) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean")
+        return -1
+    var number = Number(value)
+    if (!isFinite(number) || number < 0)
+        return -1
+    return Math.round(Math.max(minVal, Math.min(maxVal, number)))
+}
+
+function cleanOptionalStringList(value, allowed) {
+    var isList = Array.isArray(value)
+                 || (value !== null && value !== undefined && typeof value === "object" && typeof value.length === "number")
+    if (!isList || value.length === 0)
+        return null
+    var out = []
+    for (var i = 0; i < value.length; i++) {
+        var item = typeof value[i] === "string" ? value[i].trim() : ""
+        if (item !== "" && allowed.indexOf(item) >= 0 && out.indexOf(item) < 0)
+            out.push(item)
+    }
+    return out.length > 0 ? out : null
+}
+
+function cleanOptionalDisplayName(value) {
+    if (typeof value !== "string")
+        return ""
+    return value.trim().slice(0, 40)
+}
+
 function hasClockOverrides(entry) {
+    if (entry.id === "media" || entry.id === "notes" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
     return entry.id === "clock"
            || has(entry, "analogBg")
            || has(entry, "analogHands")
@@ -709,6 +784,376 @@ function hasClockOverrides(entry) {
            || has(entry, "edgeMargin")
            || has(entry, "showDate")
            || has(entry, "showSeconds")
+}
+
+function hasMediaOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "notes" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "media"
+           || has(entry, "sliderStyle")
+           || has(entry, "adaptiveColors")
+           || has(entry, "idleMode")
+           || has(entry, "showShuffleLoop")
+           || has(entry, "showTime")
+           || has(entry, "showAppChip")
+           || has(entry, "showArtist")
+           || has(entry, "animateArt")
+           || has(entry, "marquee")
+           || has(entry, "bgOpacity")
+}
+
+function hasNotesOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "notes"
+           || has(entry, "visibleCount")
+           || has(entry, "showInput")
+           || has(entry, "showCounter")
+           || has(entry, "stickyTone")
+}
+
+function hasFocusOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "pomodoro"
+           || entry.id === "timer"
+           || has(entry, "showPhase")
+           || has(entry, "showPresets")
+}
+
+function hasTogglesOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "toggles"
+           || has(entry, "toggleItems")
+           || has(entry, "columns")
+           || has(entry, "showLabels")
+}
+
+function hasCalendarOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "calendar"
+           || has(entry, "firstDay")
+           || has(entry, "showWeekNumbers")
+           || has(entry, "showEvents")
+}
+
+function hasModesOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "modes"
+           || has(entry, "showReason")
+           || has(entry, "showCaptions")
+}
+
+function hasGreetingOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "greeting"
+           || has(entry, "displayName")
+           || has(entry, "showSummary")
+           || has(entry, "showStreak")
+           || has(entry, "showWeekDots")
+}
+
+function hasCountdownOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "countdown"
+           || has(entry, "showHours")
+           || has(entry, "showProgress")
+}
+
+function hasWorldClockOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "worldclock"
+           || has(entry, "showDifference")
+           || has(entry, "showDayNight")
+}
+
+function hasWeatherOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "weather"
+           || has(entry, "adaptiveBackdrop")
+           || has(entry, "showDetails")
+}
+
+function hasResourcesOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "resources"
+           || has(entry, "resourceMetrics")
+           || has(entry, "showHardware")
+}
+
+function hasDevicesOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "devices"
+           || has(entry, "showMain")
+           || has(entry, "showDetails")
+}
+
+function hasHealthOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "health"
+           || has(entry, "showUpdates")
+           || has(entry, "showUptime")
+           || has(entry, "showProblems")
+}
+
+function hasNetUsageOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
+            || entry.id === "health" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "netusage"
+           || has(entry, "showInterface")
+           || has(entry, "showToday")
+           || has(entry, "showVpn")
+}
+
+function hasDisksOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
+            || entry.id === "health" || entry.id === "netusage" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "disks"
+           || has(entry, "showRoot")
+           || has(entry, "showUnmounted")
+           || has(entry, "showActions")
+}
+
+function hasMarketOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
+            || entry.id === "health" || entry.id === "netusage" || entry.id === "disks"
+            || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "market"
+           || has(entry, "showSparkline")
+           || has(entry, "showChange")
+}
+
+function hasContainersOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
+            || entry.id === "health" || entry.id === "netusage" || entry.id === "disks"
+            || entry.id === "market" || isImageId(entry.id) || entry.id === "visualizer")
+        return false
+    return entry.id === "containers"
+           || has(entry, "runningOnly")
+           || has(entry, "showActions")
+}
+
+function hasImageOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
+            || entry.id === "health" || entry.id === "netusage" || entry.id === "disks"
+            || entry.id === "market" || entry.id === "containers" || entry.id === "visualizer")
+        return false
+    return isImageId(entry.id)
+           || has(entry, "photoPath")
+           || has(entry, "fitMode")
+           || has(entry, "rotationSeconds")
+           || has(entry, "caption")
+}
+
+function hasVisualizerOverrides(entry) {
+    if (entry.id !== "visualizer")
+        return false
+    return true
+}
+
+function applyClockOverrides(target, source) {
+    target.analogBg = cleanOptionalEnum(source.analogBg, ANALOG_BACKGROUNDS)
+    target.analogHands = cleanOptionalEnum(source.analogHands, ANALOG_HANDS)
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.edgeMargin = cleanOptionalUnit(source.edgeMargin)
+    target.showDate = cleanOptionalBool(source.showDate)
+    target.showSeconds = cleanOptionalBool(source.showSeconds)
+}
+
+function applyMediaOverrides(target, source) {
+    target.sliderStyle = cleanOptionalEnum(source.sliderStyle, MEDIA_SLIDER_STYLES)
+    target.adaptiveColors = cleanOptionalBool(source.adaptiveColors)
+    target.idleMode = cleanOptionalEnum(source.idleMode, MEDIA_IDLE_MODES)
+    target.showShuffleLoop = cleanOptionalBool(source.showShuffleLoop)
+    target.showTime = cleanOptionalBool(source.showTime)
+    target.showAppChip = cleanOptionalBool(source.showAppChip)
+    target.showArtist = cleanOptionalBool(source.showArtist)
+    target.animateArt = cleanOptionalBool(source.animateArt)
+    target.marquee = cleanOptionalBool(source.marquee)
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+}
+
+function applyNotesOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.visibleCount = cleanOptionalInt(source.visibleCount, 1, 10)
+    target.showInput = cleanOptionalBool(source.showInput)
+    target.showCounter = cleanOptionalBool(source.showCounter)
+    target.stickyTone = cleanOptionalEnum(source.stickyTone, NOTES_TONES)
+}
+
+function applyFocusOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showPhase = cleanOptionalBool(source.showPhase)
+    target.showPresets = cleanOptionalBool(source.showPresets)
+}
+
+function applyTogglesOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.toggleItems = cleanOptionalStringList(source.toggleItems, TOGGLE_ITEMS)
+    target.columns = cleanOptionalInt(source.columns, 2, 4)
+    target.showLabels = cleanOptionalBool(source.showLabels)
+}
+
+function applyCalendarOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.firstDay = cleanOptionalEnum(source.firstDay, CALENDAR_FIRST_DAYS)
+    target.showWeekNumbers = cleanOptionalBool(source.showWeekNumbers)
+    target.showEvents = cleanOptionalBool(source.showEvents)
+}
+
+function applyModesOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.columns = cleanOptionalInt(source.columns, 2, 3)
+    target.showReason = cleanOptionalBool(source.showReason)
+    target.showCaptions = cleanOptionalBool(source.showCaptions)
+}
+
+function applyGreetingOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.displayName = cleanOptionalDisplayName(source.displayName)
+    target.showSummary = cleanOptionalBool(source.showSummary)
+    target.showStreak = cleanOptionalBool(source.showStreak)
+    target.showWeekDots = cleanOptionalBool(source.showWeekDots)
+}
+
+function applyCountdownOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showHours = cleanOptionalBool(source.showHours)
+    target.showProgress = cleanOptionalBool(source.showProgress)
+    target.showDate = cleanOptionalBool(source.showDate)
+}
+
+function applyWorldClockOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showDifference = cleanOptionalBool(source.showDifference)
+    target.showDayNight = cleanOptionalBool(source.showDayNight)
+    target.showSeconds = cleanOptionalBool(source.showSeconds)
+}
+
+function applyWeatherOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.adaptiveBackdrop = cleanOptionalBool(source.adaptiveBackdrop)
+    target.showDetails = cleanOptionalBool(source.showDetails)
+}
+
+function applyResourcesOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.resourceMetrics = cleanOptionalStringList(source.resourceMetrics, RESOURCE_METRICS)
+    target.showHardware = cleanOptionalBool(source.showHardware)
+}
+
+function applyDevicesOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showMain = cleanOptionalBool(source.showMain)
+    target.showDetails = cleanOptionalBool(source.showDetails)
+}
+
+function applyHealthOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showUpdates = cleanOptionalBool(source.showUpdates)
+    target.showUptime = cleanOptionalBool(source.showUptime)
+    target.showProblems = cleanOptionalBool(source.showProblems)
+}
+
+function applyNetUsageOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showInterface = cleanOptionalBool(source.showInterface)
+    target.showToday = cleanOptionalBool(source.showToday)
+    target.showVpn = cleanOptionalBool(source.showVpn)
+}
+
+function applyDisksOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showRoot = cleanOptionalBool(source.showRoot)
+    target.showUnmounted = cleanOptionalBool(source.showUnmounted)
+    target.showActions = cleanOptionalBool(source.showActions)
+}
+
+function applyMarketOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showSparkline = cleanOptionalBool(source.showSparkline)
+    target.showChange = cleanOptionalBool(source.showChange)
+}
+
+function applyContainersOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.runningOnly = cleanOptionalBool(source.runningOnly)
+    target.showActions = cleanOptionalBool(source.showActions)
+}
+
+function applyImageOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.photoPath = typeof source.photoPath === "string" ? source.photoPath.trim().slice(0, 512) : ""
+    target.fitMode = cleanOptionalEnum(source.fitMode, IMAGE_FIT_MODES)
+    target.rotationSeconds = cleanOptionalInt(source.rotationSeconds, 0, 86400)
+    target.caption = typeof source.caption === "string" ? source.caption.trim().slice(0, 80) : ""
+}
+
+function applyVisualizerOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.rotation = cleanOptionalAngle(source.rotation)
+    target.adaptiveTint = cleanOptionalBool(source.adaptiveTint)
+    target.hideOnSilence = cleanOptionalBool(source.hideOnSilence)
+    target.placement = cleanOptionalEnum(source.placement, VISUALIZER_PLACEMENTS)
+    target.colorMode = cleanOptionalEnum(source.colorMode, VISUALIZER_COLOR_MODES)
 }
 
 // A widget with its id, point and validated size/style, in a stable shape.
@@ -720,7 +1165,7 @@ function cleanDesktopWidget(entry, surface) {
     if (!widget)
         return null
     var setting = cleanSetting(value, widget)
-    var out = { id: widget.id,
+    var out = { id: isImageId(value.id) ? value.id : widget.id,
                 x: coordinate(value.x, 0.5),
                 y: coordinate(value.y, 0.5),
                 size: setting.size,
@@ -729,34 +1174,74 @@ function cleanDesktopWidget(entry, surface) {
                 font: setting.font,
                 weight: setting.weight,
                 italic: setting.italic }
-    if (hasClockOverrides(value)) {
-        out.analogBg = cleanOptionalEnum(value.analogBg, ANALOG_BACKGROUNDS)
-        out.analogHands = cleanOptionalEnum(value.analogHands, ANALOG_HANDS)
-        out.bgOpacity = cleanOptionalUnit(value.bgOpacity)
-        out.edgeMargin = cleanOptionalUnit(value.edgeMargin)
-        out.showDate = cleanOptionalBool(value.showDate)
-        out.showSeconds = cleanOptionalBool(value.showSeconds)
-    }
-    var w = cleanDimension(value.w, WIDGET_MIN_W, WIDGET_MAX_W)
+    if (hasClockOverrides(value))
+        applyClockOverrides(out, value)
+    if (hasMediaOverrides(value))
+        applyMediaOverrides(out, value)
+    if (hasNotesOverrides(value))
+        applyNotesOverrides(out, value)
+    if (hasFocusOverrides(value))
+        applyFocusOverrides(out, value)
+    if (hasTogglesOverrides(value))
+        applyTogglesOverrides(out, value)
+    if (hasCalendarOverrides(value))
+        applyCalendarOverrides(out, value)
+    if (hasModesOverrides(value))
+        applyModesOverrides(out, value)
+    if (hasGreetingOverrides(value))
+        applyGreetingOverrides(out, value)
+    if (hasCountdownOverrides(value))
+        applyCountdownOverrides(out, value)
+    if (hasWorldClockOverrides(value))
+        applyWorldClockOverrides(out, value)
+    if (hasWeatherOverrides(value))
+        applyWeatherOverrides(out, value)
+    if (hasResourcesOverrides(value))
+        applyResourcesOverrides(out, value)
+    if (hasDevicesOverrides(value))
+        applyDevicesOverrides(out, value)
+    if (hasHealthOverrides(value))
+        applyHealthOverrides(out, value)
+    if (hasNetUsageOverrides(value))
+        applyNetUsageOverrides(out, value)
+    if (hasDisksOverrides(value))
+        applyDisksOverrides(out, value)
+    if (hasMarketOverrides(value))
+        applyMarketOverrides(out, value)
+    if (hasContainersOverrides(value))
+        applyContainersOverrides(out, value)
+    if (hasImageOverrides(value))
+        applyImageOverrides(out, value)
+    if (hasVisualizerOverrides(value))
+        applyVisualizerOverrides(out, value)
+    var isVis = out.id === "visualizer"
+    var w = cleanDimension(value.w, isVis ? VISUALIZER_MIN_W : WIDGET_MIN_W, isVis ? VISUALIZER_MAX_W : WIDGET_MAX_W)
     if (w > 0)
         out.w = w
-    var h = cleanDimension(value.h, WIDGET_MIN_H, WIDGET_MAX_H)
+    var h = cleanDimension(value.h, isVis ? VISUALIZER_MIN_H : WIDGET_MIN_H, isVis ? VISUALIZER_MAX_H : WIDGET_MAX_H)
     if (h > 0)
         out.h = h
     return out
 }
 
 // One widget per id, in document order; unknown ids and duplicates drop.
+// Photo frames (`image`, `image-2`, …) may appear up to MAX_IMAGE_INSTANCES.
 function cleanDesktopWidgets(list, surface) {
     var target = surface || "desktop"
     var out = []
     var seen = {}
+    var imageCount = 0
     if (!Array.isArray(list))
         return out
     for (var i = 0; i < list.length; i++) {
         var widget = cleanDesktopWidget(list[i], target)
         if (!widget || seen[widget.id])
             continue
+        if (isImageId(widget.id)) {
+            if (imageCount >= MAX_IMAGE_INSTANCES)
+                continue
+            imageCount++
+        }
         seen[widget.id] = true
         out.push(widget)
     }
@@ -776,18 +1261,51 @@ function copyDesktopWidgets(list) {
                      scale: cleanScale(widget.scale, widget.size),
                      style: widget.style,
                      font: widget.font, weight: widget.weight, italic: widget.italic }
-        if (hasClockOverrides(widget)) {
-            copy.analogBg = cleanOptionalEnum(widget.analogBg, ANALOG_BACKGROUNDS)
-            copy.analogHands = cleanOptionalEnum(widget.analogHands, ANALOG_HANDS)
-            copy.bgOpacity = cleanOptionalUnit(widget.bgOpacity)
-            copy.edgeMargin = cleanOptionalUnit(widget.edgeMargin)
-            copy.showDate = cleanOptionalBool(widget.showDate)
-            copy.showSeconds = cleanOptionalBool(widget.showSeconds)
-        }
-        var w = cleanDimension(widget.w, WIDGET_MIN_W, WIDGET_MAX_W)
+        if (hasClockOverrides(widget))
+            applyClockOverrides(copy, widget)
+        if (hasMediaOverrides(widget))
+            applyMediaOverrides(copy, widget)
+        if (hasNotesOverrides(widget))
+            applyNotesOverrides(copy, widget)
+        if (hasFocusOverrides(widget))
+            applyFocusOverrides(copy, widget)
+        if (hasTogglesOverrides(widget))
+            applyTogglesOverrides(copy, widget)
+        if (hasCalendarOverrides(widget))
+            applyCalendarOverrides(copy, widget)
+        if (hasModesOverrides(widget))
+            applyModesOverrides(copy, widget)
+        if (hasGreetingOverrides(widget))
+            applyGreetingOverrides(copy, widget)
+        if (hasCountdownOverrides(widget))
+            applyCountdownOverrides(copy, widget)
+        if (hasWorldClockOverrides(widget))
+            applyWorldClockOverrides(copy, widget)
+        if (hasWeatherOverrides(widget))
+            applyWeatherOverrides(copy, widget)
+        if (hasResourcesOverrides(widget))
+            applyResourcesOverrides(copy, widget)
+        if (hasDevicesOverrides(widget))
+            applyDevicesOverrides(copy, widget)
+        if (hasHealthOverrides(widget))
+            applyHealthOverrides(copy, widget)
+        if (hasNetUsageOverrides(widget))
+            applyNetUsageOverrides(copy, widget)
+        if (hasDisksOverrides(widget))
+            applyDisksOverrides(copy, widget)
+        if (hasMarketOverrides(widget))
+            applyMarketOverrides(copy, widget)
+        if (hasContainersOverrides(widget))
+            applyContainersOverrides(copy, widget)
+        if (hasImageOverrides(widget))
+            applyImageOverrides(copy, widget)
+        if (hasVisualizerOverrides(widget))
+            applyVisualizerOverrides(copy, widget)
+        var isVis = copy.id === "visualizer"
+        var w = cleanDimension(widget.w, isVis ? VISUALIZER_MIN_W : WIDGET_MIN_W, isVis ? VISUALIZER_MAX_W : WIDGET_MAX_W)
         if (w > 0)
             copy.w = w
-        var h = cleanDimension(widget.h, WIDGET_MIN_H, WIDGET_MAX_H)
+        var h = cleanDimension(widget.h, isVis ? VISUALIZER_MIN_H : WIDGET_MIN_H, isVis ? VISUALIZER_MAX_H : WIDGET_MAX_H)
         if (h > 0)
             copy.h = h
         out.push(copy)
@@ -832,20 +1350,75 @@ function desktopCount(textOrDoc, sync, surface) {
     return total
 }
 
+function isImageId(id) {
+    return Registry.isImage(id)
+}
+
+function nextImageId(widgets) {
+    var taken = {}
+    var count = 0
+    var list = Array.isArray(widgets) ? widgets : []
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] && isImageId(list[i].id)) {
+            if (!taken[list[i].id]) {
+                taken[list[i].id] = true
+                count++
+            }
+        }
+    }
+    if (count >= MAX_IMAGE_INSTANCES)
+        return ""
+    if (!taken.image)
+        return "image"
+    for (var n = 2; n <= MAX_IMAGE_INSTANCES; n++) {
+        var candidate = "image-" + n
+        if (!taken[candidate])
+            return candidate
+    }
+    return ""
+}
+
 // One widget added at a point, unless it is unknown or already there.
 function desktopAdd(widgets, id, x, y, surface) {
     var out = copyDesktopWidgets(widgets)
     var widget = find(id, surface || "desktop")
     if (!widget)
         return out
-    for (var i = 0; i < out.length; i++) {
-        if (out[i].id === id)
+    var targetId = id
+    var px = coordinate(x, 0.5)
+    var py = coordinate(y, 0.5)
+    if (isImageId(id)) {
+        var imageCount = 0
+        var idTaken = false
+        for (var i = 0; i < out.length; i++) {
+            if (isImageId(out[i].id))
+                imageCount++
+            if (out[i].id === id)
+                idTaken = true
+        }
+        if (imageCount >= MAX_IMAGE_INSTANCES)
             return out
+        if (idTaken) {
+            if (id !== "image")
+                return out
+            targetId = nextImageId(out)
+            if (targetId === "")
+                return out
+        }
+        if (imageCount > 0) {
+            px = Math.min(0.85, px + 0.04 * imageCount)
+            py = Math.min(0.85, py + 0.04 * imageCount)
+        }
+    } else {
+        for (var j = 0; j < out.length; j++) {
+            if (out[j].id === id)
+                return out
+        }
     }
     var setting = cleanSetting({}, widget)
-    var entry = { id: id,
-                  x: coordinate(x, 0.5),
-                  y: coordinate(y, 0.5),
+    var entry = { id: targetId,
+                  x: px,
+                  y: py,
                   size: setting.size,
                   scale: scaleForSize(setting.size),
                   style: setting.style,
@@ -859,6 +1432,127 @@ function desktopAdd(widgets, id, x, y, surface) {
         entry.edgeMargin = -1
         entry.showDate = null
         entry.showSeconds = null
+    }
+    if (id === "media") {
+        entry.sliderStyle = ""
+        entry.adaptiveColors = null
+        entry.idleMode = ""
+        entry.showShuffleLoop = null
+        entry.showTime = null
+        entry.showAppChip = null
+        entry.showArtist = null
+        entry.animateArt = null
+        entry.marquee = null
+        entry.bgOpacity = -1
+    }
+    if (id === "notes") {
+        entry.bgOpacity = -1
+        entry.visibleCount = -1
+        entry.showInput = null
+        entry.showCounter = null
+        entry.stickyTone = ""
+    }
+    if (id === "pomodoro" || id === "timer") {
+        entry.bgOpacity = -1
+        entry.showPhase = null
+        entry.showPresets = null
+    }
+    if (id === "toggles") {
+        entry.bgOpacity = -1
+        entry.toggleItems = null
+        entry.columns = -1
+        entry.showLabels = null
+    }
+    if (id === "calendar") {
+        entry.bgOpacity = -1
+        entry.firstDay = ""
+        entry.showWeekNumbers = null
+        entry.showEvents = null
+    }
+    if (id === "modes") {
+        entry.bgOpacity = -1
+        entry.columns = -1
+        entry.showReason = null
+        entry.showCaptions = null
+    }
+    if (id === "greeting") {
+        entry.bgOpacity = -1
+        entry.displayName = ""
+        entry.showSummary = null
+        entry.showStreak = null
+        entry.showWeekDots = null
+    }
+    if (id === "countdown") {
+        entry.bgOpacity = -1
+        entry.showHours = null
+        entry.showProgress = null
+        entry.showDate = null
+    }
+    if (id === "worldclock") {
+        entry.bgOpacity = -1
+        entry.showDifference = null
+        entry.showDayNight = null
+        entry.showSeconds = null
+    }
+    if (id === "weather") {
+        entry.bgOpacity = -1
+        entry.adaptiveBackdrop = null
+        entry.showDetails = null
+    }
+    if (id === "resources") {
+        entry.bgOpacity = -1
+        entry.resourceMetrics = null
+        entry.showHardware = null
+    }
+    if (id === "devices") {
+        entry.bgOpacity = -1
+        entry.showMain = null
+        entry.showDetails = null
+    }
+    if (id === "health") {
+        entry.bgOpacity = -1
+        entry.showUpdates = null
+        entry.showUptime = null
+        entry.showProblems = null
+    }
+    if (id === "netusage") {
+        entry.bgOpacity = -1
+        entry.showInterface = null
+        entry.showToday = null
+        entry.showVpn = null
+    }
+    if (id === "disks") {
+        entry.bgOpacity = -1
+        entry.showRoot = null
+        entry.showUnmounted = null
+        entry.showActions = null
+    }
+    if (id === "market") {
+        entry.bgOpacity = -1
+        entry.showSparkline = null
+        entry.showChange = null
+    }
+    if (id === "containers") {
+        entry.bgOpacity = -1
+        entry.runningOnly = null
+        entry.showActions = null
+    }
+    if (isImageId(targetId)) {
+        entry.bgOpacity = -1
+        entry.photoPath = ""
+        entry.fitMode = ""
+        entry.rotationSeconds = 0
+        entry.caption = ""
+    }
+    if (id === "visualizer") {
+        entry.w = 520
+        entry.h = 140
+        entry.bgOpacity = -1
+        entry.rotation = 0
+        entry.adaptiveTint = null
+        entry.hideOnSilence = null
+        entry.placement = "free"
+        entry.colorMode = "theme"
     }
     out.push(entry)
     return out
@@ -920,15 +1614,16 @@ function desktopConfigure(widgets, id, values, surface) {
         } else if (has(patch, "size")) {
             out[i].scale = scaleForSize(setting.size)
         }
+        var isVis = out[i].id === "visualizer"
         if (has(patch, "w")) {
-            var w = cleanDimension(patch.w, WIDGET_MIN_W, WIDGET_MAX_W)
+            var w = cleanDimension(patch.w, isVis ? VISUALIZER_MIN_W : WIDGET_MIN_W, isVis ? VISUALIZER_MAX_W : WIDGET_MAX_W)
             if (w > 0)
                 out[i].w = w
             else
                 delete out[i].w
         }
         if (has(patch, "h")) {
-            var h = cleanDimension(patch.h, WIDGET_MIN_H, WIDGET_MAX_H)
+            var h = cleanDimension(patch.h, isVis ? VISUALIZER_MIN_H : WIDGET_MIN_H, isVis ? VISUALIZER_MAX_H : WIDGET_MAX_H)
             if (h > 0)
                 out[i].h = h
             else
@@ -947,6 +1642,206 @@ function desktopConfigure(widgets, id, values, surface) {
                 out[i].showDate = cleanOptionalBool(patch.showDate)
             if (has(patch, "showSeconds"))
                 out[i].showSeconds = cleanOptionalBool(patch.showSeconds)
+        }
+        if (widget.id === "media") {
+            if (has(patch, "sliderStyle"))
+                out[i].sliderStyle = cleanOptionalEnum(patch.sliderStyle, MEDIA_SLIDER_STYLES)
+            if (has(patch, "adaptiveColors"))
+                out[i].adaptiveColors = cleanOptionalBool(patch.adaptiveColors)
+            if (has(patch, "idleMode"))
+                out[i].idleMode = cleanOptionalEnum(patch.idleMode, MEDIA_IDLE_MODES)
+            if (has(patch, "showShuffleLoop"))
+                out[i].showShuffleLoop = cleanOptionalBool(patch.showShuffleLoop)
+            if (has(patch, "showTime"))
+                out[i].showTime = cleanOptionalBool(patch.showTime)
+            if (has(patch, "showAppChip"))
+                out[i].showAppChip = cleanOptionalBool(patch.showAppChip)
+            if (has(patch, "showArtist"))
+                out[i].showArtist = cleanOptionalBool(patch.showArtist)
+            if (has(patch, "animateArt"))
+                out[i].animateArt = cleanOptionalBool(patch.animateArt)
+            if (has(patch, "marquee"))
+                out[i].marquee = cleanOptionalBool(patch.marquee)
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+        }
+        if (widget.id === "notes") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "visibleCount"))
+                out[i].visibleCount = cleanOptionalInt(patch.visibleCount, 1, 10)
+            if (has(patch, "showInput"))
+                out[i].showInput = cleanOptionalBool(patch.showInput)
+            if (has(patch, "showCounter"))
+                out[i].showCounter = cleanOptionalBool(patch.showCounter)
+            if (has(patch, "stickyTone"))
+                out[i].stickyTone = cleanOptionalEnum(patch.stickyTone, NOTES_TONES)
+        }
+        if (widget.id === "pomodoro" || widget.id === "timer") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showPhase"))
+                out[i].showPhase = cleanOptionalBool(patch.showPhase)
+            if (has(patch, "showPresets"))
+                out[i].showPresets = cleanOptionalBool(patch.showPresets)
+        }
+        if (widget.id === "toggles") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "toggleItems"))
+                out[i].toggleItems = cleanOptionalStringList(patch.toggleItems, TOGGLE_ITEMS)
+            if (has(patch, "columns"))
+                out[i].columns = cleanOptionalInt(patch.columns, 2, 4)
+            if (has(patch, "showLabels"))
+                out[i].showLabels = cleanOptionalBool(patch.showLabels)
+        }
+        if (widget.id === "calendar") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "firstDay"))
+                out[i].firstDay = cleanOptionalEnum(patch.firstDay, CALENDAR_FIRST_DAYS)
+            if (has(patch, "showWeekNumbers"))
+                out[i].showWeekNumbers = cleanOptionalBool(patch.showWeekNumbers)
+            if (has(patch, "showEvents"))
+                out[i].showEvents = cleanOptionalBool(patch.showEvents)
+        }
+        if (widget.id === "modes") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "columns"))
+                out[i].columns = cleanOptionalInt(patch.columns, 2, 3)
+            if (has(patch, "showReason"))
+                out[i].showReason = cleanOptionalBool(patch.showReason)
+            if (has(patch, "showCaptions"))
+                out[i].showCaptions = cleanOptionalBool(patch.showCaptions)
+        }
+        if (widget.id === "greeting") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "displayName"))
+                out[i].displayName = cleanOptionalDisplayName(patch.displayName)
+            if (has(patch, "showSummary"))
+                out[i].showSummary = cleanOptionalBool(patch.showSummary)
+            if (has(patch, "showStreak"))
+                out[i].showStreak = cleanOptionalBool(patch.showStreak)
+            if (has(patch, "showWeekDots"))
+                out[i].showWeekDots = cleanOptionalBool(patch.showWeekDots)
+        }
+        if (widget.id === "countdown") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showHours"))
+                out[i].showHours = cleanOptionalBool(patch.showHours)
+            if (has(patch, "showProgress"))
+                out[i].showProgress = cleanOptionalBool(patch.showProgress)
+            if (has(patch, "showDate"))
+                out[i].showDate = cleanOptionalBool(patch.showDate)
+        }
+        if (widget.id === "worldclock") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showDifference"))
+                out[i].showDifference = cleanOptionalBool(patch.showDifference)
+            if (has(patch, "showDayNight"))
+                out[i].showDayNight = cleanOptionalBool(patch.showDayNight)
+            if (has(patch, "showSeconds"))
+                out[i].showSeconds = cleanOptionalBool(patch.showSeconds)
+        }
+        if (widget.id === "weather") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "adaptiveBackdrop"))
+                out[i].adaptiveBackdrop = cleanOptionalBool(patch.adaptiveBackdrop)
+            if (has(patch, "showDetails"))
+                out[i].showDetails = cleanOptionalBool(patch.showDetails)
+        }
+        if (widget.id === "resources") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "resourceMetrics"))
+                out[i].resourceMetrics = cleanOptionalStringList(patch.resourceMetrics, RESOURCE_METRICS)
+            if (has(patch, "showHardware"))
+                out[i].showHardware = cleanOptionalBool(patch.showHardware)
+        }
+        if (widget.id === "devices") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showMain"))
+                out[i].showMain = cleanOptionalBool(patch.showMain)
+            if (has(patch, "showDetails"))
+                out[i].showDetails = cleanOptionalBool(patch.showDetails)
+        }
+        if (widget.id === "health") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showUpdates"))
+                out[i].showUpdates = cleanOptionalBool(patch.showUpdates)
+            if (has(patch, "showUptime"))
+                out[i].showUptime = cleanOptionalBool(patch.showUptime)
+            if (has(patch, "showProblems"))
+                out[i].showProblems = cleanOptionalBool(patch.showProblems)
+        }
+        if (widget.id === "netusage") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showInterface"))
+                out[i].showInterface = cleanOptionalBool(patch.showInterface)
+            if (has(patch, "showToday"))
+                out[i].showToday = cleanOptionalBool(patch.showToday)
+            if (has(patch, "showVpn"))
+                out[i].showVpn = cleanOptionalBool(patch.showVpn)
+        }
+        if (widget.id === "disks") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showRoot"))
+                out[i].showRoot = cleanOptionalBool(patch.showRoot)
+            if (has(patch, "showUnmounted"))
+                out[i].showUnmounted = cleanOptionalBool(patch.showUnmounted)
+            if (has(patch, "showActions"))
+                out[i].showActions = cleanOptionalBool(patch.showActions)
+        }
+        if (widget.id === "market") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showSparkline"))
+                out[i].showSparkline = cleanOptionalBool(patch.showSparkline)
+            if (has(patch, "showChange"))
+                out[i].showChange = cleanOptionalBool(patch.showChange)
+        }
+        if (widget.id === "containers") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "runningOnly"))
+                out[i].runningOnly = cleanOptionalBool(patch.runningOnly)
+            if (has(patch, "showActions"))
+                out[i].showActions = cleanOptionalBool(patch.showActions)
+        }
+        if (isImageId(out[i].id)) {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "photoPath"))
+                out[i].photoPath = typeof patch.photoPath === "string" ? patch.photoPath.trim().slice(0, 512) : ""
+            if (has(patch, "fitMode"))
+                out[i].fitMode = cleanOptionalEnum(patch.fitMode, IMAGE_FIT_MODES)
+            if (has(patch, "rotationSeconds"))
+                out[i].rotationSeconds = cleanOptionalInt(patch.rotationSeconds, 0, 86400)
+            if (has(patch, "caption"))
+                out[i].caption = typeof patch.caption === "string" ? patch.caption.trim().slice(0, 80) : ""
+        }
+        if (widget.id === "visualizer") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "rotation"))
+                out[i].rotation = cleanOptionalAngle(patch.rotation)
+            if (has(patch, "adaptiveTint"))
+                out[i].adaptiveTint = cleanOptionalBool(patch.adaptiveTint)
+            if (has(patch, "hideOnSilence"))
+                out[i].hideOnSilence = cleanOptionalBool(patch.hideOnSilence)
+            if (has(patch, "placement"))
+                out[i].placement = cleanOptionalEnum(patch.placement, VISUALIZER_PLACEMENTS)
+            if (has(patch, "colorMode"))
+                out[i].colorMode = cleanOptionalEnum(patch.colorMode, VISUALIZER_COLOR_MODES)
         }
         break
     }

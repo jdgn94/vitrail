@@ -65,7 +65,13 @@ Scope {
     property bool bluetoothPresent: false
     property bool micMuted: false
     property bool airplaneOn: false
+    property bool caffeineOn: false
+    property bool darkOn: false
+    property bool vpnOn: false
+    property bool modeActive: false
+    property string activeModeName: ""
     property string mediaStyle: "disc"
+    property var mediaOptions: ({})
     property var mediaPlayers: []
     property int mediaIndex: 0
     // The panel's widget document (bar.ini `panelLayout`); empty is today's
@@ -81,7 +87,9 @@ Scope {
     function widgetStyle(id, style) {
         if (style !== "")
             return style
-        return id === "media" ? root.mediaStyle : ""
+        if (id === "media")
+            return root.mediaOptions && root.mediaOptions.style ? String(root.mediaOptions.style) : root.mediaStyle
+        return ""
     }
 
     signal openRequested()
@@ -92,9 +100,12 @@ Scope {
     signal sessionRequested(string key)
     signal noteAdded(string note)
     signal noteRemoved(int index)
+    signal noteToggled(int index)
+    signal completedCleared()
     signal quickToggled(string key)
     signal shotRequested(string mode)
     signal recordRequested()
+    signal focusPlayerRequested(string desktopEntry, string identity)
 
     readonly property var bounds: root.docked ? root.layout.dock : root.layout.reserve
     readonly property bool touching: stripHover.hovered || panelHover.hovered
@@ -275,20 +286,29 @@ Scope {
                         mediaPlayer: root.mediaPlayer
                         mediaPlayers: root.mediaPlayers
                         mediaIndex: root.mediaIndex
+                        mediaOptions: root.mediaOptions
                         wifiOn: root.wifiOn
                         bluetoothOn: root.bluetoothOn
                         bluetoothPresent: root.bluetoothPresent
                         micMuted: root.micMuted
                         airplaneOn: root.airplaneOn
                         dnd: root.dnd
+                        caffeineOn: root.caffeineOn
+                        darkOn: root.darkOn
+                        vpnOn: root.vpnOn
+                        modeActive: root.modeActive
+                        activeModeName: root.activeModeName
                         notes: root.notes
                         recording: root.recording
                         onPlayerChosen: function (index) { root.mediaIndex = index }
+                        onFocusPlayerRequested: function (entry, ident) { root.focusPlayerRequested(entry, ident) }
                         onQuickToggled: function (key) { root.quickToggled(key) }
                         onShotRequested: function (mode) { root.shotRequested(mode) }
                         onRecordRequested: root.recordRequested()
                         onNoteAdded: function (note) { root.noteAdded(note) }
                         onNoteRemoved: function (index) { root.noteRemoved(index) }
+                        onNoteToggled: function (index) { root.noteToggled(index) }
+                        onCompletedCleared: root.completedCleared()
                         onSessionRequested: function (key) { root.sessionRequested(key) }
                     }
                 }

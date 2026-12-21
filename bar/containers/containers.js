@@ -8,10 +8,26 @@ var ENGINES = ["docker", "podman"]
 var STATES = ["running", "exited", "created", "paused", "restarting", "dead"]
 var HEALTHS = ["healthy", "unhealthy", "starting"]
 
+function isList(value) {
+    return Array.isArray(value)
+           || (!!value && typeof value === "object" && typeof value.length === "number")
+}
+
+function toArray(list) {
+    if (Array.isArray(list))
+        return list
+    if (!isList(list))
+        return []
+    var out = []
+    for (var i = 0; i < list.length; i++)
+        out.push(list[i])
+    return out
+}
+
 // A snapshot the element can draw: vitrail.containers always prints `engine`
 // and `containers`; the BarSnapshot's `{ error: "unreadable" }` is not one.
 function ready(snapshot) {
-    return !!snapshot && Array.isArray(snapshot.containers)
+    return !!snapshot && isList(snapshot.containers)
 }
 
 // The engine in use, or "" when neither is installed. No engine is an
@@ -21,18 +37,17 @@ function engineOf(snapshot) {
 }
 
 function count(snapshot) {
-    if (!ready(snapshot))
-        return 0
+    var list = containers(snapshot)
     var total = 0
-    for (var i = 0; i < snapshot.containers.length; i++) {
-        if (isRunning(snapshot.containers[i]))
+    for (var i = 0; i < list.length; i++) {
+        if (isRunning(list[i]))
             total += 1
     }
     return total
 }
 
 function containers(snapshot) {
-    return ready(snapshot) ? snapshot.containers : []
+    return ready(snapshot) ? toArray(snapshot.containers) : []
 }
 
 function isRunning(one) {
@@ -104,6 +119,25 @@ function ordered(snapshot, pinnedText) {
     return out
 }
 
+function visibleOrdered(snapshot, pinnedText, runningOnly) {
+    var list = ordered(snapshot, pinnedText)
+    if (runningOnly === true)
+        return list.filter(function (one) { return isRunning(one) })
+    return list
+}
+
+function sampleSnapshot() {
+    return {
+        engine: "docker",
+        containers: [
+            { id: "c1", name: "postgres", image: "postgres:16", state: "running", health: "healthy", status: "Up 3 hours" },
+            { id: "c2", name: "redis", image: "redis:7-alpine", state: "running", health: "", status: "Up 3 hours" },
+            { id: "c3", name: "nginx", image: "nginx:alpine", state: "exited", health: "", status: "Exited (0)" }
+        ],
+        error: null
+    }
+}
+
 // Pinned names that are not running: a stopped container, or one that is no
 // longer there under that name.
 function downPinned(snapshot, pinnedText) {
@@ -124,7 +158,7 @@ function allowed(one, action) {
     var running = isRunning(one)
     if (action === "start")
         return !running
-    if (action === "stop")
+    if (action === "stop" || action === "restart")
         return running
     if (action === "logs")
         return true
@@ -139,7 +173,7 @@ function command(engine, action, id) {
         return []
     if (action === "logs")
         return [name, "logs", "--tail", "200", ident]
-    if (action === "start" || action === "stop")
+    if (action === "start" || action === "stop" || action === "restart")
         return [name, action, ident]
     return []
 }

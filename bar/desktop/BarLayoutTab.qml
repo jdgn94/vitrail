@@ -311,6 +311,20 @@ Item {
             var at = item.mapFromItem(root, point.x, point.y)
             if (at.x < 0 || at.y < 0 || at.x > item.width || at.y > item.height)
                 continue
+            var p = item.parent
+            var clipped = false
+            while (p && p !== root) {
+                if (p.clip) {
+                    var pa = p.mapFromItem(root, point.x, point.y)
+                    if (pa.x < 0 || pa.y < 0 || pa.x > p.width || pa.y > p.height) {
+                        clipped = true
+                        break
+                    }
+                }
+                p = p.parent
+            }
+            if (clipped)
+                continue
             var size = item.width * item.height
             if (best !== null && size >= area)
                 continue

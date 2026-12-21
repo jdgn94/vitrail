@@ -18,6 +18,115 @@ var POPUP_STYLES = ["graphs", "arcs"]
 var UNITS = ["auto", "binary", "decimal"]
 // The history's series: the sampler's snapshot feeds each one.
 var SERIES = ["cpu", "cpuTemperature", "memory", "ramTemperature", "gpu", "gpuTemperature", "temperature", "disk", "rx", "tx"]
+// Desktop widget metrics & defaults.
+var WIDGET_METRICS = ["cpu", "memory", "gpu", "network", "disk"]
+var DEFAULT_WIDGET_METRICS = ["cpu", "memory", "gpu", "network"]
+
+function cleanWidgetMetrics(list) {
+    var raw = toArray(list)
+    var out = []
+    for (var i = 0; i < raw.length; i++) {
+        var item = typeof raw[i] === "string" ? raw[i].trim() : ""
+        if (item !== "" && WIDGET_METRICS.indexOf(item) >= 0 && out.indexOf(item) < 0)
+            out.push(item)
+    }
+    return out.length > 0 ? out : DEFAULT_WIDGET_METRICS.slice()
+}
+
+function toggleWidgetMetric(list, key) {
+    var current = cleanWidgetMetrics(list)
+    if (typeof key !== "string" || WIDGET_METRICS.indexOf(key) < 0)
+        return current
+    var index = current.indexOf(key)
+    if (index >= 0) {
+        if (current.length <= 1)
+            return current
+        current.splice(index, 1)
+        return current
+    }
+    current.push(key)
+    return current
+}
+
+function sampleSnapshot() {
+    var memTotal = 16 * 1024 * 1024 * 1024
+    var memUsed = Math.round(memTotal * 0.39)
+    return {
+        cpu: 28,
+        temperature: 54,
+        cpuTemperature: 54,
+        memory: { used: memUsed, total: memTotal, percent: 39 },
+        ramTemperature: 38,
+        gpu: 34,
+        gpuTemperature: 51,
+        disk: { used: 295000000000, total: 500000000000, free: 205000000000, percent: 59 },
+        network: { rx: 1420000000, tx: 380000000 },
+        rate: { rx: 4200000, tx: 850000 },
+        at: 1,
+        top: [],
+        hardware: {
+            cpu: { name: "AMD Ryzen 7 7840U", cores: 8, threads: 16, freqGHz: 3.8 },
+            memory: {
+                total: memTotal,
+                available: memTotal - memUsed,
+                swapUsed: 0,
+                swapTotal: 8 * 1024 * 1024 * 1024
+            },
+            gpu: {
+                name: "Radeon 780M",
+                driver: "amdgpu",
+                vramUsed: 1503238553,
+                vramTotal: 4294967296
+            },
+            network: { iface: "wlan0", kind: "wifi", speedMbps: 1200, ip: "192.168.1.42" }
+        }
+    }
+}
+
+function sampleHistory() {
+    var count = 24
+    var cpu = []
+    var cpuTemperature = []
+    var memory = []
+    var ramTemperature = []
+    var gpu = []
+    var gpuTemperature = []
+    var temperature = []
+    var disk = []
+    var rx = []
+    var tx = []
+    for (var i = 0; i < count; i++) {
+        var t = (i / (count - 1)) * Math.PI * 2
+        var c = Math.round(28 + Math.sin(t) * 8 + Math.cos(t * 2) * 3)
+        var ct = Math.round(52 + Math.sin(t - 0.3) * 5)
+        var m = Math.round(37 + Math.sin(t * 0.5 + 0.4) * 3)
+        var rt = Math.round(37 + Math.sin(t * 0.5) * 1.5)
+        var g = Math.round(32 + Math.cos(t * 1.5) * 9)
+        var gt = Math.round(49 + Math.cos(t * 1.2) * 4)
+        cpu.push(i === count - 1 ? 28 : c)
+        cpuTemperature.push(i === count - 1 ? 54 : ct)
+        memory.push(i === count - 1 ? 39 : m)
+        ramTemperature.push(i === count - 1 ? 38 : rt)
+        gpu.push(i === count - 1 ? 34 : g)
+        gpuTemperature.push(i === count - 1 ? 51 : gt)
+        temperature.push(i === count - 1 ? 54 : ct)
+        disk.push(41)
+        rx.push(i === count - 1 ? 4200000 : Math.round(2800000 + Math.sin(t * 1.4) * 1300000 + Math.cos(t * 2.5) * 400000))
+        tx.push(i === count - 1 ? 850000 : Math.round(680000 + Math.cos(t * 1.6) * 260000))
+    }
+    return {
+        cpu: cpu,
+        cpuTemperature: cpuTemperature,
+        memory: memory,
+        ramTemperature: ramTemperature,
+        gpu: gpu,
+        gpuTemperature: gpuTemperature,
+        temperature: temperature,
+        disk: disk,
+        rx: rx,
+        tx: tx
+    }
+}
 
 function number(value) {
     if (value === null || value === undefined || value === "" || typeof value === "boolean")
@@ -253,6 +362,112 @@ function networkLine(snapshot, units) {
     if (!rates)
         return "--"
     return "↓ " + rate(rates.rx, units) + "  ↑ " + rate(rates.tx, units)
+}
+
+// ---- hardware details ----
+
+function hardware(snapshot) {
+    return snapshot && snapshot.hardware ? snapshot.hardware : ({})
+}
+
+function cpuName(snapshot) {
+    var cpu = hardware(snapshot).cpu
+    return cpu && cpu.name ? String(cpu.name) : ""
+}
+
+function cpuSpecs(snapshot) {
+    var cpu = hardware(snapshot).cpu
+    if (!cpu)
+        return ""
+    var parts = []
+    var cores = number(cpu.cores)
+    var threads = number(cpu.threads)
+    if (cores > 0 && threads > 0)
+        parts.push(Math.round(cores) + "C/" + Math.round(threads) + "T")
+    else if (cores > 0)
+        parts.push(Math.round(cores) + "C")
+    else if (threads > 0)
+        parts.push(Math.round(threads) + "T")
+    var freq = number(cpu.freqGHz)
+    if (freq > 0)
+        parts.push(freq.toFixed(1) + " GHz")
+    return parts.join(" · ")
+}
+
+function gpuName(snapshot) {
+    var gpu = hardware(snapshot).gpu
+    return gpu && gpu.name ? String(gpu.name) : ""
+}
+
+function gpuSpecs(snapshot, units) {
+    var gpu = hardware(snapshot).gpu
+    if (!gpu)
+        return ""
+    var vramTotal = number(gpu.vramTotal)
+    var vramUsed = number(gpu.vramUsed)
+    if (vramTotal > 0 && vramUsed !== null && vramUsed >= 0)
+        return bytes(vramUsed, units, "memory") + " / " + bytes(vramTotal, units, "memory") + " VRAM"
+    if (vramTotal > 0)
+        return bytes(vramTotal, units, "memory") + " VRAM"
+    return gpu.driver ? String(gpu.driver) : ""
+}
+
+function memoryName(snapshot, units) {
+    var mem = hardware(snapshot).memory || (snapshot ? snapshot.memory : null)
+    var total = mem ? number(mem.total) : null
+    return total > 0 ? bytes(total, units, "memory") + " RAM" : ""
+}
+
+function memorySpecs(snapshot, units, t) {
+    var mem = hardware(snapshot).memory || (snapshot ? snapshot.memory : null)
+    if (!mem)
+        return ""
+    var parts = []
+    var available = number(mem.available)
+    if (available === null && number(mem.total) > 0 && number(mem.used) !== null)
+        available = Math.max(0, number(mem.total) - number(mem.used))
+    if (available !== null && available >= 0)
+        parts.push(t("bar.resources.memory.free").replace("%1", bytes(available, units, "memory")))
+    var swapTotal = number(mem.swapTotal)
+    var swapUsed = number(mem.swapUsed)
+    if (swapTotal > 0) {
+        if (swapUsed !== null && swapUsed > 0)
+            parts.push("Swap " + bytes(swapUsed, units, "memory") + "/" + bytes(swapTotal, units, "memory"))
+        else
+            parts.push("Swap " + bytes(swapTotal, units, "memory"))
+    }
+    return parts.join(" · ")
+}
+
+function networkName(snapshot) {
+    var net = hardware(snapshot).network
+    if (!net)
+        return ""
+    var parts = []
+    if (net.iface)
+        parts.push(String(net.iface))
+    if (net.kind === "wifi")
+        parts.push("Wi-Fi")
+    else if (net.kind === "ethernet")
+        parts.push("Ethernet")
+    return parts.join(" · ")
+}
+
+function networkSpecs(snapshot) {
+    var net = hardware(snapshot).network
+    if (!net)
+        return ""
+    var parts = []
+    var speed = number(net.speedMbps)
+    if (speed > 0) {
+        if (speed >= 1000)
+            parts.push((speed % 1000 === 0 ? String(speed / 1000) : (speed / 1000).toFixed(1)) + " Gbps")
+        else
+            parts.push(Math.round(speed) + " Mbps")
+    }
+    if (net.ip)
+        parts.push(String(net.ip))
+    return parts.join(" · ")
 }
 
 // ---- the top processes ----

@@ -993,4 +993,103 @@ TestCase {
         compare(endMoveSpy.signalArguments[0][0], "clock")
         compare(endMoveSpy.signalArguments[0][1], "start")
     }
+
+    // --- media widget -------------------------------------------------------
+
+    function test_dock_media_widget_coexistence_with_clock() {
+        var widgets = DockJS.setWidget([], "media", true, "end")
+        verify(DockJS.hasWidget(widgets, "media"))
+        compare(DockJS.widgetPosition(widgets, "media"), "end")
+
+        widgets = DockJS.setWidget(widgets, "clock", true, "start")
+        verify(DockJS.hasWidget(widgets, "media"))
+        verify(DockJS.hasWidget(widgets, "clock"))
+        compare(DockJS.widgetPosition(widgets, "media"), "end")
+        compare(DockJS.widgetPosition(widgets, "clock"), "start")
+
+        // Moving media preserves clock
+        widgets = DockJS.setWidget(widgets, "media", true, "start")
+        compare(DockJS.widgetPosition(widgets, "media"), "start")
+        verify(DockJS.hasWidget(widgets, "clock"))
+        compare(DockJS.widgetPosition(widgets, "clock"), "start")
+
+        // Moving clock preserves media
+        widgets = DockJS.setWidget(widgets, "clock", true, "end")
+        compare(DockJS.widgetPosition(widgets, "clock"), "end")
+        compare(DockJS.widgetPosition(widgets, "media"), "start")
+
+        // Removing media preserves clock
+        var withoutMedia = DockJS.setWidget(widgets, "media", false, "start")
+        verify(!DockJS.hasWidget(withoutMedia, "media"))
+        verify(DockJS.hasWidget(withoutMedia, "clock"))
+        compare(DockJS.widgetPosition(withoutMedia, "clock"), "end")
+
+        // Removing clock preserves media
+        var withoutClock = DockJS.setWidget(widgets, "clock", false, "end")
+        verify(DockJS.hasWidget(withoutClock, "media"))
+        verify(!DockJS.hasWidget(withoutClock, "clock"))
+        compare(DockJS.widgetPosition(withoutClock, "media"), "start")
+
+        var roundTrip = DockJS.parseWidgets(DockJS.serializeWidgets(widgets))
+        verify(DockJS.hasWidget(roundTrip, "media"))
+        verify(DockJS.hasWidget(roundTrip, "clock"))
+    }
+
+    function test_dock_media_widget_renders_tooltip_and_click_signals() {
+        var dock = createTemporaryObject(dockComponent, testCase, {
+            width: 600,
+            pinned: pinnedList(),
+            previewMode: true,
+            widgets: [{ id: "media", position: "end" }],
+            strings: ({
+                "panel.widget.media": "Now playing",
+                "media.playing": "Playing",
+                "media.paused": "Paused",
+                "media.nothing": "Nothing playing"
+            })
+        })
+        verify(dock !== null)
+        wait(0)
+
+        var mediaClickedSpy = watch(dock, "mediaClicked")
+        var menuSpy = watch(dock, "contextMenuRequested")
+
+        var mediaEnd = findChild(dock, "dockMediaEnd")
+        var mediaStart = findChild(dock, "dockMediaStart")
+        verify(mediaEnd !== null && mediaEnd.visible)
+        verify(mediaStart !== null && !mediaStart.visible)
+        compare(mediaEnd.tooltip, "Midnight Stained Glass — Vitrail Ensemble")
+        compare(mediaEnd.tooltipDetail, "Playing")
+
+        mouseClick(mediaEnd, mediaEnd.width / 2, mediaEnd.height / 2, Qt.LeftButton)
+        compare(mediaClickedSpy.count, 1)
+        compare(mediaClickedSpy.signalArguments[0][0], mediaEnd)
+        var clickRect = mediaClickedSpy.signalArguments[0][1]
+        verify(clickRect !== null && clickRect.width > 0 && clickRect.height > 0)
+
+        mouseClick(mediaEnd, mediaEnd.width / 2, mediaEnd.height / 2, Qt.RightButton)
+        compare(menuSpy.count, 1)
+        compare(menuSpy.signalArguments[0][0].kind, "widget")
+        compare(menuSpy.signalArguments[0][0].id, "media")
+        compare(menuSpy.signalArguments[0][0].position, "end")
+        var menuRect = menuSpy.signalArguments[0][1]
+        verify(menuRect !== null && menuRect.width > 0 && menuRect.height > 0)
+
+        dock.widgets = [{ id: "media", position: "start" }]
+        waitForRendering(dock)
+        verify(mediaStart.visible)
+        verify(!mediaEnd.visible)
+        tryVerify(function () { return mediaStart.width > 0 && mediaStart.height > 0 }, 1000)
+        compare(mediaStart.tooltip, "Midnight Stained Glass — Vitrail Ensemble")
+
+        mouseClick(mediaStart, mediaStart.width / 2, mediaStart.height / 2, Qt.LeftButton)
+        compare(mediaClickedSpy.count, 2)
+        compare(mediaClickedSpy.signalArguments[1][0], mediaStart)
+
+        mouseClick(mediaStart, mediaStart.width / 2, mediaStart.height / 2, Qt.RightButton)
+        compare(menuSpy.count, 2)
+        compare(menuSpy.signalArguments[1][0].kind, "widget")
+        compare(menuSpy.signalArguments[1][0].id, "media")
+        compare(menuSpy.signalArguments[1][0].position, "start")
+    }
 }

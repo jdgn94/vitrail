@@ -1,6 +1,8 @@
 import QtQuick
 import "../kit"
 import "../kit/clock.js" as Clock
+import "../calendar/calendar.js" as Calendar
+import "../greeting/greeting.js" as Greeting
 import "../widgets.js" as Registry
 
 // One widget of the desktop, chosen by id from the shared registry
@@ -48,18 +50,48 @@ Item {
     property string clockWeight: ""
     property bool clockItalic: false
 
+    // The calendar.
+    property var calendarEvents: []
+    property var calendarOptions: ({})
+    property string calendarFirstDay: ""
+    property var calendarShowWeekNumbers: null
+    property var calendarShowEvents: null
+    property bool calendarFramed: true
+    property bool calendarInteractive: true
+
     // The services.
     property var weather: ({})
+    property var weatherAdaptiveBackdrop: null
+    property var weatherShowDetails: null
+    property bool weatherMonochrome: false
     property var readings: ({})
+    property var resourcesHistory: null
+    property string resourcesUnits: "auto"
+    property var resourcesMetrics: null
+    property var resourcesShowHardware: null
 
-    // The clock widgets' engine.
+    // The clock widgets' engine and options.
     property var timerEngine: null
+    property var focusShowPresets: null
+    property var focusShowPhase: null
 
     // The player.
     property var mediaPlayer: null
     property var mediaPlayers: []
     property int mediaIndex: 0
     property string mediaStyle: "disc"
+    property var mediaOptions: ({})
+    property bool mediaFramed: true
+    property bool mediaAllowIdleHide: true
+    property string mediaSliderStyle: ""
+    property var mediaAdaptiveColors: null
+    property string mediaIdleMode: ""
+    property var mediaShowShuffleLoop: null
+    property var mediaShowTime: null
+    property var mediaShowAppChip: null
+    property var mediaShowArtist: null
+    property var mediaAnimateArt: null
+    property var mediaMarquee: null
 
     // The quick toggles and the notes.
     property bool wifiOn: false
@@ -68,15 +100,148 @@ Item {
     property bool micMuted: false
     property bool airplaneOn: false
     property bool dnd: false
+    property bool caffeineOn: false
+    property bool darkOn: false
+    property bool vpnOn: false
+    property bool modeActive: false
+    property string activeModeName: ""
+    property var toggleItems: null
+    property int togglesColumns: -1
+    property var togglesShowLabels: null
     property string notes: ""
+    property int notesVisibleCount: -1
+    property var notesShowInput: null
+    property var notesShowCounter: null
+    property string notesStickyTone: ""
     // The picture the image widget shows: the monitor's wallpaper from the
-    // library (the image widget stays a placeholder for a video).
+    // library or a custom photo/folder slideshow.
     property string imageSource: ""
+    property string imagePhotoPath: ""
+    property var imagePhotoFiles: []
+    property string imageFitMode: ""
+    property int imageRotationSeconds: 0
+    property string imageCaption: ""
+    property bool imageInteractive: true
+
+    // System modes.
+    property var systemModes: []
+    property var activeMode: null
+    property string activeModeId: ""
+    property string activeModeReason: "none"
+    property string manualModeId: ""
+    property int modesColumns: -1
+    property var modesShowReason: null
+    property var modesShowCaptions: null
+
+    // Greeting & habits.
+    property string dailyHabits: ""
+    property string userName: ""
+    property string greetingDisplayName: ""
+    property var greetingShowSummary: null
+    property var greetingShowStreak: null
+    property var greetingShowWeekDots: null
+    property bool privacyMasked: false
+
+    // Countdown.
+    property string countdownEvents: ""
+    property var countdownShowHours: null
+    property var countdownShowProgress: null
+    property var countdownShowDate: null
+    property bool countdownInteractive: true
+
+    // World clock.
+    property string worldClockCities: ""
+    property var worldClockOffsets: ({})
+    property var worldClockShowDifference: null
+    property var worldClockShowDayNight: null
+    property bool worldClockInteractive: true
+
+    // Battery & peripherals.
+    property var mainBattery: ({})
+    property var peripheralsSnapshot: ({})
+    property string peripheralsHide: ""
+    property int peripheralsLow: 20
+    property var devicesShowMain: null
+    property var devicesShowDetails: null
+    property bool devicesMonochrome: false
+
+    // Health & updates.
+    property var healthSnapshot: ({})
+    property var healthFailed: []
+    property var updatesSnapshot: ({})
+    property var healthShowUpdates: null
+    property var healthShowUptime: null
+    property var healthShowProblems: null
+    property bool healthInteractive: true
+
+    // Network usage.
+    property string netusageUnits: "auto"
+    property var netusageShowInterface: null
+    property var netusageShowToday: null
+    property var netusageShowVpn: null
+
+    // Disks & storage.
+    property var disksSnapshot: ({})
+    property string disksIgnore: ""
+    property var disksShowRoot: null
+    property var disksShowUnmounted: null
+    property var disksShowActions: null
+    property bool disksInteractive: true
+
+    // Market & crypto.
+    property var marketSnapshot: ({})
+    property string marketSymbols: ""
+    property string marketCurrency: "eur"
+    property var marketShowSparkline: null
+    property var marketShowChange: null
+    property bool marketInteractive: true
+
+    // Containers.
+    property var containersSnapshot: ({})
+    property string containersPinned: ""
+    property var containersRunningOnly: null
+    property var containersShowActions: null
+    property bool containersInteractive: true
+
+    // Audio visualizer.
+    property var visualiserValues: []
+    property bool audioPlaying: false
+    property real visualizerRotation: 0
+    property var visualizerAdaptiveTint: null
+    property color visualizerAccentTint: "transparent"
+    property var visualizerHideOnSilence: null
+    property string visualizerPlacement: ""
+    property string visualizerColorMode: ""
 
     signal playerChosen(int index)
+    signal focusPlayerRequested(string desktopEntry, string identity)
     signal quickToggled(string key)
     signal noteAdded(string note)
     signal noteRemoved(int index)
+    signal noteToggled(int index)
+    signal completedCleared()
+    signal calendarOpenAppRequested()
+    signal calendarSyncRequested()
+    signal modeToggled(string id)
+    signal modeClearManualRequested()
+    signal habitToggled(string id)
+    signal habitAdded(string label, string icon)
+    signal habitRemoved(string id)
+    signal countdownAdded(string title, string target, string icon, bool alarm)
+    signal countdownRemoved(string id)
+    signal worldClockCityAdded(string tz, string label)
+    signal worldClockCityRemoved(string tz)
+    signal healthRefreshRequested()
+    signal updatesRunRequested(var commands)
+    signal diskOpenRequested(string mountpoint)
+    signal diskMountRequested(string device)
+    signal diskUnmountRequested(string device)
+    signal diskEjectRequested(string device)
+    signal disksRefreshRequested()
+    signal marketRefreshRequested()
+    signal marketCurrencyRequested(string code)
+    signal containerActionRequested(string action, string id)
+    signal containersRefreshRequested()
 
     // The desktop document gives a point, a size, a scale and a style; the
     // widget's natural height comes from its content and its base width from
@@ -86,8 +251,10 @@ Item {
                                      : (root.size === "sm" ? 0.85 : (root.size === "lg" ? 1.25 : 1))))
     readonly property bool isAnalogClock: root.widgetId === "clock"
                                           && Clock.isAnalog(root.style !== "" ? root.style : root.clockWidgetStyle)
+    readonly property bool isCustomVisualizer: root.widgetId === "visualizer"
+                                               && (root.customWidth > 0 || root.customHeight > 0)
     readonly property real baseWidth: Registry.widthOf(root.widgetId, "md")
-    readonly property real contentScale: root.isAnalogClock ? 1 : root.effectiveScale
+    readonly property real contentScale: (root.isAnalogClock || root.isCustomVisualizer) ? 1 : root.effectiveScale
     readonly property real analogDialSize: {
         if (!root.isAnalogClock)
             return 0
@@ -128,7 +295,7 @@ Item {
     Loader {
         id: loader
 
-        width: root.width / root.contentScale
+        width: (root.width > 1 ? root.width : root.preferredWidth) / root.contentScale
         height: root.height / root.contentScale
         scale: root.contentScale
         transformOrigin: Item.TopLeft
@@ -139,14 +306,25 @@ Item {
                        : root.widgetId === "resources" ? resourcesWidget
                        : root.widgetId === "pomodoro" ? pomodoroWidget
                        : root.widgetId === "timer" ? timerWidget
-                       : root.widgetId === "image" ? imageWidget
+                       : Registry.isImage(root.widgetId) ? imageWidget
+                       : root.widgetId === "modes" ? modesWidget
+                       : root.widgetId === "greeting" ? greetingWidget
+                       : root.widgetId === "countdown" ? countdownWidget
+                       : root.widgetId === "worldclock" ? worldClockWidget
+                       : root.widgetId === "devices" ? devicesWidget
+                       : root.widgetId === "health" ? healthWidget
+                       : root.widgetId === "netusage" ? netusageWidget
+                       : root.widgetId === "disks" ? disksWidget
+                       : root.widgetId === "market" ? marketWidget
+                       : root.widgetId === "containers" ? containersWidget
+                       : root.widgetId === "visualizer" ? visualizerWidget
                        : null
     }
 
     Loader {
         id: panelLoader
 
-        width: root.width / root.contentScale
+        width: (root.width > 1 ? root.width : root.preferredWidth) / root.contentScale
         height: root.height / root.contentScale
         scale: root.contentScale
         transformOrigin: Item.TopLeft
@@ -198,10 +376,24 @@ Item {
             italic: root.italic
             variant: root.style
             todayText: root.t("clock.today")
+            strings: root.strings
+            events: root.calendarEvents
+            firstDay: root.calendarFirstDay !== ""
+                      ? root.calendarFirstDay
+                      : ((root.calendarOptions && root.calendarOptions.firstDay) || "monday")
+            showWeekNumbers: root.calendarShowWeekNumbers === true || root.calendarShowWeekNumbers === false
+                             ? root.calendarShowWeekNumbers
+                             : !!(root.calendarOptions && root.calendarOptions.weekNumbers)
+            showEvents: root.calendarShowEvents !== false
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            framed: root.calendarFramed
+            interactive: root.calendarInteractive
             onPageRequested: function (step) {
                 root.month = new Date(root.month.getFullYear(), root.month.getMonth() + step, 1)
             }
             onTodayRequested: root.month = new Date()
+            onOpenAppRequested: root.calendarOpenAppRequested()
+            onSyncRequested: root.calendarSyncRequested()
         }
     }
 
@@ -211,6 +403,7 @@ Item {
         DashboardWeather {
             width: loader.width
             height: loader.height
+            now: root.now
             weather: root.weather
             strings: root.strings
             language: root.language
@@ -219,6 +412,10 @@ Item {
             fontWeight: root.fontWeight
             italic: root.italic
             variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            adaptiveBackdrop: root.weatherAdaptiveBackdrop !== false
+            showDetails: root.weatherShowDetails !== false
+            monochrome: root.weatherMonochrome
         }
     }
 
@@ -229,12 +426,18 @@ Item {
             width: loader.width
             height: loader.height
             readings: root.readings
+            history: root.resourcesHistory
+            units: root.resourcesUnits
             strings: root.strings
             size: root.size
             fontFamily: root.fontFamily
             fontWeight: root.fontWeight
             italic: root.italic
             variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            metricsFilter: root.resourcesMetrics
+            showHardware: root.resourcesShowHardware !== false
+            framed: true
         }
     }
 
@@ -253,6 +456,9 @@ Item {
             fontWeight: root.fontWeight
             italic: root.italic
             variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showPresets: root.focusShowPresets !== false
+            showPhase: root.focusShowPhase !== false
         }
     }
 
@@ -271,6 +477,9 @@ Item {
             fontWeight: root.fontWeight
             italic: root.italic
             variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showPresets: root.focusShowPresets !== false
+            showPhase: root.focusShowPhase !== false
         }
     }
 
@@ -281,8 +490,299 @@ Item {
             width: loader.width
             height: loader.height
             source: root.imageSource
+            photoPath: root.imagePhotoPath
+            photoFiles: root.imagePhotoFiles
+            fitMode: root.imageFitMode
+            rotationSeconds: root.imageRotationSeconds
+            caption: root.imageCaption
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            interactive: root.imageInteractive
             size: root.size
             variant: root.style
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            strings: root.strings
+        }
+    }
+
+    Component {
+        id: modesWidget
+
+        DesktopModes {
+            width: loader.width
+            height: loader.height
+            modes: root.systemModes
+            activeMode: root.activeMode
+            activeId: root.activeModeId
+            reason: root.activeModeReason
+            manualId: root.manualModeId
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            columns: root.modesColumns
+            showReason: root.modesShowReason !== false
+            showCaptions: root.modesShowCaptions !== false
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onModeToggled: function (id) { root.modeToggled(id) }
+            onClearManualRequested: root.modeClearManualRequested()
+        }
+    }
+
+    Component {
+        id: greetingWidget
+
+        DesktopGreeting {
+            width: loader.width
+            height: loader.height
+            now: root.now
+            language: root.language
+            userName: root.userName
+            displayName: root.greetingDisplayName
+            habitsData: root.dailyHabits
+            weather: root.weather
+            eventsCount: Calendar.eventsForDate(root.calendarEvents, Greeting.isoDate(root.now)).length
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showSummary: root.greetingShowSummary !== false
+            showStreak: root.greetingShowStreak !== false
+            showWeekDots: root.greetingShowWeekDots !== false
+            privacyMasked: root.privacyMasked
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onHabitToggled: function (id) { root.habitToggled(id) }
+            onHabitAdded: function (label, icon) { root.habitAdded(label, icon) }
+            onHabitRemoved: function (id) { root.habitRemoved(id) }
+        }
+    }
+
+    Component {
+        id: countdownWidget
+
+        DesktopCountdown {
+            width: loader.width
+            height: loader.height
+            now: root.now
+            language: root.language
+            eventsData: root.countdownEvents
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showHours: root.countdownShowHours !== false
+            showProgress: root.countdownShowProgress !== false
+            showDate: root.countdownShowDate !== false
+            firstDay: root.calendarFirstDay !== ""
+                      ? root.calendarFirstDay
+                      : ((root.calendarOptions && root.calendarOptions.firstDay) || "monday")
+            privacyMasked: root.privacyMasked
+            interactive: root.countdownInteractive
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onEventAdded: function (title, target, icon, alarm) { root.countdownAdded(title, target, icon, alarm) }
+            onEventRemoved: function (id) { root.countdownRemoved(id) }
+        }
+    }
+
+    Component {
+        id: worldClockWidget
+
+        DesktopWorldClock {
+            width: loader.width
+            height: loader.height
+            now: root.now
+            citiesData: root.worldClockCities
+            zoneOffsets: root.worldClockOffsets
+            clockFormat: root.clockFormat
+            clockAmPm: root.clockAmPm
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showDifference: root.worldClockShowDifference !== false
+            showDayNight: root.worldClockShowDayNight !== false
+            showSeconds: root.showSeconds === true
+            interactive: root.worldClockInteractive
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onCityAdded: function (tz, label) { root.worldClockCityAdded(tz, label) }
+            onCityRemoved: function (tz) { root.worldClockCityRemoved(tz) }
+        }
+    }
+
+    Component {
+        id: devicesWidget
+
+        DesktopDevices {
+            width: loader.width
+            height: loader.height
+            mainBattery: root.mainBattery
+            peripheralsSnapshot: root.peripheralsSnapshot
+            peripheralsHide: root.peripheralsHide
+            lowThreshold: root.peripheralsLow
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showMain: root.devicesShowMain !== false
+            showDetails: root.devicesShowDetails !== false
+            monochrome: root.devicesMonochrome
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+        }
+    }
+
+    Component {
+        id: healthWidget
+
+        DesktopHealth {
+            width: loader.width
+            height: loader.height
+            healthSnapshot: root.healthSnapshot
+            healthFailed: root.healthFailed
+            updatesSnapshot: root.updatesSnapshot
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showUpdates: root.healthShowUpdates !== false
+            showUptime: root.healthShowUptime !== false
+            showProblems: root.healthShowProblems !== false
+            interactive: root.healthInteractive
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onRefreshRequested: root.healthRefreshRequested()
+            onUpdateAllRequested: function (commands) { root.updatesRunRequested(commands) }
+        }
+    }
+
+    Component {
+        id: netusageWidget
+
+        DesktopNetUsage {
+            width: loader.width
+            height: loader.height
+            snapshot: root.readings
+            history: root.resourcesHistory
+            units: root.netusageUnits
+            vpnOn: root.vpnOn
+            now: root.now
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showInterface: root.netusageShowInterface !== false
+            showToday: root.netusageShowToday !== false
+            showVpn: root.netusageShowVpn !== false
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+        }
+    }
+
+    Component {
+        id: disksWidget
+
+        DesktopDisks {
+            width: loader.width
+            height: loader.height
+            rootDisk: root.readings ? (root.readings.disk || ({})) : ({})
+            disksSnapshot: root.disksSnapshot
+            ignoreText: root.disksIgnore
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showRoot: root.disksShowRoot !== false
+            showUnmounted: root.disksShowUnmounted !== false
+            showActions: root.disksShowActions !== false
+            interactive: root.disksInteractive
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onOpenRequested: function (mountpoint) { root.diskOpenRequested(mountpoint) }
+            onMountRequested: function (device) { root.diskMountRequested(device) }
+            onUnmountRequested: function (device) { root.diskUnmountRequested(device) }
+            onEjectRequested: function (device) { root.diskEjectRequested(device) }
+            onRefreshRequested: root.disksRefreshRequested()
+        }
+    }
+
+    Component {
+        id: marketWidget
+
+        DesktopMarket {
+            width: loader.width
+            height: loader.height
+            snapshot: root.marketSnapshot
+            symbols: root.marketSymbols
+            currency: root.marketCurrency
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showSparkline: root.marketShowSparkline !== false
+            showChange: root.marketShowChange !== false
+            interactive: root.marketInteractive
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onRefreshRequested: root.marketRefreshRequested()
+            onCurrencyRequested: function (code) { root.marketCurrencyRequested(code) }
+        }
+    }
+
+    Component {
+        id: containersWidget
+
+        DesktopContainers {
+            width: loader.width
+            height: loader.height
+            snapshot: root.containersSnapshot
+            pinnedText: root.containersPinned
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            runningOnly: root.containersRunningOnly === true
+            showActions: root.containersShowActions !== false
+            interactive: root.containersInteractive
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onActionRequested: function (action, id) { root.containerActionRequested(action, id) }
+            onRefreshRequested: root.containersRefreshRequested()
+        }
+    }
+
+    Component {
+        id: visualizerWidget
+
+        DesktopVisualizer {
+            width: loader.width
+            height: loader.height
+            values: root.visualiserValues
+            audioPlaying: root.audioPlaying
+            size: root.size
+            variant: root.style
+            placement: root.visualizerPlacement !== "" ? root.visualizerPlacement : "free"
+            colorMode: root.visualizerColorMode
+            edgeThickness: root.customHeight > 0 ? root.customHeight : 110
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            angle: root.visualizerRotation
+            adaptiveTint: root.visualizerAdaptiveTint !== false
+            accentTint: root.visualizerAccentTint
+            hideOnSilence: root.visualizerHideOnSilence !== false
             strings: root.strings
         }
     }

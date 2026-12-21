@@ -2,7 +2,9 @@ import QtQuick
 import QtTest
 import "../../bar/kit"
 import "../../bar/health"
+import "../../bar/widgets"
 import "../../bar/health/health.js" as Health
+import "../../kit"
 
 // The system health element: the worst severity, the count the button shows,
 // when it is active, the severity-to-tone mapping, the bar's own load failures
@@ -15,6 +17,10 @@ TestCase {
     visible: true
     width: 420
     height: 700
+
+    VitrailPalette {
+        id: palette
+    }
 
     readonly property var strings: ({
         "bar.widget.health": "System health",
@@ -31,8 +37,33 @@ TestCase {
         "bar.health.title.hyprland": "Hyprland config errors",
         "bar.health.title.doctor": "vitrail doctor found problems",
         "bar.health.title.bar": "A bar element failed to load",
-        "bar.health.title.unknown": "Something is wrong"
+        "bar.health.title.unknown": "Something is wrong",
+        "panel.widget.health": "Health & updates",
+        "health.widget.allGood": "System healthy",
+        "health.widget.issues": "%1 issues",
+        "health.widget.upToDate": "Up to date",
+        "health.widget.pending": "Updates",
+        "health.widget.updatesCount": "%1 updates",
+        "health.widget.uptime": "Uptime",
+        "health.widget.updateAll": "Update"
     })
+
+    function initTestCase() {
+        VitrailTokens.configure({
+            surface: palette.surface,
+            surfaceHigh: palette.surfaceHigh,
+            foreground: palette.foreground,
+            muted: palette.muted,
+            primary: palette.primary,
+            accentForeground: palette.accentForeground,
+            info: palette.info,
+            infoForeground: palette.infoForeground,
+            warning: palette.warning,
+            warningForeground: palette.warningForeground,
+            error: palette.error,
+            errorForeground: palette.errorForeground
+        }, true, "glass", ({}))
+    }
 
     function t(key) {
         return strings[key] === undefined ? key : strings[key]
@@ -66,6 +97,14 @@ TestCase {
 
         HealthPanel {
             width: 380
+            strings: testCase.strings
+        }
+    }
+
+    Component {
+        id: desktopHealthComponent
+
+        DesktopHealth {
             strings: testCase.strings
         }
     }
@@ -252,5 +291,114 @@ TestCase {
         compare(Health.threshold(0), 1)
         compare(Health.threshold(99), 50)
         compare(Health.threshold(12), 12)
+    }
+
+    function test_format_uptime_and_sample_snapshots() {
+        compare(Health.formatUptime(null, t), "--")
+        compare(Health.formatUptime(undefined, t), "--")
+        compare(Health.formatUptime(-1, t), "--")
+        compare(Health.formatUptime(NaN, t), "--")
+        compare(Health.formatUptime(0, t), "1m")
+        compare(Health.formatUptime(59, t), "1m")
+        compare(Health.formatUptime(18420, t), "5h 7m")
+        compare(Health.formatUptime(90061, t), "1d 1h")
+
+        var sh = Health.sampleHealthSnapshot()
+        compare(sh.count, 0)
+        compare(sh.uptime, 18420)
+        compare(sh.error, null)
+        verify(Array.isArray(sh.problems))
+
+        var su = Health.sampleUpdatesSnapshot()
+        compare(su.total, 5)
+        compare(su.official.length, 3)
+        compare(su.aur.length, 2)
+        compare(su.flatpak.length, 0)
+    }
+
+    function test_desktop_health_renders_all_styles_and_options() {
+        var widget = build(desktopHealthComponent, {
+            previewSample: true,
+            variant: "card"
+        })
+        verify(widget !== null)
+        waitForRendering(widget)
+
+        var card = find(widget, "desktopHealthCard")[0]
+        var pills = find(widget, "desktopHealthPills")[0]
+        var minimal = find(widget, "desktopHealthMinimal")[0]
+        verify(card !== null && card.visible)
+        verify(pills !== null && !pills.visible)
+        verify(minimal !== null && !minimal.visible)
+        compare(card.implicitWidth, 320)
+        verify(find(widget, "desktopHealthUpdatesTile")[0].visible)
+        verify(find(widget, "desktopHealthUptimeTile")[0].visible)
+        verify(!find(widget, "desktopHealthProblems")[0].visible)
+        compare(widget.updateCount, 5)
+        compare(widget.uptimeText, "5h 7m")
+
+        // Real snapshots with problems + update commands
+        widget.healthSnapshot = {
+            problems: [unit, disk],
+            count: 2,
+            uptime: 90061,
+            checkedAt: "2026-12-21T10:00:00Z",
+            error: null
+        }
+        widget.updatesSnapshot = {
+            total: 2,
+            official: [{ name: "linux", from: "1", to: "2" }],
+            aur: [{ name: "paru", from: "1", to: "2" }],
+            flatpak: [],
+            errors: {},
+            commands: { official: ["sudo", "pacman", "-Syu"], aur: ["paru", "-Sua"] }
+        }
+        waitForRendering(widget)
+        compare(widget.problemCount, 2)
+        compare(widget.uptimeText, "1d 1h")
+        verify(find(widget, "desktopHealthProblems")[0].visible)
+
+        var refreshed = 0
+        var ranCommands = null
+        widget.refreshRequested.connect(function () { refreshed++ })
+        widget.updateAllRequested.connect(function (cmds) { ranCommands = cmds })
+
+        var refreshBtn = find(widget, "desktopHealthRefresh")[0]
+        verify(refreshBtn.visible)
+        refreshBtn.clicked()
+        compare(refreshed, 1)
+
+        var updateAllBtn = find(widget, "desktopHealthUpdateAll")[0]
+        verify(updateAllBtn.visible)
+        updateAllBtn.clicked()
+        verify(ranCommands !== null && ranCommands.length === 2)
+
+        // Toggle section visibility
+        widget.showUpdates = false
+        widget.showUptime = false
+        widget.showProblems = false
+        waitForRendering(widget)
+        verify(!find(widget, "desktopHealthUpdatesTile")[0].visible)
+        verify(!find(widget, "desktopHealthUptimeTile")[0].visible)
+        verify(!find(widget, "desktopHealthProblems")[0].visible)
+
+        // Pills style
+        widget.showUpdates = true
+        widget.showUptime = true
+        widget.variant = "pills"
+        waitForRendering(widget)
+        verify(!card.visible && pills.visible && !minimal.visible)
+        compare(pills.implicitWidth, 340)
+        verify(find(widget, "desktopHealthStatusPill")[0].visible)
+        verify(find(widget, "desktopHealthUpdatesPill")[0].visible)
+        verify(find(widget, "desktopHealthUptimePill")[0].visible)
+
+        // Minimal style
+        widget.variant = "minimal"
+        widget.bgOpacity = 0.0
+        waitForRendering(widget)
+        verify(!card.visible && !pills.visible && minimal.visible)
+        compare(minimal.implicitWidth, 300)
+        compare(widget.minimalSummary, "2 updates · Uptime 1d 1h")
     }
 }

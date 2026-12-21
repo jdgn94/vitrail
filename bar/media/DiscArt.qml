@@ -15,6 +15,7 @@ Item {
     id: root
 
     property bool playing: false
+    property bool animateArt: true
     property string cover: ""
     // The track's text, shown on the label when there is no cover.
     property string label: ""
@@ -45,7 +46,7 @@ Item {
     readonly property real headY: root.height / 2 + root.radius * root.look.headReach * Math.sin(root.headAngle)
     readonly property real armAt: Math.atan2(root.headY - root.pivotY, root.headX - root.pivotX)
     // 0 paused (dots) .. 1 playing (bars); eased with a token duration.
-    property real energy: root.playing ? 1 : 0
+    property real energy: (root.playing && root.animateArt) ? 1 : 0
     // Where the marks are in their bounce, 0..1.
     property real phase: 0
 
@@ -57,12 +58,12 @@ Item {
     // The bounce and the record's turn follow the frame clock, so they stop
     // where they are; nothing runs while paused once the ring has settled.
     FrameAnimation {
-        running: root.playing || root.energy > 0
+        running: (root.playing && root.animateArt) || root.energy > 0
         onTriggered: root.phase = (root.phase + frameTime * 1000 / root.look.bounce) % 1
     }
 
     FrameAnimation {
-        running: root.playing
+        running: root.playing && root.animateArt
         onTriggered: record.rotation = (record.rotation + 360 * frameTime * 1000 / root.look.turn) % 360
     }
 

@@ -60,15 +60,30 @@ def load(paths: list[Path], now: datetime) -> list[dict]:
             offset = offset_minutes(fields[2], now)
             if offset is None:
                 continue
-            zones.append({
-                "id": fields[2],
-                "lat": round(lat, 3),
-                "lon": round(lon, 3),
-                "offset": offset,
-                "note": fields[3] if len(fields) > 3 else "",
-            })
+            zones.append(
+                {
+                    "id": fields[2],
+                    "lat": round(lat, 3),
+                    "lon": round(lon, 3),
+                    "offset": offset,
+                    "note": fields[3] if len(fields) > 3 else "",
+                }
+            )
         return zones
     return []
+
+
+def offsets(zones: list[str], now: datetime | None = None) -> dict[str, int]:
+    """Current UTC offset in minutes for each valid IANA zone name."""
+    when = now or datetime.now(timezone.utc)
+    result: dict[str, int] = {}
+    for zone in zones:
+        if not zone:
+            continue
+        minutes = offset_minutes(zone, when)
+        if minutes is not None:
+            result[zone] = minutes
+    return result
 
 
 def index(
@@ -87,8 +102,11 @@ def index(
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "offsets":
+        print(json.dumps(offsets(args[1:]), separators=(",", ":")))
+        return 0
     if args and args[0] != "index":
-        print("usage: timezones index [current-zone]", file=sys.stderr)
+        print("usage: timezones index [current-zone] | offsets <zone> ...", file=sys.stderr)
         return 2
     print(json.dumps(index(current=args[1] if len(args) > 1 else ""), separators=(",", ":")))
     return 0

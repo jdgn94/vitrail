@@ -6,6 +6,7 @@ import "../kit"
 import "../kit/base"
 import "../kit/composed"
 import "../kit/clock.js" as Clock
+import "../greeting/greeting.js" as GreetingJS
 import "../widgets"
 import "lock.js" as Lock
 
@@ -50,13 +51,27 @@ Item {
     property var clock: ({})
     property var weather: ({})
     property var resources: ({})
+    property var resourcesHistory: null
+    property string resourcesUnits: "auto"
     property var timerEngine: null
+    property var calendarEvents: []
+    property var calendarOptions: ({})
     property var mediaPlayer: null
     property var mediaPlayers: []
     property int mediaIndex: 0
     property string mediaStyle: "disc"
+    property var mediaOptions: ({})
     property string notes: ""
+    property string dailyHabits: ""
+    property string countdownEvents: ""
+    property string worldClockCities: ""
+    property var worldClockOffsets: ({})
+    property var mainBattery: ({})
+    property var peripheralsSnapshot: ({})
+    property string peripheralsHide: ""
+    property int peripheralsLow: 20
     property string imageSource: ""
+    property var imageFolderCache: ({})
 
     signal unlockRequested(string password)
     signal aodRequested()
@@ -378,14 +393,77 @@ Item {
                     clockWeight: root.clockWeight
                     clockItalic: root.clockItalic
                     weather: root.weather
+                    weatherAdaptiveBackdrop: widgetSlot.modelData.adaptiveBackdrop !== undefined ? widgetSlot.modelData.adaptiveBackdrop : null
+                    weatherShowDetails: widgetSlot.modelData.showDetails !== undefined ? widgetSlot.modelData.showDetails : null
+                    weatherMonochrome: false
                     readings: root.resources
+                    resourcesHistory: root.resourcesHistory
+                    resourcesUnits: root.resourcesUnits
+                    resourcesMetrics: widgetSlot.modelData.resourceMetrics !== undefined ? widgetSlot.modelData.resourceMetrics : null
+                    resourcesShowHardware: widgetSlot.modelData.showHardware !== undefined ? widgetSlot.modelData.showHardware : null
                     timerEngine: root.timerEngine
+                    calendarEvents: root.calendarEvents
+                    calendarOptions: root.calendarOptions
+                    calendarFirstDay: widgetSlot.modelData.firstDay || ""
+                    calendarShowWeekNumbers: widgetSlot.modelData.showWeekNumbers !== undefined ? widgetSlot.modelData.showWeekNumbers : null
+                    calendarShowEvents: widgetSlot.modelData.showEvents !== undefined ? widgetSlot.modelData.showEvents : null
+                    calendarInteractive: false
+                    focusShowPresets: widgetSlot.modelData.showPresets !== undefined ? widgetSlot.modelData.showPresets : null
+                    focusShowPhase: widgetSlot.modelData.showPhase !== undefined ? widgetSlot.modelData.showPhase : null
                     mediaPlayer: root.mediaPlayer
                     mediaPlayers: root.mediaPlayers
                     mediaIndex: root.mediaIndex
                     mediaStyle: root.mediaStyle
+                    mediaOptions: root.mediaOptions
+                    mediaFramed: true
+                    mediaAllowIdleHide: true
+                    mediaSliderStyle: widgetSlot.modelData.sliderStyle || ""
+                    mediaAdaptiveColors: widgetSlot.modelData.adaptiveColors !== undefined ? widgetSlot.modelData.adaptiveColors : null
+                    mediaIdleMode: widgetSlot.modelData.idleMode || ""
+                    mediaShowShuffleLoop: widgetSlot.modelData.showShuffleLoop !== undefined ? widgetSlot.modelData.showShuffleLoop : null
+                    mediaShowTime: widgetSlot.modelData.showTime !== undefined ? widgetSlot.modelData.showTime : null
+                    mediaShowAppChip: widgetSlot.modelData.showAppChip !== undefined ? widgetSlot.modelData.showAppChip : null
+                    mediaShowArtist: widgetSlot.modelData.showArtist !== undefined ? widgetSlot.modelData.showArtist : null
+                    mediaAnimateArt: widgetSlot.modelData.animateArt !== undefined ? widgetSlot.modelData.animateArt : null
+                    mediaMarquee: widgetSlot.modelData.marquee !== undefined ? widgetSlot.modelData.marquee : null
                     notes: root.notes
+                    notesVisibleCount: widgetSlot.modelData.visibleCount !== undefined ? widgetSlot.modelData.visibleCount : -1
+                    notesShowInput: widgetSlot.modelData.showInput !== undefined ? widgetSlot.modelData.showInput : null
+                    notesShowCounter: widgetSlot.modelData.showCounter !== undefined ? widgetSlot.modelData.showCounter : null
+                    notesStickyTone: widgetSlot.modelData.stickyTone || ""
+                    dailyHabits: root.dailyHabits
+                    userName: GreetingJS.formatUserName(root.username)
+                    greetingDisplayName: widgetSlot.modelData.displayName || ""
+                    greetingShowSummary: widgetSlot.modelData.showSummary !== undefined ? widgetSlot.modelData.showSummary : null
+                    greetingShowStreak: widgetSlot.modelData.showStreak !== undefined ? widgetSlot.modelData.showStreak : null
+                    greetingShowWeekDots: widgetSlot.modelData.showWeekDots !== undefined ? widgetSlot.modelData.showWeekDots : null
+                    privacyMasked: root.privacy
+                    countdownEvents: root.countdownEvents
+                    countdownShowHours: widgetSlot.modelData.showHours !== undefined ? widgetSlot.modelData.showHours : null
+                    countdownShowProgress: widgetSlot.modelData.showProgress !== undefined ? widgetSlot.modelData.showProgress : null
+                    countdownShowDate: widgetSlot.modelData.showDate !== undefined ? widgetSlot.modelData.showDate : null
+                    countdownInteractive: false
+                    worldClockCities: root.worldClockCities
+                    worldClockOffsets: root.worldClockOffsets
+                    worldClockShowDifference: widgetSlot.modelData.showDifference !== undefined ? widgetSlot.modelData.showDifference : null
+                    worldClockShowDayNight: widgetSlot.modelData.showDayNight !== undefined ? widgetSlot.modelData.showDayNight : null
+                    worldClockInteractive: false
+                    mainBattery: root.mainBattery
+                    peripheralsSnapshot: root.peripheralsSnapshot
+                    peripheralsHide: root.peripheralsHide
+                    peripheralsLow: root.peripheralsLow
+                    devicesShowMain: widgetSlot.modelData.showMain !== undefined ? widgetSlot.modelData.showMain : null
+                    devicesShowDetails: widgetSlot.modelData.showDetails !== undefined ? widgetSlot.modelData.showDetails : null
+                    devicesMonochrome: false
                     imageSource: root.imageSource
+                    imagePhotoPath: widgetSlot.modelData.photoPath || ""
+                    imagePhotoFiles: (widgetSlot.modelData.photoPath && root.imageFolderCache
+                                      && root.imageFolderCache[widgetSlot.modelData.photoPath])
+                                     ? root.imageFolderCache[widgetSlot.modelData.photoPath] : []
+                    imageFitMode: widgetSlot.modelData.fitMode || ""
+                    imageRotationSeconds: widgetSlot.modelData.rotationSeconds !== undefined ? widgetSlot.modelData.rotationSeconds : 0
+                    imageCaption: widgetSlot.modelData.caption || ""
+                    imageInteractive: false
                 }
 
                 VitrailSurface {
@@ -791,13 +869,58 @@ Item {
                         clockWeight: root.clockWeight
                         clockItalic: root.clockItalic
                         weather: root.weather
+                        weatherAdaptiveBackdrop: aodSlot.modelData.adaptiveBackdrop !== undefined ? aodSlot.modelData.adaptiveBackdrop : null
+                        weatherShowDetails: aodSlot.modelData.showDetails !== undefined ? aodSlot.modelData.showDetails : null
+                        weatherMonochrome: true
                         readings: root.resources
+                        resourcesHistory: root.resourcesHistory
+                        resourcesUnits: root.resourcesUnits
+                        resourcesMetrics: aodSlot.modelData.resourceMetrics !== undefined ? aodSlot.modelData.resourceMetrics : null
+                        resourcesShowHardware: aodSlot.modelData.showHardware !== undefined ? aodSlot.modelData.showHardware : null
                         timerEngine: root.timerEngine
+                        calendarEvents: root.calendarEvents
+                        calendarOptions: root.calendarOptions
+                        calendarFirstDay: aodSlot.modelData.firstDay || ""
+                        calendarShowWeekNumbers: aodSlot.modelData.showWeekNumbers !== undefined ? aodSlot.modelData.showWeekNumbers : null
+                        calendarShowEvents: aodSlot.modelData.showEvents !== undefined ? aodSlot.modelData.showEvents : null
+                        calendarInteractive: false
+                        focusShowPresets: aodSlot.modelData.showPresets !== undefined ? aodSlot.modelData.showPresets : null
+                        focusShowPhase: aodSlot.modelData.showPhase !== undefined ? aodSlot.modelData.showPhase : null
                         mediaPlayer: root.mediaPlayer
                         mediaPlayers: root.mediaPlayers
                         mediaIndex: root.mediaIndex
                         mediaStyle: root.mediaStyle
+                        mediaOptions: root.mediaOptions
+                        mediaFramed: true
+                        mediaAllowIdleHide: true
+                        mediaSliderStyle: aodSlot.modelData.sliderStyle || ""
+                        mediaAdaptiveColors: aodSlot.modelData.adaptiveColors !== undefined ? aodSlot.modelData.adaptiveColors : null
+                        mediaIdleMode: aodSlot.modelData.idleMode || ""
+                        mediaShowShuffleLoop: aodSlot.modelData.showShuffleLoop !== undefined ? aodSlot.modelData.showShuffleLoop : null
+                        mediaShowTime: aodSlot.modelData.showTime !== undefined ? aodSlot.modelData.showTime : null
+                        mediaShowAppChip: aodSlot.modelData.showAppChip !== undefined ? aodSlot.modelData.showAppChip : null
+                        mediaShowArtist: aodSlot.modelData.showArtist !== undefined ? aodSlot.modelData.showArtist : null
+                        mediaAnimateArt: aodSlot.modelData.animateArt !== undefined ? aodSlot.modelData.animateArt : null
+                        mediaMarquee: aodSlot.modelData.marquee !== undefined ? aodSlot.modelData.marquee : null
                         notes: root.notes
+                        countdownEvents: root.countdownEvents
+                        countdownShowHours: aodSlot.modelData.showHours !== undefined ? aodSlot.modelData.showHours : null
+                        countdownShowProgress: aodSlot.modelData.showProgress !== undefined ? aodSlot.modelData.showProgress : null
+                        countdownShowDate: aodSlot.modelData.showDate !== undefined ? aodSlot.modelData.showDate : null
+                        countdownInteractive: false
+                        worldClockCities: root.worldClockCities
+                        worldClockOffsets: root.worldClockOffsets
+                        worldClockShowDifference: aodSlot.modelData.showDifference !== undefined ? aodSlot.modelData.showDifference : null
+                        worldClockShowDayNight: aodSlot.modelData.showDayNight !== undefined ? aodSlot.modelData.showDayNight : null
+                        worldClockInteractive: false
+                        mainBattery: root.mainBattery
+                        peripheralsSnapshot: root.peripheralsSnapshot
+                        peripheralsHide: root.peripheralsHide
+                        peripheralsLow: root.peripheralsLow
+                        devicesShowMain: aodSlot.modelData.showMain !== undefined ? aodSlot.modelData.showMain : null
+                        devicesShowDetails: aodSlot.modelData.showDetails !== undefined ? aodSlot.modelData.showDetails : null
+                        devicesMonochrome: true
+                        privacyMasked: root.aodPrivacy
                         imageSource: root.imageSource
                     }
 

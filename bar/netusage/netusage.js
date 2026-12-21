@@ -75,3 +75,14 @@ function rates(snapshot) {
         up: rate && rate.tx !== null && rate.tx !== undefined ? Number(rate.tx) : null
     }
 }
+
+// Realistic sample snapshot and history for Studio Editor live previews.
+function sampleSnapshot(now) {
+    var base = Resources.sampleSnapshot()
+    base.today = { date: dayKey(now), rx: 4720000000, tx: 620000000 }
+    return base
+}
+
+function sampleHistory() {
+    return Resources.sampleHistory()
+}

@@ -76,7 +76,9 @@ var ranges = {
     displayOffTimeout: { min: 60, max: 3600, step: 60, value: 900 },
     // Per-monitor static-aware screensaver timeout (seconds) and animation speed.
     screensaverTimeout: { min: 30, max: 1800, step: 30, value: 300 },
-    screensaverSpeed: { min: 0.5, max: 2.0, step: 0.25, value: 1.0 }
+    screensaverSpeed: { min: 0.5, max: 2.0, step: 0.25, value: 1.0 },
+    // Maximum width of the bar's media element (px) when showing track text.
+    mediaBarMaxWidth: { min: 120, max: 360, step: 10, value: 200 }
 }
 
 // Typography is a scale over the base size the user picks.
@@ -126,10 +128,18 @@ font.iconFamilyOf = function (key) {
 // the foreground. Their colours are palette roles, never literals.
 var graph = {
     fill: 0.22,
-    line: 2,
+    fillTop: 0.28,
+    fillBottom: 0.0,
+    line: 2.2,
     track: 0.18,
-    // Gridlines of a graph's quarter marks.
-    grid: 0.12
+    // Gridlines of a graph's third marks and live endpoint dot.
+    grid: 0.07,
+    dotRadius: 3,
+    dotHaloRadius: 6,
+    dotHaloAlpha: 0.24,
+    dashOn: 2,
+    dashOff: 4,
+    padY: 6
 }
 
 // The container icon style: the glyph sits inside a circular badge that keeps
@@ -599,6 +609,42 @@ var media = {
         height: 56,
         disc: 0.6,
         cassette: 0.75
+    },
+    cover: {
+        size: 78,
+        radius: 12
+    },
+    backdrop: {
+        blur: 0.72,
+        scrimDark: 0.54,
+        scrimLight: 0.36,
+        tintAlpha: 0.38
+    },
+    slider: {
+        height: 22,
+        barHeight: 4,
+        barThumb: 12,
+        waveformCount: 28,
+        waveformGap: 2,
+        waveformMin: 0.18,
+        dotsCount: 14,
+        dotHeight: 5,
+        glowHeight: 4,
+        glowHead: 10,
+        oneuiHeight: 12,
+        oneuiThumbWidth: 4,
+        oneuiThumbHeight: 18,
+        oneuiTrackAlpha: 0.22,
+        oneuiShimmerPeriod: 2800
+    },
+    bar: {
+        artSize: 20,
+        nowbarHeight: 28,
+        eqBars: 3,
+        eqWidth: 2,
+        eqGap: 2,
+        eqPeriod: 900,
+        wheelStep: 0.05
     }
 }
 

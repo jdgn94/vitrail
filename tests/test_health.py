@@ -6,6 +6,7 @@ import io
 import json
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from vitrail import health, prefs
@@ -246,9 +247,45 @@ class StateTests(unittest.TestCase):
 
     def test_the_json_shape_is_stable(self) -> None:
         report = health.state(FakeRunner(), checks=set())
-        self.assertEqual(set(report), {"problems", "count", "checkedAt", "error"})
+        self.assertEqual(set(report), {"problems", "count", "uptime", "checkedAt", "error"})
         self.assertRegex(report["checkedAt"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         json.dumps(report)
+
+    def test_state_includes_uptime_from_proc_file(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            uptime_file = Path(tmp) / "uptime"
+            uptime_file.write_text("18420.75 36000.12\n", encoding="utf-8")
+            report = health.state(FakeRunner(), checks=set(), uptime=uptime_file)
+            self.assertEqual(report["uptime"], 18420)
+
+    def test_uptime_seconds_parses_valid_missing_and_malformed_files(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid = root / "valid"
+            valid.write_text("18420.99 42000.00\n", encoding="utf-8")
+            self.assertEqual(health.uptime_seconds(valid), 18420)
+
+            zero = root / "zero"
+            zero.write_text("0.4 0.1\n", encoding="utf-8")
+            self.assertEqual(health.uptime_seconds(zero), 0)
+
+            self.assertIsNone(health.uptime_seconds(root / "missing"))
+
+            for name, content in (
+                ("empty", ""),
+                ("text", "not-a-number 10.0\n"),
+                ("negative", "-5.0 0.0\n"),
+                ("nan", "nan 0.0\n"),
+                ("inf", "inf 0.0\n"),
+            ):
+                with self.subTest(case=name):
+                    bad = root / name
+                    bad.write_text(content, encoding="utf-8")
+                    self.assertIsNone(health.uptime_seconds(bad))
 
     def test_a_problem_has_exactly_the_six_documented_keys(self) -> None:
         runner = FakeRunner({USER_FAILED: answer(0, one_unit("a.service", "A"))})

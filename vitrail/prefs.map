@@ -79,6 +79,22 @@ bar clipboardPaste
 bar clipboardRich
 bar clipboardPreview
 bar mediaStyle
+bar mediaSliderStyle
+bar mediaAdaptiveColors
+bar mediaIdleMode
+bar mediaShowShuffleLoop
+bar mediaShowTime
+bar mediaShowAppChip
+bar mediaShowArtist
+bar mediaAnimateArt
+bar mediaMarquee
+bar mediaBgOpacity
+bar mediaBarStyle
+bar mediaBarShowArt
+bar mediaBarShowArtist
+bar mediaBarMaxWidth
+bar mediaBarScrollAction
+bar mediaBarAdaptive
 bar trayStyle
 # The chips at the end of the bar: battery (only with a battery) and Bluetooth
 # (only with an adapter).
@@ -188,6 +204,12 @@ bar timerMinutes
 bar dashboardWidgets
 # The notes bar element: how many notes its popup lists.
 bar notesPopupMax
+# The calendar widget and synced .ics sources.
+bar calendarSources
+bar calendarLocalAuto
+bar calendarInterval
+bar calendarFirstDay
+bar calendarWeekNumbers
 # Lock screen widgets and behaviour (bar/layouts.js, bar/widgets.js).
 bar lockscreenLayout
 bar lockscreenSyncDesktop
@@ -384,6 +406,12 @@ misc clipboardColors
 # running session continues after the bar reloads.
 misc pomodoroState
 misc timerState
+# Daily habits tracker JSON array for the greeting desktop widget.
+misc dailyHabits
+# Countdown events JSON array for the countdown desktop widget.
+misc countdownEvents
+# World clock cities JSON array for the worldclock desktop widget.
+misc worldClockCities
 
 # The place and units of the bar's weather (`vitrail/weather.py`), the cities
 # its popup offers (one JSON array) and how often it refreshes (minutes).

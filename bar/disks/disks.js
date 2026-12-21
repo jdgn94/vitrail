@@ -4,10 +4,15 @@
 // is touched here, so tests/qml/tst_disks.qml feeds it plain objects.
 .pragma library
 
+function isList(value) {
+    return Array.isArray(value)
+           || (value !== null && value !== undefined && typeof value === "object" && typeof value.length === "number")
+}
+
 // A snapshot the element can draw: vitrail.disks prints `devices` and `total`;
 // the BarSnapshot's `{ error: "unreadable" }` is an unavailable element.
 function ready(snapshot) {
-    return !!snapshot && !snapshot.error && Array.isArray(snapshot.devices)
+    return !!snapshot && !snapshot.error && isList(snapshot.devices)
 }
 
 // The ignore preference: one JSON array of labels or UUIDs, as typed.
@@ -61,9 +66,13 @@ function visibleDevices(snapshot, ignoreText) {
     if (!ready(snapshot))
         return []
     var ignore = parseIgnore(ignoreText)
-    return snapshot.devices.filter(function (device) {
-        return !ignored(device, ignore)
-    })
+    var out = []
+    for (var i = 0; i < snapshot.devices.length; i++) {
+        var device = snapshot.devices[i]
+        if (!ignored(device, ignore))
+            out.push(device)
+    }
+    return out
 }
 
 function ignored(device, ignore) {
@@ -328,4 +337,99 @@ function retainAttempted(attempted, snapshot) {
     return (Array.isArray(attempted) ? attempted : []).filter(function (name) {
         return present[name] === true
     })
+}
+
+function translated(strings, key) {
+    if (!strings)
+        return key
+    var value = strings[key]
+    return value === undefined ? key : String(value)
+}
+
+// Unified drive list for the desktop widget: optional system root `/`
+// followed by visible removable/internal drives filtered by mount state.
+function combineDisks(rootDisk, disksSnapshot, ignoreText, showRoot, showUnmounted, strings) {
+    var out = []
+    if (showRoot !== false && rootDisk && Number(rootDisk.total) > 0) {
+        out.push({
+            name: "/",
+            label: translated(strings, "disks.root"),
+            uuid: "",
+            fstype: "",
+            size: Number(rootDisk.total),
+            model: "",
+            transport: "internal",
+            mounted: true,
+            mountpoint: "/",
+            used: Number(rootDisk.used) || 0,
+            free: Number(rootDisk.free) || 0,
+            removable: false,
+            internal: true,
+            isRoot: true
+        })
+    }
+    var list = visibleDevices(disksSnapshot, ignoreText)
+    for (var i = 0; i < list.length; i++) {
+        var dev = list[i]
+        if (showUnmounted !== false || dev.mounted === true)
+            out.push(dev)
+    }
+    return out
+}
+
+function driveIcon(device) {
+    return (!device || device.isRoot) ? "storage" : "hard_drive"
+}
+
+function sampleDisks(strings) {
+    return [
+        {
+            name: "/",
+            label: translated(strings, "disks.root"),
+            uuid: "",
+            fstype: "",
+            size: 512000000000,
+            model: "",
+            transport: "internal",
+            mounted: true,
+            mountpoint: "/",
+            used: 210000000000,
+            free: 302000000000,
+            removable: false,
+            internal: true,
+            isRoot: true
+        },
+        {
+            name: "/dev/sdb1",
+            label: "Games",
+            uuid: "sample-games",
+            fstype: "ext4",
+            size: 1024000000000,
+            model: "",
+            transport: "internal",
+            mounted: true,
+            mountpoint: "/mnt/games",
+            used: 716800000000,
+            free: 307200000000,
+            removable: false,
+            internal: true,
+            isRoot: false
+        },
+        {
+            name: "/dev/sdc1",
+            label: "Backup USB",
+            uuid: "sample-usb",
+            fstype: "exfat",
+            size: 128000000000,
+            model: "",
+            transport: "usb",
+            mounted: false,
+            mountpoint: "",
+            used: null,
+            free: null,
+            removable: true,
+            internal: false,
+            isRoot: false
+        }
+    ]
 }

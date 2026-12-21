@@ -28,24 +28,58 @@ BarElementBase {
 
     content: root.face.active ? progressFace : null
 
-    // A ring with the countdown beside it, when the bar has the room; the
-    // button underneath keeps the icon-only face otherwise.
+    // An M3E tonal pill with a compact progress ring and countdown beside it,
+    // when active; the button underneath keeps the icon-only face otherwise.
     Component {
         id: progressFace
 
-        Row {
-            spacing: VitrailTokens.gap("xs")
+        Rectangle {
+            id: pill
 
-            VitrailRing {
-                implicitWidth: VitrailTokens.size("title")
-                implicitHeight: VitrailTokens.size("title")
-                value: root.face.progress
+            readonly property string activeTone: root.face.phase === "rest" ? "info" : "primary"
+
+            objectName: "pomodoroPill"
+            implicitWidth: pillRow.implicitWidth + 2 * VitrailTokens.gap("sm")
+            implicitHeight: VitrailTokens.size("title") + VitrailTokens.gap("xs")
+            radius: height / 2
+            color: VitrailTokens.solid(activeTone, root.opened || root.hovered ? 0.24 : 0.16)
+            border.width: root.opened ? 1 : 0
+            border.color: VitrailTokens.solid(activeTone, 0.42)
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: VitrailTokens.duration("fast")
+                }
             }
 
-            VitrailText {
-                variant: "label"
-                font.features: ({ "tnum": 1 })
-                text: root.face.text
+            Row {
+                id: pillRow
+
+                anchors.centerIn: parent
+                spacing: VitrailTokens.gap("xs")
+
+                VitrailRing {
+                    objectName: "pomodoroRing"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 16
+                    height: 16
+                    implicitWidth: 16
+                    implicitHeight: 16
+                    strokeWidth: 2.2
+                    tone: pill.activeTone
+                    value: root.face.progress
+                }
+
+                VitrailText {
+                    objectName: "pomodoroLabel"
+                    anchors.verticalCenter: parent.verticalCenter
+                    variant: "label"
+                    font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
+                    color: VitrailTokens.color(pill.activeTone, VitrailTokens.color("foreground", "transparent"))
+                    opacity: root.face.running === false ? 0.72 : 1.0
+                    text: root.face.text
+                }
             }
         }
     }

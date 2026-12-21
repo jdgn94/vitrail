@@ -24,6 +24,7 @@ var FILES = {
     "dnd": "DndSettings.qml",
     "caffeine": "CaffeineSettings.qml",
     "clock": "ClockSettings.qml",
+    "media": "MediaSettings.qml",
     "pomodoro": "PomodoroSettings.qml",
     "notes": "NotesSettings.qml",
     "clipboardbar": "ClipboardBarSettings.qml",

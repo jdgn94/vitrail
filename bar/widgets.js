@@ -58,21 +58,32 @@ var WIDGETS = [
     { id: "divider", surfaces: ["bar"], group: "center", optional: true, labelKey: "bar.widget.divider", icon: "vertical_split", sizes: [], styles: [] },
 
     // --- the notification panel (bar → Editor → Panel)
-    { id: "media", surfaces: ["panel", "desktop", "lockscreen", "aod"], labelKey: "panel.widget.media", icon: "play_circle", sizes: ["sm", "md", "lg"], styles: ["disc", "cassette", "minimal"], interactive: true },
-    { id: "toggles", surfaces: ["panel", "desktop"], labelKey: "panel.widget.toggles", icon: "toggle_on", sizes: ["sm", "md", "lg"], styles: [], interactive: true },
+    { id: "media", surfaces: ["panel", "desktop", "lockscreen", "aod"], labelKey: "panel.widget.media", icon: "play_circle", sizes: ["sm", "md", "lg"], styles: ["disc", "cassette", "cover", "backdrop", "minimal"], interactive: true },
+    { id: "toggles", surfaces: ["panel", "desktop"], labelKey: "panel.widget.toggles", icon: "toggle_on", sizes: ["sm", "md", "lg"], styles: ["grid", "pill", "compact"], interactive: true },
     { id: "capture", surfaces: ["panel"], labelKey: "panel.widget.capture", icon: "screenshot_monitor", sizes: ["sm", "md", "lg"], styles: [], interactive: true },
-    { id: "notes", surfaces: ["panel", "desktop", "lockscreen"], labelKey: "panel.widget.notes", icon: "edit_note", sizes: ["sm", "md", "lg"], styles: ["card", "plain", "minimal"], interactive: true },
+    { id: "notes", surfaces: ["panel", "desktop", "lockscreen"], labelKey: "panel.widget.notes", icon: "edit_note", sizes: ["sm", "md", "lg"], styles: ["card", "checklist", "sticky", "plain", "minimal"], interactive: true },
     { id: "session", surfaces: ["panel"], labelKey: "panel.widget.session", icon: "power_settings_new", sizes: ["sm", "md", "lg"], styles: [], interactive: true },
 
     // --- the desktop (bar → Editor → Desktop)
     { id: "clock", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.clock", icon: "schedule", sizes: ["sm", "md", "lg"], styles: ["full", "compact", "minimal", "stacked", "overlap", "pill", "oval", "split", "editorial", "card", "analogClassic", "analogClassicMinimal", "analogModern", "analogMinimal"], interactive: false },
-    { id: "weather", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.weather", icon: "partly_cloudy_day", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
-    { id: "resources", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.resources", icon: "monitor_heart", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: false },
-    { id: "pomodoro", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.pomodoro", icon: "timer", sizes: ["sm", "md", "lg"], styles: ["card", "plain"], interactive: true },
-    { id: "timer", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.timer", icon: "av_timer", sizes: ["sm", "md", "lg"], styles: ["card", "plain"], interactive: true },
-    { id: "calendar", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.calendar", icon: "calendar_month", sizes: ["sm", "md", "lg"], styles: ["full", "compact"], interactive: true },
-    // The picture the wallpaper library chose: one of three frames.
-    { id: "image", surfaces: ["desktop", "lockscreen"], labelKey: "panel.widget.image", icon: "image", sizes: ["sm", "md", "lg"], styles: ["cover", "contain", "frame"], interactive: false }
+    { id: "weather", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.weather", icon: "partly_cloudy_day", sizes: ["sm", "md", "lg"], styles: ["card", "pill", "forecast", "hourly", "minimal"], interactive: false },
+    { id: "resources", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.resources", icon: "monitor_heart", sizes: ["sm", "md", "lg"], styles: ["mosaic", "arcs", "bars", "pills"], interactive: false },
+    { id: "pomodoro", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.pomodoro", icon: "timer", sizes: ["sm", "md", "lg"], styles: ["ring", "card", "pill", "plain"], interactive: true },
+    { id: "timer", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.timer", icon: "av_timer", sizes: ["sm", "md", "lg"], styles: ["ring", "card", "pill", "plain"], interactive: true },
+    { id: "calendar", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.calendar", icon: "calendar_month", sizes: ["sm", "md", "lg"], styles: ["month", "day", "week", "minimal"], interactive: true },
+    { id: "modes", surfaces: ["desktop"], labelKey: "bar.widget.modes", icon: "bolt", sizes: ["sm", "md", "lg"], styles: ["grid", "pills", "compact"], interactive: true },
+    { id: "greeting", surfaces: ["desktop", "lockscreen"], labelKey: "panel.widget.greeting", icon: "sentiment_satisfied", sizes: ["sm", "md", "lg"], styles: ["combined", "greeting", "habits"], interactive: true },
+    { id: "countdown", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.countdown", icon: "hourglass_top", sizes: ["sm", "md", "lg"], styles: ["card", "ring", "minimal"], interactive: true },
+    { id: "worldclock", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.worldclock", icon: "public", sizes: ["sm", "md", "lg"], styles: ["list", "cards", "dials"], interactive: true },
+    { id: "devices", surfaces: ["desktop", "lockscreen", "aod"], labelKey: "panel.widget.devices", icon: "devices", sizes: ["sm", "md", "lg"], styles: ["rings", "bars", "compact"], interactive: false },
+    { id: "health", surfaces: ["desktop"], labelKey: "panel.widget.health", icon: "monitor_heart", sizes: ["sm", "md", "lg"], styles: ["card", "pills", "minimal"], interactive: true },
+    { id: "netusage", surfaces: ["desktop"], labelKey: "panel.widget.netusage", icon: "swap_vert", sizes: ["sm", "md", "lg"], styles: ["graph", "compact", "pill"], interactive: false },
+    { id: "disks", surfaces: ["desktop"], labelKey: "panel.widget.disks", icon: "storage", sizes: ["sm", "md", "lg"], styles: ["bars", "rings", "compact"], interactive: true },
+    { id: "market", surfaces: ["desktop"], labelKey: "panel.widget.market", icon: "monitoring", sizes: ["sm", "md", "lg"], styles: ["list", "cards", "ticker"], interactive: true },
+    { id: "containers", surfaces: ["desktop"], labelKey: "panel.widget.containers", icon: "deployed_code", sizes: ["sm", "md", "lg"], styles: ["list", "compact"], interactive: true },
+    // The picture the wallpaper library chose or a custom photo/folder frame.
+    { id: "image", surfaces: ["desktop", "lockscreen"], labelKey: "panel.widget.image", icon: "image", sizes: ["sm", "md", "lg"], styles: ["rounded", "polaroid", "circle", "squircle", "cookie"], interactive: true },
+    { id: "visualizer", surfaces: ["desktop"], labelKey: "panel.widget.visualizer", icon: "graphic_eq", sizes: ["sm", "md", "lg"], styles: ["bars", "horizon", "waves", "circle", "reflection"], interactive: false }
 ]
 
 // The same widget id may exist on more than one surface ("media" is on the bar,
@@ -105,6 +116,13 @@ function find(id, surface) {
                 return list[j]
         }
     }
+    // Every photo frame shares one registry entry, whatever its suffix.
+    if (isImage(id)) {
+        for (var k = 0; k < list.length; k++) {
+            if (list[k].id === "image")
+                return list[k]
+        }
+    }
     return null
 }
 
@@ -112,6 +130,15 @@ function find(id, surface) {
 // as many as it likes, so they need their own ids.
 function isDivider(id) {
     return typeof id === "string" && /^divider(-\d+)?$/.test(id)
+}
+
+// A photo frame id: `image`, then `image-2`, `image-3`…
+function isImage(id) {
+    return typeof id === "string" && /^image(-\d+)?$/.test(id)
+}
+
+function baseId(id) {
+    return isImage(id) ? "image" : (isDivider(id) ? "divider" : id)
 }
 
 function defaultSize(widget) {
@@ -124,13 +151,15 @@ function defaultSize(widget) {
 // the registry, so the editor canvas and the real background layer agree; the
 // height always comes from the widget's content.
 var DESKTOP_WIDTH = {
-    clock: 280, calendar: 360, weather: 320, resources: 300,
+    clock: 280, calendar: 360, weather: 320, resources: 360,
     pomodoro: 300, timer: 300, media: 360, toggles: 380, notes: 300,
-    image: 380
+    image: 340, modes: 320, greeting: 340, countdown: 320, worldclock: 340,
+    devices: 320, health: 320, netusage: 340, disks: 340, market: 340, containers: 340,
+    visualizer: 520
 }
 
 function widthOf(id, size) {
-    var base = DESKTOP_WIDTH[id] || 300
+    var base = DESKTOP_WIDTH[baseId(id)] || 300
     var factor = size === "sm" ? 0.85 : (size === "lg" ? 1.25 : 1)
     return Math.round(base * factor)
 }

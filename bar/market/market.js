@@ -82,8 +82,58 @@ function colorToken(value) {
     return direction === "up" ? "primary" : direction === "down" ? "error" : "muted"
 }
 
+function toArray(list) {
+    if (Array.isArray(list))
+        return list
+    if (!list || typeof list !== "object" || typeof list.length !== "number")
+        return []
+    var out = []
+    for (var i = 0; i < list.length; i++)
+        out.push(list[i])
+    return out
+}
+
 function priceList(snapshot) {
-    return snapshot && Array.isArray(snapshot.prices) ? snapshot.prices : []
+    return snapshot && snapshot.prices ? toArray(snapshot.prices) : []
+}
+
+function sampleSymbols() {
+    return '["bitcoin","ethereum","solana"]'
+}
+
+function sampleSnapshot(currency) {
+    return {
+        currency: currencyOf(currency),
+        fetchedAt: Math.floor(Date.now() / 1000),
+        cached: false,
+        error: null,
+        prices: [
+            {
+                id: "bitcoin",
+                symbol: "btc",
+                name: "Bitcoin",
+                price: 82450.25,
+                change24hPercent: 2.45,
+                sparkline: [79800, 80120, 80450, 80200, 80900, 81300, 81150, 81600, 82100, 81950, 82200, 82450]
+            },
+            {
+                id: "ethereum",
+                symbol: "eth",
+                name: "Ethereum",
+                price: 2940.80,
+                change24hPercent: -1.12,
+                sparkline: [3020, 3010, 2995, 3005, 2980, 2975, 2990, 2965, 2955, 2960, 2948, 2941]
+            },
+            {
+                id: "solana",
+                symbol: "sol",
+                name: "Solana",
+                price: 186.40,
+                change24hPercent: 4.82,
+                sparkline: [174, 176, 175, 178, 180, 179, 182, 184, 183, 185, 185.5, 186.4]
+            }
+        ]
+    }
 }
 
 function errorOf(snapshot) {

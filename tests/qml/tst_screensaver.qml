@@ -132,12 +132,15 @@ TestCase {
         compare(Screensaver.shouldActivateStaticMonitor(base, 301000, 300000), true)
         compare(Screensaver.shouldActivateStaticMonitor(base, 100000, 300000), false)
 
-        var blockers = ["locked", "inhibited", "caffeine", "fullscreen", "focused", "pointerInside", "active"]
+        var blockers = ["locked", "inhibited", "caffeine", "pointerInside", "active", "fullscreenBlocked"]
         for (var i = 0; i < blockers.length; i++) {
             var blocked = Object.assign({}, base)
             blocked[blockers[i]] = true
             compare(Screensaver.shouldActivateStaticMonitor(blocked, 900000, 300000), false)
         }
+        compare(Screensaver.shouldActivateStaticMonitor(Object.assign({}, base, { focused: true, userInputIdle: false }), 900000, 300000), false)
+        compare(Screensaver.shouldActivateStaticMonitor(Object.assign({}, base, { focused: true, userInputIdle: true }), 900000, 300000), true)
+        compare(Screensaver.shouldActivateStaticMonitor(Object.assign({}, base, { fullscreen: true, focused: false }), 900000, 300000), true)
         var disabled = Object.assign({}, base, { enabled: false })
         compare(Screensaver.shouldActivateStaticMonitor(disabled, 900000, 300000), false)
     }

@@ -4,6 +4,7 @@ import "../../kit"
 import "../../kit/base"
 import "../../kit/composed"
 import "../../kit/clock.js" as Clock
+import "../../bar/calendar/calendar.js" as CalendarJS
 import "../worldmap.js" as Map
 
 // Date & time category: the time zone on a world map, and automatic time.
@@ -47,6 +48,8 @@ Item {
     readonly property bool clockShowSeconds: page.prefs.clockShowSeconds !== false
     property real now: Date.now()
     property date previewNow: new Date()
+    property string newCalendarTone: "primary"
+    readonly property var calendarSourcesList: CalendarJS.parseSources(page.prefs.calendarSources || "[]")
 
     onTabChanged: scroller.contentY = 0
 
@@ -61,8 +64,35 @@ Item {
 
     function fontOptions() {
         return [{ key: "", label: page.t("desktop.editor.font.inherit") }].concat(
-            (page.fonts || []).map(function (f) { return { key: f, label: f, family: f } })
+            (page.fonts || []).map(function (f) { return { key: f, label: f, family: f, fontFamily: f } })
         )
+    }
+
+    function calendarToneColor(name) {
+        if (name === "info")
+            return page.palette.info
+        if (name === "warning")
+            return page.palette.warning
+        if (name === "error")
+            return page.palette.error
+        if (name === "success")
+            return page.palette.info
+        return page.palette.primary
+    }
+
+    function addCalendarSource() {
+        var cleanUrl = calendarUrlField.text.trim()
+        if (!cleanUrl)
+            return
+        page.prefs.calendarSources = CalendarJS.addSource(
+            page.prefs.calendarSources || "[]",
+            calendarNameField.text.trim(),
+            cleanUrl,
+            page.newCalendarTone
+        )
+        calendarNameField.text = ""
+        calendarUrlField.text = ""
+        page.newCalendarTone = "primary"
     }
 
     function weightOptions() {
@@ -113,7 +143,8 @@ Item {
         tabs: [
             { key: "zone", icon: "public", label: page.t("datetime.zone") },
             { key: "clock", icon: "schedule", label: page.t("datetime.clock") },
-            { key: "weather", icon: "partly_cloudy_day", label: page.t("weather.title") }
+            { key: "weather", icon: "partly_cloudy_day", label: page.t("weather.title") },
+            { key: "calendar", icon: "calendar_month", label: page.t("calendar.title") }
         ]
         current: page.tab
         foreground: page.palette.foreground
@@ -695,6 +726,234 @@ Item {
                         accent: page.palette.primary
                         onSelected: function (key) { page.prefs.weatherUnits = key }
                     }
+                }
+            }
+
+            Section {
+                Layout.fillWidth: true
+                visible: page.tab === "calendar"
+                icon: "calendar_month"
+                title: page.t("calendar.title")
+                foreground: page.palette.foreground
+                accent: page.palette.primary
+
+                VitrailSettingRow {
+                    icon: "calendar_month"
+                    label: page.t("calendar.firstDay")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: [
+                            { key: "monday", label: page.t("calendar.firstDay.monday") },
+                            { key: "sunday", label: page.t("calendar.firstDay.sunday") }
+                        ]
+                        current: page.prefs.calendarFirstDay || "monday"
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.prefs.calendarFirstDay = key }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "format_list_numbered"
+                    label: page.t("calendar.weekNumbers")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSwitch {
+                        checked: page.prefs.calendarWeekNumbers === true
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onToggled: function (value) { page.prefs.calendarWeekNumbers = value }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "schedule"
+                    label: page.t("calendar.interval")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: [
+                            { key: "15", label: page.t("calendar.interval.15") },
+                            { key: "30", label: page.t("calendar.interval.30") },
+                            { key: "60", label: page.t("calendar.interval.60") },
+                            { key: "0", label: page.t("calendar.interval.manual") }
+                        ]
+                        current: String(page.prefs.calendarInterval !== undefined ? page.prefs.calendarInterval : 30)
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.prefs.calendarInterval = Number(key) }
+                    }
+                }
+
+                VitrailSettingRow {
+                    icon: "folder_open"
+                    label: page.t("calendar.localAuto")
+                    description: page.t("calendar.localAuto.help")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSwitch {
+                        checked: page.prefs.calendarLocalAuto !== false
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onToggled: function (value) { page.prefs.calendarLocalAuto = value }
+                    }
+                }
+            }
+
+            Section {
+                Layout.fillWidth: true
+                visible: page.tab === "calendar"
+                icon: "sync"
+                title: page.t("calendar.sources")
+                foreground: page.palette.foreground
+                accent: page.palette.primary
+
+                Text {
+                    Layout.fillWidth: true
+                    text: page.t("calendar.sources.help")
+                    color: page.palette.muted
+                    font.pixelSize: 12
+                    font.family: VitrailTokens.fontFamily
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: page.calendarSourcesList.length === 0
+                    text: page.t("calendar.sources.empty")
+                    color: page.palette.muted
+                    font.pixelSize: 12
+                    font.family: VitrailTokens.fontFamily
+                    wrapMode: Text.WordWrap
+                }
+
+                Repeater {
+                    model: page.calendarSourcesList
+
+                    delegate: RowLayout {
+                        id: sourceRow
+
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("sm")
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: 10
+                            implicitHeight: 10
+                            radius: 5
+                            color: page.calendarToneColor(sourceRow.modelData.color)
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: sourceRow.modelData.name || ""
+                                color: page.palette.foreground
+                                elide: Text.ElideRight
+                                font.pixelSize: 14
+                                font.family: VitrailTokens.fontFamily
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: sourceRow.modelData.url || ""
+                                color: page.palette.muted
+                                elide: Text.ElideRight
+                                font.pixelSize: 12
+                                font.family: VitrailTokens.fontFamily
+                            }
+                        }
+
+                        VitrailSwitch {
+                            checked: sourceRow.modelData.enabled !== false
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function () {
+                                page.prefs.calendarSources = CalendarJS.toggleSource(
+                                    page.prefs.calendarSources || "[]", sourceRow.modelData.id)
+                            }
+                        }
+
+                        VitrailButton {
+                            variant: "plain"
+                            tone: "error"
+                            size: "sm"
+                            icon: "delete"
+                            onClicked: {
+                                page.prefs.calendarSources = CalendarJS.removeSource(
+                                    page.prefs.calendarSources || "[]", sourceRow.modelData.id)
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: Qt.rgba(page.palette.foreground.r, page.palette.foreground.g, page.palette.foreground.b, 0.12)
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: page.t("calendar.add")
+                    color: page.palette.foreground
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    font.family: VitrailTokens.fontFamily
+                }
+
+                VitrailField {
+                    id: calendarNameField
+
+                    objectName: "calendarNameField"
+                    Layout.fillWidth: true
+                    placeholder: page.t("calendar.name.placeholder")
+                }
+
+                VitrailField {
+                    id: calendarUrlField
+
+                    objectName: "calendarUrlField"
+                    Layout.fillWidth: true
+                    placeholder: page.t("calendar.url.placeholder")
+                    onAccepted: page.addCalendarSource()
+                }
+
+                VitrailSettingRow {
+                    icon: "palette"
+                    label: page.t("calendar.color")
+                    foreground: page.palette.foreground
+                    muted: page.palette.muted
+
+                    VitrailSegmented {
+                        options: CalendarJS.COLORS.map(function (c) {
+                            return { key: c, label: page.t("calendar.color." + c) }
+                        })
+                        current: page.newCalendarTone
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onSelected: function (key) { page.newCalendarTone = key }
+                    }
+                }
+
+                VitrailButton {
+                    objectName: "calendarAddButton"
+                    Layout.alignment: Qt.AlignRight
+                    variant: "flat"
+                    icon: "add"
+                    text: page.t("calendar.add")
+                    enabled: calendarUrlField.text.trim() !== ""
+                    onClicked: page.addCalendarSource()
                 }
             }
         }

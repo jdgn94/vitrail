@@ -56,7 +56,7 @@ function filterPrivacyWidgets(widgets, privacy) {
             if (Object.prototype.hasOwnProperty.call(w, key))
                 copy[key] = w[key]
         }
-        copy.masked = !!(privacy && (w.id === "notes" || w.id === "image" || w.id === "media"))
+        copy.masked = !!(privacy && (w.id === "notes" || Layouts.isImageId(w.id) || w.id === "media"))
         out.push(copy)
     }
     return out

@@ -57,8 +57,9 @@ class LoadTests(unittest.TestCase):
 
     def test_skips_comments_and_unknown_zones(self) -> None:
         zones = timezones.load([self.write(TAB)], JANUARY)
-        self.assertEqual([z["id"] for z in zones],
-                         ["Europe/Madrid", "America/Caracas", "Australia/Sydney", "Europe/Moscow"])
+        self.assertEqual(
+            [z["id"] for z in zones], ["Europe/Madrid", "America/Caracas", "Australia/Sydney", "Europe/Moscow"]
+        )
 
     def test_carries_coordinates_note_and_offset(self) -> None:
         zones = {z["id"]: z for z in timezones.load([self.write(TAB)], JANUARY)}
@@ -89,10 +90,8 @@ class IndexTests(unittest.TestCase):
         short = folder / "zone1970.tab"
         short.write_text("ES\t+4024-00341\tEurope/Madrid\n", encoding="utf-8")
         full = folder / "zone.tab"
-        full.write_text(
-            "ES\t+4024-00341\tEurope/Madrid\nNL\t+5222+00454\tEurope/Amsterdam\n", encoding="utf-8")
-        ids = [z["id"] for z in timezones.index(JANUARY, current="Europe/Amsterdam",
-                                                  short=[short], full=[full])]
+        full.write_text("ES\t+4024-00341\tEurope/Madrid\nNL\t+5222+00454\tEurope/Amsterdam\n", encoding="utf-8")
+        ids = [z["id"] for z in timezones.index(JANUARY, current="Europe/Amsterdam", short=[short], full=[full])]
         self.assertEqual(ids, ["Europe/Madrid", "Europe/Amsterdam"])
 
     def test_system_tables_load_and_serialise(self) -> None:
@@ -101,6 +100,39 @@ class IndexTests(unittest.TestCase):
             self.skipTest("no tzdata on this machine")
         self.assertTrue(all({"id", "lat", "lon", "offset", "note"} <= set(z) for z in data))
         self.assertIn("Europe/Madrid", [z["id"] for z in data])
+
+
+class OffsetsTests(unittest.TestCase):
+    def test_resolves_dst_aware_offsets_and_skips_invalid(self) -> None:
+        winter = timezones.offsets(
+            ["America/New_York", "Europe/London", "Asia/Kolkata", "Nowhere/Bad", ""],
+            JANUARY,
+        )
+        self.assertEqual(
+            winter,
+            {"America/New_York": -300, "Europe/London": 0, "Asia/Kolkata": 330},
+        )
+
+        summer = timezones.offsets(["America/New_York", "Europe/London", "Asia/Tokyo"], JULY)
+        self.assertEqual(
+            summer,
+            {"America/New_York": -240, "Europe/London": 60, "Asia/Tokyo": 540},
+        )
+
+    def test_main_offsets_subcommand_prints_compact_json(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = timezones.main(["offsets", "UTC", "Asia/Tokyo", "Invalid/Zone"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue().strip()
+        self.assertNotIn(" ", out)
+        self.assertEqual(json.loads(out), {"UTC": 0, "Asia/Tokyo": 540})
+
+    def test_main_rejects_unknown_subcommand(self) -> None:
+        self.assertEqual(timezones.main(["bogus"]), 2)
 
 
 if __name__ == "__main__":

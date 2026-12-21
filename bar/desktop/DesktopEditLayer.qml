@@ -43,6 +43,44 @@ PanelWindow {
                           pinned: "[]", widgets: "[]", notify: true })
     property string language: "en"
     property var clock: ({})
+    property var resourcesData: ({})
+    property var resourcesHistory: null
+    property string resourcesUnits: "auto"
+    property string netusageUnits: "auto"
+    property bool vpnOn: false
+    property var mediaPlayer: null
+    property var mediaOptions: ({})
+    property var timerEngine: null
+    property var calendarEvents: []
+    property var calendarOptions: ({})
+    property string notesText: ""
+    property string dailyHabits: ""
+    property string countdownEvents: ""
+    property string worldClockCities: ""
+    property var worldClockOffsets: ({})
+    property var mainBattery: ({})
+    property var peripheralsSnapshot: ({})
+    property string peripheralsHide: ""
+    property int peripheralsLow: 20
+    property var healthSnapshot: ({})
+    property var healthFailed: []
+    property var updatesSnapshot: ({})
+    property var disksSnapshot: ({})
+    property string disksIgnore: ""
+    property var marketSnapshot: ({})
+    property string marketSymbols: ""
+    property string marketCurrency: "eur"
+    property var containersSnapshot: ({})
+    property string containersPinned: ""
+    property var visualiserValues: []
+    property bool audioPlaying: false
+    property color visualizerAccentTint: "transparent"
+    property string userName: ""
+    property var systemModes: []
+    property var activeMode: null
+    property string activeModeId: ""
+    property string activeModeReason: "none"
+    property string manualModeId: ""
     // The bar and panel documents and the bar's own options, all edited by
     // their tabs.
     property string barLayout: ""
@@ -66,6 +104,7 @@ PanelWindow {
     // The element whose block the Bar tab's Elements sub-tab has open.
     property string element: ""
     property string wallpaperPath: ""
+    property var imageFolderCache: ({})
     property string lockscreenLayout: ""
     property string aodLayout: ""
     property string surface: "desktop"
@@ -81,6 +120,9 @@ PanelWindow {
     signal wallpaperPicked(string path)
     signal lockscreenWallpaperPicked(string path)
     signal presetApplied(var values)
+    signal calendarOpenAppRequested()
+    signal calendarSyncRequested()
+    signal photoPathScanRequested(string path)
 
     // The tab the editor shows ("bar", "desktop", "dock", "panel"); the shell
     // and the smoke fixture drive the real editor through it.
@@ -99,13 +141,19 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "vitrail-session"
-    WlrLayershell.layer: WlrLayer.Overlay
-    // The editor is modal: Escape and its controls need the keyboard. The
-    // OSD keeps its own surface above this one and never needs it.
-    WlrLayershell.keyboardFocus: root.focused
+    WlrLayershell.layer: photoFolderProc.running ? WlrLayer.Bottom : WlrLayer.Overlay
+    // The editor is modal: Escape and its controls need the keyboard. While
+    // the system folder portal dialog is open, drop layer and keyboardFocus so
+    // the native dialog appears in front and focused.
+    WlrLayershell.keyboardFocus: root.focused && !photoFolderProc.running
                                  ? WlrKeyboardFocus.Exclusive
-                                 : (root.active ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
+                                 : (root.active && !photoFolderProc.running ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
     mask: Region { item: root.active ? editor : null }
+
+    function t(key) {
+        var value = root.strings ? root.strings[key] : undefined
+        return value === undefined ? key : value
+    }
 
     onActiveChanged: {
         if (root.active)
@@ -131,6 +179,44 @@ PanelWindow {
         dock: root.dock
         language: root.language
         clock: root.clock
+        resourcesData: root.resourcesData
+        resourcesHistory: root.resourcesHistory
+        resourcesUnits: root.resourcesUnits
+        netusageUnits: root.netusageUnits
+        vpnOn: root.vpnOn
+        mediaPlayer: root.mediaPlayer
+        mediaOptions: root.mediaOptions
+        timerEngine: root.timerEngine
+        calendarEvents: root.calendarEvents
+        calendarOptions: root.calendarOptions
+        notesText: root.notesText
+        dailyHabits: root.dailyHabits
+        countdownEvents: root.countdownEvents
+        worldClockCities: root.worldClockCities
+        worldClockOffsets: root.worldClockOffsets
+        mainBattery: root.mainBattery
+        peripheralsSnapshot: root.peripheralsSnapshot
+        peripheralsHide: root.peripheralsHide
+        peripheralsLow: root.peripheralsLow
+        healthSnapshot: root.healthSnapshot
+        healthFailed: root.healthFailed
+        updatesSnapshot: root.updatesSnapshot
+        disksSnapshot: root.disksSnapshot
+        disksIgnore: root.disksIgnore
+        marketSnapshot: root.marketSnapshot
+        marketSymbols: root.marketSymbols
+        marketCurrency: root.marketCurrency
+        containersSnapshot: root.containersSnapshot
+        containersPinned: root.containersPinned
+        visualiserValues: root.visualiserValues
+        audioPlaying: root.audioPlaying
+        visualizerAccentTint: root.visualizerAccentTint
+        userName: root.userName
+        systemModes: root.systemModes
+        activeMode: root.activeMode
+        activeModeId: root.activeModeId
+        activeModeReason: root.activeModeReason
+        manualModeId: root.manualModeId
         barLayout: root.barLayout
         panelLayout: root.panelLayout
         positions: root.positions
@@ -144,6 +230,7 @@ PanelWindow {
         cacheDir: root.cacheDir
         element: root.element
         wallpaperPath: root.wallpaperPath
+        imageFolderCache: root.imageFolderCache
         lockscreenLayout: root.lockscreenLayout
         aodLayout: root.aodLayout
         surface: root.surface
@@ -156,8 +243,45 @@ PanelWindow {
         onPresetApplied: function (values) { root.presetApplied(values) }
         onLayoutChanged: function (surface, text) { root.layoutChanged(surface, text) }
         onPrefChanged: function (key, value) { root.prefChanged(key, value) }
+        onPickImageFolderRequested: function (widgetId, currentPath) {
+            if (photoFolderProc.running)
+                return
+            photoFolderProc.targetWidgetId = widgetId
+            photoFolderProc.command = [
+                "python3",
+                "-m",
+                "vitrail.files",
+                "pick-folder",
+                root.t("image.inspector.pickFolderTitle"),
+                String(currentPath || "")
+            ]
+            photoFolderProc.running = true
+        }
         onFinished: root.finished()
         onCancelled: root.cancelled()
+    }
+
+    Process {
+        id: photoFolderProc
+
+        property string targetWidgetId: ""
+
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var picked = ""
+                try {
+                    var parsed = JSON.parse(this.text)
+                    if (parsed && typeof parsed.path === "string")
+                        picked = parsed.path
+                } catch (e) {}
+                if (picked !== "" && photoFolderProc.targetWidgetId !== "") {
+                    editor.applyPickedImageFolder(photoFolderProc.targetWidgetId, picked)
+                    root.photoPathScanRequested(picked)
+                }
+            }
+        }
+        onExited: photoFolderProc.targetWidgetId = ""
     }
 
     // The installed families, read once per opening; a missing fontconfig
@@ -166,21 +290,32 @@ PanelWindow {
         id: fontRead
 
         running: root.active && root.fontFamilies.length === 0
-        command: ["fc-list", ":family"]
+        command: ["fc-list", "--format", "%{family}\n"]
         stdout: StdioCollector {
             onStreamFinished: root.fontFamilies = root.parseFamilies(this.text)
         }
     }
 
     function parseFamilies(text) {
-        var seen = ({})
+        var seen = Object.create(null)
         var list = []
         var lines = String(text || "").split("\n")
         for (var i = 0; i < lines.length; i++) {
-            var names = lines[i].split(",")
+            var line = lines[i].trim()
+            if (line === "")
+                continue
+            // Strip raw fc-list `<path>: <families>:style=...` if ever fed unformatted output.
+            line = line.replace(/:style=.*$/, "")
+            line = line.replace(/^\/[^:]*:\s*/, "")
+            line = line.replace(/^[^:]*\.(?:ttf|otf|ttc|woff2?):\s*/i, "")
+            var names = line.match(/(\\.|[^,])+/g)
+            if (!names)
+                continue
             for (var j = 0; j < names.length; j++) {
-                var family = names[j].trim()
-                if (family !== "" && seen[family] !== true) {
+                var family = names[j].replace(/\\([,-])/g, "$1").trim()
+                if (family === "" || family.startsWith("/") || /\.(ttf|otf|ttc|woff2?)$/i.test(family))
+                    continue
+                if (seen[family] !== true) {
                     seen[family] = true
                     list.push(family)
                 }

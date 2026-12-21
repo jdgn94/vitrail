@@ -35,13 +35,27 @@ Scope {
     property var clock: ({})
     property var weather: ({})
     property var resourcesData: ({})
+    property var resourcesHistory: null
+    property string resourcesUnits: "auto"
     property var timerEngine: null
+    property var calendarEvents: []
+    property var calendarOptions: ({})
     property var mediaPlayer: null
     property var mediaPlayers: []
     property int mediaIndex: 0
     property string mediaStyle: "disc"
+    property var mediaOptions: ({})
     property string notes: ""
+    property string dailyHabits: ""
+    property string countdownEvents: ""
+    property string worldClockCities: ""
+    property var worldClockOffsets: ({})
+    property var mainBattery: ({})
+    property var peripheralsSnapshot: ({})
+    property string peripheralsHide: ""
+    property int peripheralsLow: 20
     property string imageSource: ""
+    property var imageFolderCache: ({})
 
     property bool authenticating: false
     property bool unlocking: false
@@ -60,6 +74,8 @@ Scope {
 
     signal unlocked()
     signal powerActionRequested(string key)
+    signal calendarOpenAppRequested()
+    signal calendarSyncRequested()
 
     function t(key) {
         var value = root.strings ? root.strings[key] : undefined
@@ -266,13 +282,27 @@ Scope {
                 clock: root.clock
                 weather: root.weather
                 resources: root.resourcesData
+                resourcesHistory: root.resourcesHistory
+                resourcesUnits: root.resourcesUnits
                 timerEngine: root.timerEngine
+                calendarEvents: root.calendarEvents
+                calendarOptions: root.calendarOptions
                 mediaPlayer: root.mediaPlayer
                 mediaPlayers: root.mediaPlayers
                 mediaIndex: root.mediaIndex
                 mediaStyle: root.mediaStyle
+                mediaOptions: root.mediaOptions
                 notes: root.notes
+                dailyHabits: root.dailyHabits
+                countdownEvents: root.countdownEvents
+                worldClockCities: root.worldClockCities
+                worldClockOffsets: root.worldClockOffsets
+                mainBattery: root.mainBattery
+                peripheralsSnapshot: root.peripheralsSnapshot
+                peripheralsHide: root.peripheralsHide
+                peripheralsLow: root.peripheralsLow
                 imageSource: root.imageSource
+                imageFolderCache: root.imageFolderCache
 
                 onPointerEntered: root.activateMonitor(lockSurface.screen)
                 onPasswordEdited: function (text) { if (lockSurface.isPointerMonitor) root.sharedPassword = text }
