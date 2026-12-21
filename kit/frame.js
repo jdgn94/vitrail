@@ -106,7 +106,7 @@ function islands(groups, edge, width, height, sizes, merge) {
 // Segments run from the far end (hi) back to the near one (lo), the way the
 // edge is walked: [{ s, e, d, k }] with s < e; k is the fillet swell of the
 // deepest tab there (1 = normal).
-function profile(bumps, lo, hi) {
+function profile(bumps, lo, hi, trackVis) {
     var cuts = [lo, hi]
     bumps.forEach(function (u) { cuts.push(Math.max(lo, u.s), Math.min(hi, u.e)) })
     cuts.sort(function (x, y) { return x - y })
@@ -120,22 +120,25 @@ function profile(bumps, lo, hi) {
     var out = []
     for (var i = kept.length - 1; i > 0; i--) {
         var mid = (kept[i - 1] + kept[i]) / 2
-        var d = 0, k = 1
+        var d = 0, k = 1, vis = true
         bumps.forEach(function (u) {
             if (u.s < mid && mid < u.e && (u.d > d || (u.d === d && u.k > k))) {
                 d = u.d
                 k = u.k
+                vis = !!u.vis
             }
         })
+        if (d === 0)
+            vis = true
         var last = out[out.length - 1]
-        if (last && Math.abs(last.d - d) < 0.01) {
+        if (last && Math.abs(last.d - d) < 0.01 && (!trackVis || last.vis === vis)) {
             last.s = kept[i - 1]
             last.k = Math.max(last.k, k)
         } else {
-            out.push({ s: kept[i - 1], e: kept[i], d: d, k: k })
+            out.push({ s: kept[i - 1], e: kept[i], d: d, k: k, vis: vis })
         }
     }
-    return out.length > 0 ? out : [{ s: lo, e: hi, d: 0, k: 1 }]
+    return out.length > 0 ? out : [{ s: lo, e: hi, d: 0, k: 1, vis: true }]
 }
 
 // --- corners ----------------------------------------------------------------
@@ -206,7 +209,8 @@ function extendTo(tab, at) {
         var y1 = Math.max(r.y, r.y + r.height, at)
         rect = Qt.rect(r.x, y0, r.width, y1 - y0)
     }
-    return { edge: tab.edge, rect: rect, reveal: tab.reveal, base: tab.base, swell: tab.swell }
+    return { edge: tab.edge, rect: rect, reveal: tab.reveal, base: tab.base, swell: tab.swell,
+             visualiser: !!tab.visualiser }
 }
 
 // How a tab running into a corner (`near`: true for near end, false for far)
@@ -317,7 +321,8 @@ function corners(width, height, hole, tabs) {
                 continue
             if (join.kind === "handoff" && !handed[i]) {
                 handed[i] = true
-                moved.push({ edge: join.other, rect: join.rect, reveal: 1, swell: tab.swell || 1 })
+                moved.push({ edge: join.other, rect: join.rect, reveal: 1, swell: tab.swell || 1,
+                             visualiser: !!tab.visualiser })
                 break
             }
             if (join.kind === "extend") {
@@ -349,9 +354,13 @@ function corners(width, height, hole, tabs) {
 // takes that corner and joins the perpendicular edge too. `fillet` is the
 // radius of the tabs' fillets (default: `radius`), so a screen without rounded
 // corners still rounds the cards docked into it like the windows.
-function holePath(width, height, hole, radius, tabs, fillet) {
+function holePath(width, height, hole, radius, tabs, fillet, visualiser) {
     var R = radius
     var F = fillet === undefined ? R : fillet
+    var visActive = !!(visualiser && visualiser.active
+                       && visualiser.edges && visualiser.edges.length > 0
+                       && Number(visualiser.maxDepth) > 0)
+    var visEdges = visActive ? visualiser.edges : []
     var frames = {}
     var bumps = {}
 
@@ -383,12 +392,12 @@ function holePath(width, height, hole, radius, tabs, fillet) {
         var d = base + (full - base) * (tab.reveal === undefined ? 1 : tab.reveal)
         var s = Math.min(a[1], z[1]), e = Math.max(a[1], z[1])
         if (d > 0 && e > s)
-            bumps[side].push({ d: d, s: s, e: e, k: tab.swell || 1 })
+            bumps[side].push({ d: d, s: s, e: e, k: tab.swell || 1, vis: !!tab.visualiser })
     })
 
     edges.forEach(function (side) {
         var k = frames[side]
-        profiles[side] = profile(bumps[side], k.t, k.h - k.b)
+        profiles[side] = profile(bumps[side], k.t, k.h - k.b, visActive)
     })
 
     function visibleLen(pSegs, pPrevEnd, pNext0, idx) {
@@ -399,6 +408,136 @@ function holePath(width, height, hole, radius, tabs, fillet) {
         if (idx === pSegs.length - 1 && s.d > 0 && pNext0.d > 0)
             len -= pNext0.d
         return Math.max(0, len)
+    }
+
+    var cornerF0 = [0, 0, 0, 0]
+    var cornerF1 = [0, 0, 0, 0]
+    var cornerFc = [0, 0, 0, 0]
+
+    edges.forEach(function (side, at) {
+        var k = frames[side]
+        var segs = profiles[side]
+        var prev = profiles[edges[(at + 3) % 4]]
+        var prevEnd = prev[prev.length - 1]
+        var next = profiles[edges[(at + 1) % 4]]
+        var next0 = next[0]
+        var end = segs[segs.length - 1]
+        var farShared = segs[0].d > 0 && prevEnd.d > 0
+        var nearShared = end.d > 0 && next0.d > 0
+
+        if (segs[0].d > 0 && !farShared)
+            cornerF0[at] = k.b > 0 || R > 0 ? Math.min(F * segs[0].k, segs[0].d) : 0
+
+        if (nearShared) {
+            var nextNext = profiles[edges[(at + 2) % 4]]
+            var endRoom = visibleLen(segs, prevEnd, next0, segs.length - 1)
+            var nextRoom = visibleLen(next, end, nextNext[0], 0)
+            if (segs.length > 1 || farShared || k.b > 0 || R > 0)
+                endRoom /= 2
+            if (next.length > 1 || (next.length === 1 && next[0].d > 0 && nextNext[0].d > 0)
+                    || frames[edges[(at + 1) % 4]].t > 0 || R > 0)
+                nextRoom /= 2
+            var fc = Math.min(F * Math.max(end.k, next0.k), endRoom, nextRoom)
+            if (k.t === 0 && R === 0)
+                fc = Math.min(fc, next0.d)
+            if (k.l === 0 && R === 0)
+                fc = Math.min(fc, end.d)
+            cornerFc[at] = Math.max(0, fc)
+        } else if (end.d > 0) {
+            cornerF1[at] = k.t > 0 || R > 0 ? Math.min(F * end.k, end.d) : 0
+        }
+    })
+
+    function emitVisSegment(side, k, seg, yStart, yEnd, pt, line, arc) {
+        if (!visActive || visEdges.indexOf(side) < 0 || !seg.vis || (yStart - yEnd) <= 12)
+            return
+        var l = k.l, t = k.t, h = k.h, b = k.b
+        var baseX = l + seg.d
+        var maxAmp = Math.min(Number(visualiser.maxDepth) || 0, Math.max(0, k.w * 0.38 - baseX))
+        if (!(maxAmp > 0))
+            return
+        var vals = visualiser.values || []
+        var mirror = side === "right" || side === "bottom"
+        var edgeLen = Math.max(1, (h - b) - t)
+
+        if (visualiser.style === "bars") {
+            var refLen = Math.max(width, height)
+            var baseBars = Math.max(8, Math.floor(visualiser.bars || 64))
+            var edgeBars = Math.max(6, Math.round(baseBars * edgeLen / Math.max(1, refLen)))
+            var cell = edgeLen / edgeBars
+            var coverage = Math.max(0.2, Math.min(0.85, Number(visualiser.coverage) || 0.52))
+            var barW = Math.max(2, cell * coverage)
+            var gap = Math.max(1, cell - barW)
+            var endPad = Math.min(gap / 2, 1)
+            var taper = Math.max(1, Math.min(cell * 1.25, 24))
+
+            out.push(line(baseX, yStart))
+            for (var bi = edgeBars - 1; bi >= 0; bi--) {
+                var cy0 = t + bi * cell + (cell - barW) / 2
+                var cy1 = cy0 + barW
+                if (cy0 < yEnd + endPad || cy1 > yStart - endPad)
+                    continue
+                var idx = edgeBars > 1 && vals.length > 0
+                          ? Math.round(bi * (vals.length - 1) / (edgeBars - 1)) : 0
+                if (mirror && vals.length > 0)
+                    idx = vals.length - 1 - idx
+                var lvl = vals.length > 0 ? clamp(Number(vals[idx]) || 0, 0, 100) / 100 : 0
+                var cyMid = (cy0 + cy1) / 2
+                var distEnd = Math.min(yStart - cyMid, cyMid - yEnd)
+                var env = distEnd >= taper ? 1 : (0.55 + 0.45 * clamp(distEnd / taper, 0, 1))
+                var amp = lvl * maxAmp * env
+                if (amp < 1.5)
+                    continue
+                var rTip = Math.max(0, Math.min(barW / 2, amp * 0.55))
+                var rBase = Math.max(0, Math.min(gap / 2, amp - rTip, 4, yStart - cy1, cy0 - yEnd))
+                out.push(line(baseX, cy1 + rBase))
+                if (rBase > 0.1)
+                    out.push(arc(rBase, 1, baseX + rBase, cy1))
+                out.push(line(baseX + amp - rTip, cy1))
+                if (rTip > 0.1)
+                    out.push(arc(rTip, 0, baseX + amp, cy1 - rTip))
+                out.push(line(baseX + amp, cy0 + rTip))
+                if (rTip > 0.1)
+                    out.push(arc(rTip, 0, baseX + amp - rTip, cy0))
+                out.push(line(baseX + rBase, cy0))
+                if (rBase > 0.1)
+                    out.push(arc(rBase, 1, baseX, cy0 - rBase))
+            }
+            return
+        }
+
+        // Smooth horizon wave contour: rises and lands tangent at amp === 0.
+        var span = yStart - yEnd
+        var count = Math.max(6, Math.min(Math.max(12, vals.length || 32), Math.round(span / 22)))
+        var taperLen = Math.max(8, Math.min(32, span * 0.14))
+        var pts = []
+        for (var hi = 0; hi < count; hi++) {
+            var y = yStart - span * (hi / (count - 1))
+            var u = clamp((y - t) / edgeLen, 0, 1)
+            if (mirror)
+                u = 1 - u
+            var raw = 0
+            if (vals.length === 1) {
+                raw = Number(vals[0]) || 0
+            } else if (vals.length > 1) {
+                var pos = u * (vals.length - 1)
+                var i0 = Math.floor(pos)
+                var i1 = Math.min(vals.length - 1, i0 + 1)
+                var frac = pos - i0
+                raw = (Number(vals[i0]) || 0) * (1 - frac) + (Number(vals[i1]) || 0) * frac
+            }
+            var hLvl = clamp(raw, 0, 100) / 100
+            var hDist = Math.min(yStart - y, y - yEnd)
+            var hEnv = smoothstep(clamp(hDist / taperLen, 0, 1))
+            pts.push({ x: baseX + hLvl * maxAmp * hEnv, y: y })
+        }
+        out.push(line(baseX, yStart))
+        for (var qi = 0; qi < pts.length - 1; qi++) {
+            var mx = (pts[qi].x + pts[qi + 1].x) / 2
+            var my = (pts[qi].y + pts[qi + 1].y) / 2
+            out.push("Q" + pt(pts[qi].x, pts[qi].y) + " " + pt(mx, my))
+        }
+        out.push(line(baseX, yEnd))
     }
 
     edges.forEach(function (side, at) {
@@ -416,56 +555,65 @@ function holePath(width, height, hole, radius, tabs, fillet) {
         function line(x, y) { return "L" + pt(x, y) }
         function arc(rad, sweep, x, y) { return "A" + n(rad) + " " + n(rad) + " 0 0 " + sweep + " " + pt(x, y) }
 
+        var stepRFrom = []
+        var stepRTo = []
+        var edge = l === 0 && R === 0
+        for (var si = 0; si + 1 < segs.length; si++) {
+            var sFrom = segs[si], sTo = segs[si + 1]
+            var sFromLen = visibleLen(segs, prevEnd, next0, si)
+            var sToLen = visibleLen(segs, prevEnd, next0, si + 1)
+            var sRad = Math.max(0, Math.min(F * Math.max(sFrom.k, sTo.k), Math.abs(sTo.d - sFrom.d) / 2,
+                                            sFromLen / 2, sToLen / 2))
+            stepRFrom.push(sFrom.d === 0 && edge ? 0 : sRad)
+            stepRTo.push(sTo.d === 0 && edge ? 0 : sRad)
+        }
+
+        var yStart0 = farShared ? h - b - prevEnd.d - cornerFc[(at + 3) % 4]
+                    : segs[0].d > 0 ? h - b - cornerF0[at]
+                    : prevEnd.d > 0 ? h - b - prevEnd.d - cornerF1[(at + 3) % 4]
+                    : h - b - R
+        var nearEndY = nearShared ? t + next0.d + cornerFc[at]
+                     : end.d > 0 ? t + cornerF1[at]
+                     : next0.d > 0 ? t + next0.d + cornerF0[(at + 1) % 4]
+                     : t + R
+
         // A profile that starts at the far end takes the corner into the edge,
         // unless the previous edge already joined it via a shared corner fillet.
         // With no frame border and square screen corners that corner is the
         // screen's own, so it stays square too.
         if (segs[0].d > 0 && !farShared) {
-            var f0 = k.b > 0 || R > 0 ? Math.min(F * segs[0].k, segs[0].d) : 0
+            var f0 = cornerF0[at]
             out.push(line(l + segs[0].d + f0, h - b), arc(f0, 1, l + segs[0].d, h - b - f0))
         }
+
+        emitVisSegment(side, k, segs[0], yStart0, segs.length > 1 ? segs[0].s + stepRFrom[0] : nearEndY,
+                       pt, line, arc)
 
         // Each step between two segments: up to the deeper one, or back.
         for (var i = 0; i + 1 < segs.length; i++) {
             var from = segs[i], to = segs[i + 1]
             var p = from.s
-            var fromLen = visibleLen(segs, prevEnd, next0, i)
-            var toLen = visibleLen(segs, prevEnd, next0, i + 1)
-            var r = Math.max(0, Math.min(F * Math.max(from.k, to.k), Math.abs(to.d - from.d) / 2,
-                                         fromLen / 2, toLen / 2))
             // The corner at the hole line is on the screen edge when there is no
             // frame border and no rounded screen corner: it stays square.
-            var edge = l === 0 && R === 0
-            var rFrom = from.d === 0 && edge ? 0 : r
-            var rTo = to.d === 0 && edge ? 0 : r
+            var rFrom = stepRFrom[i]
+            var rTo = stepRTo[i]
             if (to.d > from.d)
                 out.push(line(l + from.d, p + rFrom), arc(rFrom, 1, l + from.d + rFrom, p),
                          line(l + to.d - rTo, p), arc(rTo, 0, l + to.d, p - rTo))
             else
                 out.push(line(l + from.d, p + rFrom), arc(rFrom, 0, l + from.d - rFrom, p),
                          line(l + to.d + rTo, p), arc(rTo, 1, l + to.d, p - rTo))
+            emitVisSegment(side, k, to, p - rTo, i + 2 < segs.length ? to.s + stepRFrom[i + 1] : nearEndY,
+                           pt, line, arc)
         }
 
         // Two perpendicular tabs meeting at this corner join at their inner
         // faces with one concave fillet; otherwise a single tab takes the corner.
         if (nearShared) {
-            var nextNext = profiles[edges[(at + 2) % 4]]
-            var endRoom = visibleLen(segs, prevEnd, next0, segs.length - 1)
-            var nextRoom = visibleLen(next, end, nextNext[0], 0)
-            if (segs.length > 1 || farShared || k.b > 0 || R > 0)
-                endRoom /= 2
-            if (next.length > 1 || (next.length === 1 && next[0].d > 0 && nextNext[0].d > 0)
-                    || frames[edges[(at + 1) % 4]].t > 0 || R > 0)
-                nextRoom /= 2
-            var fc = Math.min(F * Math.max(end.k, next0.k), endRoom, nextRoom)
-            if (k.t === 0 && R === 0)
-                fc = Math.min(fc, next0.d)
-            if (k.l === 0 && R === 0)
-                fc = Math.min(fc, end.d)
-            fc = Math.max(0, fc)
+            var fc = cornerFc[at]
             out.push(line(l + end.d, t + next0.d + fc), arc(fc, 1, l + end.d + fc, t + next0.d))
         } else if (end.d > 0) {
-            var f1 = k.t > 0 || R > 0 ? Math.min(F * end.k, end.d) : 0
+            var f1 = cornerF1[at]
             out.push(line(l + end.d, t + f1), arc(f1, 1, l + end.d + f1, t))
         }
 

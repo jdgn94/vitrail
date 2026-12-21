@@ -556,4 +556,18 @@ TestCase {
             verify(edgeAlpha > 0, perimeterStyles[r] + " edge canvas pixel must be painted (alpha=" + edgeAlpha + ")")
         }
     }
+
+    function test_edges_for_placement_maps_all_placements() {
+        compare(Vis.edgesForPlacement("bottom"), ["bottom"])
+        compare(Vis.edgesForPlacement("top"), ["top"])
+        compare(Vis.edgesForPlacement("left"), ["left"])
+        compare(Vis.edgesForPlacement("right"), ["right"])
+        compare(Vis.edgesForPlacement("topBottom"), ["top", "bottom"])
+        compare(Vis.edgesForPlacement("leftRight"), ["left", "right"])
+        compare(Vis.edgesForPlacement("allEdges"), ["top", "bottom", "left", "right"])
+        compare(Vis.edgesForPlacement("free"), [])
+        compare(Vis.edgesForPlacement(""), [])
+        compare(Vis.edgesForPlacement(null), [])
+        compare(Vis.edgesForPlacement("diagonal"), [])
+    }
 }

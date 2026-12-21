@@ -701,4 +701,229 @@ TestCase {
         compare(settled.path, settled.massPath)
         verify(settled.massPath.indexOf("C") >= 0)
     }
+
+    function _parsePathPoints(path) {
+        var tokens = path.match(/[A-Za-z]|-?\d+(?:\.\d+)?/g) || []
+        var pts = []
+        var i = 0
+        while (i < tokens.length) {
+            var cmd = tokens[i++]
+            if (cmd === "M" || cmd === "L") {
+                pts.push({ cmd: cmd, x: Number(tokens[i]), y: Number(tokens[i + 1]) })
+                i += 2
+            } else if (cmd === "A") {
+                pts.push({ cmd: cmd, x: Number(tokens[i + 5]), y: Number(tokens[i + 6]) })
+                i += 7
+            } else if (cmd === "Q") {
+                pts.push({ cmd: cmd, x: Number(tokens[i + 2]), y: Number(tokens[i + 3]) })
+                i += 4
+            } else if (cmd === "Z") {
+                pts.push({ cmd: "Z" })
+            } else {
+                verify(false, "unexpected SVG command: " + cmd + " in " + path)
+            }
+        }
+        return pts
+    }
+
+    function _loudValues(n) {
+        var arr = []
+        for (var i = 0; i < n; i++)
+            arr.push(80)
+        return arr
+    }
+
+    function test_hole_path_inactive_visualiser_matches_baseline() {
+        var h = { left: 6, top: 36, right: 6, bottom: 6 }
+        var tabs = [{ edge: "top", rect: Qt.rect(20, 0, 120, 36), reveal: 1, visualiser: true }]
+        var base = Frame.holePath(800, 600, h, 14, tabs, 14)
+        compare(Frame.holePath(800, 600, h, 14, tabs, 14, null), base)
+        compare(Frame.holePath(800, 600, h, 14, tabs, 14, undefined), base)
+        compare(Frame.holePath(800, 600, h, 14, tabs, 14, { active: false, edges: ["top"], maxDepth: 80, values: _loudValues(32) }), base)
+        compare(Frame.holePath(800, 600, h, 14, tabs, 14, { active: true, edges: [], maxDepth: 80, values: _loudValues(32) }), base)
+        compare(Frame.holePath(800, 600, h, 14, tabs, 14, { active: true, edges: ["top"], maxDepth: 0, values: _loudValues(32) }), base)
+    }
+
+    function test_hole_path_bars_on_top_docked_bar() {
+        var h = { left: 6, top: 36, right: 6, bottom: 6 }
+        var vis = { active: true, edges: ["top"], style: "bars", values: _loudValues(32), maxDepth: 120, bars: 32, coverage: 0.52 }
+        var path = Frame.holePath(800, 300, h, 12, [], 12, vis)
+        verify(path.indexOf("M") === 0, path)
+        verify(path.lastIndexOf("Z") === path.length - 1, path)
+        verify(path.indexOf("H") < 0 && path.indexOf("V") < 0, "must never emit H/V: " + path)
+        var pts = _parsePathPoints(path)
+        var maxTopY = 0
+        for (var i = 0; i < pts.length; i++) {
+            if (pts[i].x > 40 && pts[i].x < 760 && pts[i].y < 150) {
+                if (pts[i].y > maxTopY)
+                    maxTopY = pts[i].y
+                verify(pts[i].y <= 300 * 0.38 + 0.01, "bar must clamp below 0.38*height, got " + pts[i].y)
+            }
+        }
+        verify(maxTopY > 36 + 20, "top bars must protrude downward past y=36, maxTopY=" + maxTopY)
+    }
+
+    function test_hole_path_horizon_on_all_edges() {
+        var h = { left: 6, top: 6, right: 6, bottom: 6 }
+        var vis = { active: true, edges: ["top", "bottom", "left", "right"], style: "horizon", values: _loudValues(32), maxDepth: 60 }
+        var path = Frame.holePath(600, 400, h, 12, [], 12, vis)
+        verify(path.indexOf("M") === 0, path)
+        verify(path.lastIndexOf("Z") === path.length - 1, path)
+        verify(path.indexOf("H") < 0 && path.indexOf("V") < 0, "must never emit H/V: " + path)
+        verify(path.indexOf("Q") >= 0, "horizon style must emit Q curves")
+        var pts = _parsePathPoints(path)
+        var hitLeft = false, hitTop = false, hitRight = false, hitBottom = false
+        for (var i = 0; i < pts.length; i++) {
+            var p = pts[i]
+            if (p.cmd !== "Q")
+                continue
+            if (p.y > 40 && p.y < 360 && p.x > 20 && p.x < 100) hitLeft = true
+            if (p.y > 40 && p.y < 360 && p.x < 580 && p.x > 500) hitRight = true
+            if (p.x > 40 && p.x < 560 && p.y > 20 && p.y < 100) hitTop = true
+            if (p.x > 40 && p.x < 560 && p.y < 380 && p.y > 300) hitBottom = true
+        }
+        verify(hitLeft && hitTop && hitRight && hitBottom,
+               "expected curves on all 4 edges: L=" + hitLeft + " T=" + hitTop + " R=" + hitRight + " B=" + hitBottom)
+    }
+
+    function test_hole_path_non_visualiser_tab_stays_flat_while_neighbors_modulate() {
+        var h = { left: 6, top: 6, right: 6, bottom: 6 }
+        // Bottom dock tab in the middle: x=250..550, height=54 (inner face at y=540)
+        var dock = { edge: "bottom", rect: Qt.rect(250, 540, 300, 54), reveal: 1 }
+        var vis = { active: true, edges: ["bottom"], style: "bars", values: _loudValues(32), maxDepth: 80, bars: 48, coverage: 0.52 }
+        var path = Frame.holePath(800, 600, h, 12, [dock], 12, vis)
+        var pts = _parsePathPoints(path)
+        var leftNeighborPeak = 0, rightNeighborPeak = 0
+        for (var i = 0; i < pts.length; i++) {
+            var p = pts[i]
+            if (p.cmd === "Z" || p.y < 300)
+                continue
+            // Inside dock span (excluding edge fillets): must never protrude above y=540
+            if (p.x > 265 && p.x < 535)
+                verify(p.y >= 540 - 0.01, "dock inner edge must stay flat, got (" + p.x + "," + p.y + ")")
+            // Neighboring frame segments on both sides should modulate upward past y=594
+            if (p.x > 20 && p.x < 235)
+                leftNeighborPeak = Math.max(leftNeighborPeak, 594 - p.y)
+            if (p.x > 565 && p.x < 780)
+                rightNeighborPeak = Math.max(rightNeighborPeak, 594 - p.y)
+        }
+        verify(leftNeighborPeak > 15, "left neighbor should modulate, got " + leftNeighborPeak)
+        verify(rightNeighborPeak > 15, "right neighbor should modulate, got " + rightNeighborPeak)
+    }
+
+    function test_hole_path_visualiser_island_tab_modulates_inner_face() {
+        var h = { left: 6, top: 6, right: 6, bottom: 6 }
+        var island = { edge: "top", rect: Qt.rect(200, 0, 400, 36), reveal: 1, visualiser: true }
+        var vis = { active: true, edges: ["top"], style: "bars", values: _loudValues(32), maxDepth: 70, bars: 48, coverage: 0.52 }
+        var path = Frame.holePath(800, 600, h, 12, [island], 12, vis)
+        var pts = _parsePathPoints(path)
+        var islandPeak = 0
+        for (var i = 0; i < pts.length; i++) {
+            var p = pts[i]
+            if (p.cmd !== "Z" && p.x > 220 && p.x < 580 && p.y < 200)
+                islandPeak = Math.max(islandPeak, p.y - 36)
+        }
+        verify(islandPeak > 15, "visualiser island inner face should modulate past y=36, got " + islandPeak)
+    }
+
+    function test_hole_path_left_edge_starts_with_M_and_closes_seamlessly() {
+        var h = { left: 6, top: 6, right: 6, bottom: 6 }
+        var vis = { active: true, edges: ["left"], style: "bars", values: _loudValues(32), maxDepth: 60, bars: 32, coverage: 0.52 }
+        var path = Frame.holePath(800, 600, h, 12, [], 12, vis)
+        verify(path.indexOf("M") === 0, path)
+        verify(path.lastIndexOf("Z") === path.length - 1, path)
+        verify(path.indexOf("H") < 0 && path.indexOf("V") < 0, path)
+        var pts = _parsePathPoints(path)
+        compare(pts[0].cmd, "M")
+        compare(pts[0].x, 6)
+        fuzzyCompare(pts[0].y, 600 - 6 - 12, 0.01)
+        var maxLeftX = 0
+        for (var i = 0; i < pts.length; i++) {
+            if (pts[i].cmd !== "Z" && pts[i].y > 30 && pts[i].y < 570 && pts[i].x < 300)
+                maxLeftX = Math.max(maxLeftX, pts[i].x)
+        }
+        verify(maxLeftX > 6 + 15, "left edge should modulate rightward past x=6, got " + maxLeftX)
+    }
+
+    function test_hole_path_untagged_bar_islands_stay_flat_while_gaps_modulate() {
+        var h = { left: 6, top: 6, right: 6, bottom: 6 }
+        // Three docked bar islands without visualiser: true (matching VitrailBar.islandTabs)
+        var tabs = [
+            { edge: "top", rect: Qt.rect(0, 0, 350, 36), reveal: 1 },
+            { edge: "top", rect: Qt.rect(660, 0, 600, 36), reveal: 1 },
+            { edge: "top", rect: Qt.rect(1570, 0, 350, 36), reveal: 1 }
+        ]
+        var vis = { active: true, edges: ["top", "bottom", "left", "right"], style: "horizon", values: _loudValues(64), maxDepth: 60 }
+        var path = Frame.holePath(1920, 1080, h, 12, tabs, 12, vis)
+        var pts = _parsePathPoints(path)
+        var gap1Peak = 0, gap2Peak = 0, leftTopPeak = 0, rightTopPeak = 0
+        for (var i = 0; i < pts.length; i++) {
+            var p = pts[i]
+            if (p.cmd === "Z")
+                continue
+            // Inside each top island (clearing corner fillets & left/right edge waves <= 6+48=54): must remain flat at y <= 36
+            if (p.y < 120 && ((p.x > 65 && p.x < 334) || (p.x > 676 && p.x < 1244) || (p.x > 1586 && p.x < 1855)))
+                verify(p.y <= 36.01, "bar island inner face must stay flat, got (" + p.x + "," + p.y + ")")
+            // Gaps between islands must animate downward past y=6
+            if (p.y < 120 && p.x > 370 && p.x < 640)
+                gap1Peak = Math.max(gap1Peak, p.y - 6)
+            if (p.y < 120 && p.x > 1280 && p.x < 1550)
+                gap2Peak = Math.max(gap2Peak, p.y - 6)
+            // Left and right frame edges right below the corner islands (y=48..100) stay active
+            if (p.cmd === "Q" && p.y >= 48 && p.y <= 100 && p.x < 200)
+                leftTopPeak = Math.max(leftTopPeak, p.x - 6)
+            if (p.cmd === "Q" && p.y >= 48 && p.y <= 100 && p.x > 1720)
+                rightTopPeak = Math.max(rightTopPeak, 1914 - p.x)
+        }
+        verify(gap1Peak > 20, "gap 1 between islands should modulate, got " + gap1Peak)
+        verify(gap2Peak > 20, "gap 2 between islands should modulate, got " + gap2Peak)
+        verify(leftTopPeak > 31, "left edge right below top bar island should stay active, got " + leftTopPeak)
+        verify(rightTopPeak > 31, "right edge right below top bar island should stay active, got " + rightTopPeak)
+    }
+
+    function test_hole_path_horizon_stays_active_near_dock_and_bar_edges() {
+        var h = { left: 6, top: 6, right: 6, bottom: 6 }
+        // Bottom dock at x=810..1110, inner face y=1020
+        var dock = { edge: "bottom", rect: Qt.rect(810, 1020, 300, 54), reveal: 1 }
+        var vis = { active: true, edges: ["bottom"], style: "horizon", values: _loudValues(64), maxDepth: 60 }
+        var path = Frame.holePath(1920, 1080, h, 12, [dock], 12, vis)
+        var pts = _parsePathPoints(path)
+        // Left dock fillet ends at x=798 (810 - 12); right dock fillet ends at x=1122 (1110 + 12).
+        // Within 50px of either fillet, the wave should already reach >65% of expected amplitude (48px * 0.65 = 31.2px).
+        var nearLeftPeak = 0, nearRightPeak = 0
+        for (var i = 0; i < pts.length; i++) {
+            var p = pts[i]
+            if (p.cmd !== "Q" || p.y < 800)
+                continue
+            if (p.x >= 748 && p.x <= 798)
+                nearLeftPeak = Math.max(nearLeftPeak, 1074 - p.y)
+            if (p.x >= 1122 && p.x <= 1172)
+                nearRightPeak = Math.max(nearRightPeak, 1074 - p.y)
+        }
+        verify(nearLeftPeak > 31, "horizon near left side of dock should stay active, got " + nearLeftPeak)
+        verify(nearRightPeak > 31, "horizon near right side of dock should stay active, got " + nearRightPeak)
+    }
+
+    function test_hole_path_bars_near_dock_stays_active_without_fillet_overshoot() {
+        var h = { left: 6, top: 6, right: 6, bottom: 6 }
+        var dock = { edge: "bottom", rect: Qt.rect(810, 1020, 300, 54), reveal: 1 }
+        var vis = { active: true, edges: ["bottom"], style: "bars", values: _loudValues(64), maxDepth: 60, bars: 64, coverage: 0.52 }
+        var path = Frame.holePath(1920, 1080, h, 12, [dock], 12, vis)
+        var pts = _parsePathPoints(path)
+        var nearLeftPeak = 0, nearRightPeak = 0
+        for (var i = 0; i < pts.length; i++) {
+            var p = pts[i]
+            if (p.cmd === "Z" || p.y < 800)
+                continue
+            // Inside dock span including inner fillet margin: no bar may overshoot past dock inner face
+            if (p.x > 822 && p.x < 1098)
+                verify(p.y >= 1020 - 0.01, "dock inner face must stay flat, got (" + p.x + "," + p.y + ")")
+            if (p.x >= 748 && p.x <= 798)
+                nearLeftPeak = Math.max(nearLeftPeak, 1074 - p.y)
+            if (p.x >= 1122 && p.x <= 1172)
+                nearRightPeak = Math.max(nearRightPeak, 1074 - p.y)
+        }
+        verify(nearLeftPeak > 24, "bars near left side of dock should stay active, got " + nearLeftPeak)
+        verify(nearRightPeak > 24, "bars near right side of dock should stay active, got " + nearRightPeak)
+    }
 }

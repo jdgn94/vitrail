@@ -33,6 +33,8 @@ Item {
     property real popupLag: 0
     // Further cards docked into the frame, [{ edge, rect, reveal, swell }].
     property var tabs: []
+    // Optional edge audio visualizer fused into the frame's path.
+    property var visualiser: null
 
     property alias start: startSlot.data
     property alias center: centerSlot.data
@@ -142,6 +144,7 @@ Item {
         radius: root.layout.radius
         fillet: root.layout.fillet
         tabs: (root.popupTab ? [root.popupTab] : []).concat(root.islandTabs).concat(root.tabs)
+        visualiser: root.visualiser
         opacityLevel: root.opacityLevel
     }
 

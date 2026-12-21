@@ -53,6 +53,14 @@
   corner).
 - Insets/corner animate in `VitrailFrame` (`leftInset`…, `corner`); anything
   glued to the frame must follow those animated values.
+- `Frame.holePath(width, height, hole, radius, tabs, fillet, visualiser)` accepts
+  an optional `visualiser` spec (`{ active, edges, style, values, maxDepth,
+  coverage, bars }`) to carve edge audio visualizer bars or smooth horizon waves
+  directly into the frame's own path with zero overlap seam. Only flat frame
+  segments (`d === 0`) and tabs explicitly tagged `visualiser: true` modulate;
+  docked cards without it (`VitrailBar.islandTabs`, dock, popups, notification
+  stack/panel, OSD) keep crisp flat silhouettes while neighbors taper compactly
+  right up to their fillets.
 
 ## Bar layout document
 

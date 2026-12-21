@@ -42,18 +42,7 @@ Item {
                                                  ? root.colorMode
                                                  : (root.isEdgeMode ? "frame" : "theme")
     readonly property real clampedEdgeThickness: Math.max(36, Math.min(400, Number(root.edgeThickness) > 0 ? Number(root.edgeThickness) : 110))
-    readonly property var edgeList: {
-        var map = ({
-            bottom: ["bottom"],
-            top: ["top"],
-            left: ["left"],
-            right: ["right"],
-            topBottom: ["top", "bottom"],
-            leftRight: ["left", "right"],
-            allEdges: ["top", "bottom", "left", "right"]
-        })
-        return map[root.effectivePlacement] || []
-    }
+    readonly property var edgeList: VisualiserJS.edgesForPlacement(root.effectivePlacement)
     readonly property bool useFreeCanvas: root.effectiveStyle === "horizon"
                                           || root.effectiveColorMode === "gradient"
                                           || root.effectiveColorMode === "frame"

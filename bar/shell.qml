@@ -12,6 +12,7 @@ import "kit"
 import "kit/base"
 import "kit/composed"
 import "kit/frame.js" as Frame
+import "kit/visualiser.js" as VisualiserJS
 import "kit/modes.js" as ModesJS
 import "kit/presets.js" as PresetsJS
 import "effects.js" as Effects
@@ -5593,6 +5594,38 @@ ShellRoot {
                     }
                     return null
                 }
+                readonly property string visualizerPlacement: monitor.placedVisualizer && monitor.placedVisualizer.placement
+                                                              ? String(monitor.placedVisualizer.placement) : "free"
+                readonly property string visualizerColorMode: {
+                    var mode = monitor.placedVisualizer && monitor.placedVisualizer.colorMode
+                               ? String(monitor.placedVisualizer.colorMode) : ""
+                    if (mode === "frame" || mode === "theme" || mode === "gradient")
+                        return mode
+                    return VisualiserJS.isEdgePlacement(monitor.visualizerPlacement) ? "frame" : "theme"
+                }
+                readonly property bool visualizerFusedInFrame: monitor.placedVisualizer !== null
+                                                               && VisualiserJS.isEdgePlacement(monitor.visualizerPlacement)
+                                                               && monitor.visualizerColorMode === "frame"
+                                                               && !monitor.hiddenFullscreen
+                                                               && !shell.editMode
+                readonly property bool visualizerHasAudio: shell.audioPlaying
+                                                           && !VisualiserJS.isSilent(shell.visualiserValues)
+                readonly property bool visualizerFrameActive: monitor.visualizerFusedInFrame
+                                                              && (monitor.visualizerHasAudio
+                                                                  || (monitor.placedVisualizer && monitor.placedVisualizer.hideOnSilence === false))
+                readonly property var frameVisualiser: monitor.visualizerFrameActive ? ({
+                    active: true,
+                    edges: VisualiserJS.edgesForPlacement(monitor.visualizerPlacement),
+                    style: (function () {
+                        var s = monitor.placedVisualizer.style || "bars"
+                        return (s === "bars" || s === "reflection") ? "bars" : "horizon"
+                    })(),
+                    values: shell.visualiserValues,
+                    maxDepth: Math.max(24, Math.min(260, Number(monitor.placedVisualizer.h) > 0
+                                                         ? Number(monitor.placedVisualizer.h) : 110)),
+                    coverage: VitrailTokens.visualiser.coverage,
+                    bars: VitrailTokens.visualiser.bars
+                }) : null
                 // A fullscreen window takes the notification panel with it: an
                 // open panel closes, it does not just hide and reappear later.
                 onFullscreenChanged: if (monitor.fullscreen && shell.notificationsOpen)
@@ -6629,7 +6662,7 @@ ShellRoot {
                                                                                  Math.round(desktopVisualizer.entry.y * parent.height)))
                                                           : 0)
 
-                        visible: desktopVisualizer.entry !== null && !monitor.hiddenFullscreen && !shell.editMode
+                        visible: desktopVisualizer.entry !== null && !monitor.hiddenFullscreen && !shell.editMode && !monitor.visualizerFusedInFrame
                         x: desktopVisualizer.marginX
                         y: desktopVisualizer.marginY
                         width: desktopVisualizer.visW
@@ -6941,6 +6974,7 @@ ShellRoot {
                         popupLook: popupLiquid.shown && popupCard.docked ? popupLiquid.look : null
                         popupOrigin: shell.popupAnchor
                         popupLag: popupCard.lag
+                        visualiser: monitor.frameVisualiser
                         // Docked, the notification stack, the OSD and the notification panel are tabs of the frame too.
                         tabs: (dockLayer.frameTab ? [dockLayer.frameTab] : [])
                               .concat(stackHolder.docked && stackLiquid.shown && stackHolder.height > 0

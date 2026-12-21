@@ -230,4 +230,16 @@ TestCase {
         compare(r.x, bar.area.x + slots.start.x - bar.gap)
         compare(r.width, (slots.end.x + slots.end.width - slots.start.x) + 2 * bar.gap)
     }
+
+    function test_docked_island_tabs_keep_inner_face_clean_for_visualiser() {
+        var bar = createTemporaryObject(barComponent, testCase, {
+            edge: "top",
+            variant: "islands"
+        })
+        verify(bar !== null)
+        wait(20)
+        verify(bar.islandTabs.length > 0)
+        for (var i = 0; i < bar.islandTabs.length; i++)
+            verify(!bar.islandTabs[i].visualiser, "docked bar islands must stay flat like the dock")
+    }
 }

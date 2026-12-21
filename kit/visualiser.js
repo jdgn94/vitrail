@@ -104,6 +104,19 @@ function isEdgePlacement(placement) {
     return VISUALIZER_PLACEMENTS.indexOf(placement) > 0
 }
 
+function edgesForPlacement(placement) {
+    switch (placement) {
+    case "bottom": return ["bottom"]
+    case "top": return ["top"]
+    case "left": return ["left"]
+    case "right": return ["right"]
+    case "topBottom": return ["top", "bottom"]
+    case "leftRight": return ["left", "right"]
+    case "allEdges": return ["top", "bottom", "left", "right"]
+    default: return []
+    }
+}
+
 // Smooth synthetic spectrum for Studio previews when no audio is playing.
 // Multi-harmonic rhythm (sub-bass swell + mid melody + treble shimmer + edge
 // taper) in 12..95 so previews look genuinely alive.

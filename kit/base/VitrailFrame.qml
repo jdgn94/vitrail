@@ -19,6 +19,8 @@ Item {
     // Cards docked into the frame, [{ edge, rect, reveal }]: the hole bends
     // around each one (see frame.js holePath). Callers animate reveal.
     property var tabs: []
+    // Optional edge audio visualizer contour fused into the frame path.
+    property var visualiser: null
     property real opacityLevel: VitrailTokens.opacity
 
     readonly property var style: VitrailStyle.resolve("frame", root.variant)
@@ -36,7 +38,7 @@ Item {
     property real corner: root.radius
     readonly property string holePath: Frame.holePath(root.width, root.height, {
         left: root.leftInset, top: root.topInset, right: root.rightInset, bottom: root.bottomInset
-    }, root.corner, root.tabs, root.fillet)
+    }, root.corner, root.tabs, root.fillet, root.visualiser)
 
     Behavior on leftInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
     Behavior on topInset { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
