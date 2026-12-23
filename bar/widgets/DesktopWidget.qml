@@ -203,6 +203,71 @@ Item {
     property var containersShowActions: null
     property bool containersInteractive: true
 
+    // Quick-launch shortcuts.
+    property string shortcutsText: ""
+    property var shortcutIcons: ({})
+    property var availableApps: []
+    property int shortcutsColumns: -1
+    property var shortcutsShowLabels: null
+    property var shortcutsShowTitle: null
+    property bool shortcutsInteractive: true
+
+    // Owner / contact message (Lockscreen & AOD exclusive L1).
+    property string ownerText: ""
+    property string ownerIcon: "info"
+    property bool ownerMonochrome: false
+    property bool ownerPreviewSample: false
+
+    // Battery charging status (Lockscreen & AOD exclusive L2).
+    property var chargingOnlyWhenCharging: null
+    property var chargingShowEta: null
+    property bool chargingMonochrome: false
+    property bool chargingPreviewSample: false
+
+    // Lock status chips (Lockscreen & AOD exclusive L3).
+    property bool lockStatusCapsLock: false
+    property string lockStatusKeyboardLayout: "en"
+    property string lockStatusNetworkKind: "wifi"
+    property bool lockStatusVpnOn: false
+    property string lockStatusActiveModeName: ""
+    property var lockStatusPrivacySnapshot: ({})
+    property var lockStatusItems: []
+    property var lockStatusShowInactive: null
+    property bool lockStatusMonochrome: false
+    property bool lockStatusPreviewSample: false
+
+    // At a Glance summary (Lockscreen & AOD exclusive L4).
+    property var glanceShowDate: null
+    property var glanceShowWeather: null
+    property var glanceShowEvent: null
+    property bool glanceMonochrome: false
+    property bool glancePreviewSample: false
+
+    // Live activity capsule (Lockscreen & AOD exclusive L5).
+    property bool liveRecording: false
+    property real liveRecordStarted: 0
+    property var liveDownloadsSnapshot: ({})
+    property var liveShowRecording: null
+    property var liveShowTimers: null
+    property var liveShowDownloads: null
+    property bool liveMonochrome: false
+    property bool livePreviewSample: false
+
+    // Lockscreen & AOD notifications (Lockscreen & AOD exclusive L6).
+    property var lockNotifRows: []
+    property string lockNotifContentMode: "minimal"
+    property string lockNotifImportantMode: "full"
+    property var lockNotifOnlyImportant: null
+    property var lockNotifGroupByApp: null
+    property int lockNotifMaxItems: 3
+    property var lockNotifShowBody: null
+    property var lockNotifShowDismiss: null
+    property bool lockNotifMonochrome: false
+    property bool lockNotifPreviewSample: false
+
+    signal lockNotifDismissRequested(string nid)
+    signal lockNotifClearGroupRequested(string groupKey)
+
     // Audio visualizer.
     property var visualiserValues: []
     property bool audioPlaying: false
@@ -242,6 +307,11 @@ Item {
     signal marketCurrencyRequested(string code)
     signal containerActionRequested(string action, string id)
     signal containersRefreshRequested()
+    signal shortcutLaunched(string kind, string target, string label)
+    signal shortcutAdded(string kind, string label, string target, string icon)
+    signal shortcutRemoved(string id)
+    signal shortcutMoved(int fromIndex, int toIndex)
+    signal shortcutPickFolderRequested()
 
     // The desktop document gives a point, a size, a scale and a style; the
     // widget's natural height comes from its content and its base width from
@@ -317,6 +387,13 @@ Item {
                        : root.widgetId === "disks" ? disksWidget
                        : root.widgetId === "market" ? marketWidget
                        : root.widgetId === "containers" ? containersWidget
+                       : root.widgetId === "shortcuts" ? shortcutsWidget
+                       : root.widgetId === "ownerInfo" ? ownerInfoWidget
+                       : root.widgetId === "charging" ? chargingWidget
+                       : root.widgetId === "lockStatus" ? lockStatusWidget
+                       : root.widgetId === "glance" ? glanceWidget
+                       : root.widgetId === "liveActivity" ? liveActivityWidget
+                       : root.widgetId === "lockNotifications" ? lockNotificationsWidget
                        : root.widgetId === "visualizer" ? visualizerWidget
                        : null
     }
@@ -762,6 +839,183 @@ Item {
             italic: root.italic
             onActionRequested: function (action, id) { root.containerActionRequested(action, id) }
             onRefreshRequested: root.containersRefreshRequested()
+        }
+    }
+
+    Component {
+        id: shortcutsWidget
+
+        DesktopShortcuts {
+            width: loader.width
+            height: loader.height
+            shortcutsText: root.shortcutsText
+            shortcutIcons: root.shortcutIcons
+            availableApps: root.availableApps
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            columns: root.shortcutsColumns > 0 ? root.shortcutsColumns : 3
+            showLabels: root.shortcutsShowLabels !== false
+            showTitle: root.shortcutsShowTitle !== false
+            interactive: root.shortcutsInteractive
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onLaunchRequested: function (kind, target, label) { root.shortcutLaunched(kind, target, label) }
+            onItemAdded: function (kind, label, target, icon) { root.shortcutAdded(kind, label, target, icon) }
+            onItemRemoved: function (id) { root.shortcutRemoved(id) }
+            onItemMoved: function (fromIndex, toIndex) { root.shortcutMoved(fromIndex, toIndex) }
+            onPickFolderRequested: root.shortcutPickFolderRequested()
+        }
+    }
+
+    Component {
+        id: ownerInfoWidget
+
+        DesktopOwnerInfo {
+            width: loader.width
+            height: loader.height
+            ownerText: root.ownerText
+            ownerIcon: root.ownerIcon
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            monochrome: root.ownerMonochrome
+            previewSample: root.ownerPreviewSample
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+        }
+    }
+
+    Component {
+        id: chargingWidget
+
+        DesktopCharging {
+            width: loader.width
+            height: loader.height
+            mainBattery: root.mainBattery
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            onlyWhenCharging: root.chargingOnlyWhenCharging === true
+            showEta: root.chargingShowEta !== false
+            monochrome: root.chargingMonochrome
+            previewSample: root.chargingPreviewSample
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+        }
+    }
+
+    Component {
+        id: lockStatusWidget
+
+        DesktopLockStatus {
+            width: loader.width
+            height: loader.height
+            capsLock: root.lockStatusCapsLock
+            keyboardLayout: root.lockStatusKeyboardLayout
+            networkKind: root.lockStatusNetworkKind
+            vpnOn: root.lockStatusVpnOn
+            activeModeName: root.lockStatusActiveModeName
+            privacySnapshot: root.lockStatusPrivacySnapshot
+            statusItems: root.lockStatusItems
+            showInactive: root.lockStatusShowInactive === true
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            monochrome: root.lockStatusMonochrome
+            previewSample: root.lockStatusPreviewSample
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+        }
+    }
+
+    Component {
+        id: glanceWidget
+
+        DesktopGlance {
+            width: loader.width
+            height: loader.height
+            now: root.now
+            language: root.language
+            weather: root.weather
+            calendarEvents: root.calendarEvents
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showDate: root.glanceShowDate !== false
+            showWeather: root.glanceShowWeather !== false
+            showEvent: root.glanceShowEvent !== false
+            privacyMasked: root.privacyMasked
+            monochrome: root.glanceMonochrome
+            previewSample: root.glancePreviewSample
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+        }
+    }
+
+    Component {
+        id: liveActivityWidget
+
+        DesktopLiveActivity {
+            width: loader.width
+            height: loader.height
+            now: root.now
+            recording: root.liveRecording
+            recordStarted: root.liveRecordStarted
+            timerEngine: root.timerEngine
+            downloadsSnapshot: root.liveDownloadsSnapshot
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            showRecording: root.liveShowRecording !== false
+            showTimers: root.liveShowTimers !== false
+            showDownloads: root.liveShowDownloads !== false
+            monochrome: root.liveMonochrome
+            previewSample: root.livePreviewSample
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+        }
+    }
+
+    Component {
+        id: lockNotificationsWidget
+
+        DesktopLockNotifications {
+            width: loader.width
+            height: loader.height
+            now: root.now
+            rows: root.lockNotifRows
+            strings: root.strings
+            size: root.size
+            variant: root.style
+            bgOpacity: root.bgOpacity >= 0 ? root.bgOpacity : 1.0
+            contentMode: root.lockNotifContentMode
+            importantMode: root.lockNotifImportantMode
+            onlyImportant: root.lockNotifOnlyImportant === true
+            groupByApp: root.lockNotifGroupByApp !== false
+            maxItems: root.lockNotifMaxItems
+            showBody: root.lockNotifShowBody !== false
+            showDismiss: root.lockNotifShowDismiss !== false
+            privacyMasked: root.privacyMasked
+            monochrome: root.lockNotifMonochrome
+            previewSample: root.lockNotifPreviewSample
+            fontFamily: root.fontFamily
+            fontWeight: root.fontWeight
+            italic: root.italic
+            onDismissRequested: function (nid) { root.lockNotifDismissRequested(nid) }
+            onClearGroupRequested: function (groupKey) { root.lockNotifClearGroupRequested(groupKey) }
         }
     }
 

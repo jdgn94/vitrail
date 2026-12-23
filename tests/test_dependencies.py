@@ -157,6 +157,7 @@ PROVIDED_BY = {
     "btrfs": "btrfs-progs",
     "udisksctl": "udisks2",
     "gnome-calendar": "gnome-calendar",
+    "gtk-launch": "gtk3",
 }
 
 # Shell words that start a command position but are not programs.

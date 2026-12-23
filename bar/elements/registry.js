@@ -29,7 +29,8 @@ var FILES = {
     "notes": "NotesSettings.qml",
     "clipboardbar": "ClipboardBarSettings.qml",
     "colorpicker": "ColorPickerSettings.qml",
-    "modes": "ModesSettings.qml"
+    "modes": "ModesSettings.qml",
+    "tray": "TraySettings.qml"
 }
 
 // The block's file, relative to the tab that loads it, or "" for an element

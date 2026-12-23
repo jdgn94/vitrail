@@ -66,6 +66,8 @@ Rectangle {
     readonly property real barOpacity: Number(root.val("barOpacity", "opacity", VitrailTokens.ranges.opacity.value))
     readonly property string barScreens: String(root.val("barScreens", "screens", "primary"))
     readonly property string trayStyle: String(root.val("trayStyle", "trayStyle", "inline"))
+    readonly property string trayExpandSide: String(root.val("trayExpandSide", "trayExpandSide", "start"))
+    readonly property bool barIsVertical: root.effectiveEdge === "left" || root.effectiveEdge === "right"
     readonly property bool batteryChip: root.boolVal("barBatteryChip", "batteryChip", true)
     readonly property bool bluetoothChip: root.boolVal("barBluetoothChip", "bluetoothChip", true)
     readonly property bool keyboardChip: root.boolVal("barKeyboard", "keyboard", true)
@@ -92,6 +94,7 @@ Rectangle {
             barOpacity: "opacity",
             barScreens: "screens",
             trayStyle: "trayStyle",
+            trayExpandSide: "trayExpandSide",
             barBatteryChip: "batteryChip",
             barBluetoothChip: "bluetoothChip",
             barKeyboard: "keyboard",
@@ -2168,6 +2171,35 @@ Rectangle {
                         ]
                         current: root.trayStyle
                         onSelected: (key) => root.choosePref("trayStyle", key)
+                    }
+
+                    VitrailText {
+                        Layout.fillWidth: true
+                        visible: root.trayStyle === "inline"
+                        variant: "label"
+                        fontWeight: "demibold"
+                        opacity: 0.8
+                        text: root.t("bar.trayExpandSide")
+                    }
+
+                    VitrailSegmented {
+                        objectName: "studioBarTrayExpandSideSeg"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
+                        visible: root.trayStyle === "inline"
+                        enabled: !root.busy
+                        options: root.barIsVertical
+                                 ? [
+                                     { key: "start", icon: "arrow_upward", label: root.t("bar.trayExpandSide.up") },
+                                     { key: "end", icon: "arrow_downward", label: root.t("bar.trayExpandSide.down") }
+                                 ]
+                                 : [
+                                     { key: "start", icon: "chevron_left", label: root.t("bar.trayExpandSide.left") },
+                                     { key: "end", icon: "chevron_right", label: root.t("bar.trayExpandSide.right") }
+                                 ]
+                        current: root.trayExpandSide === "end" ? "end" : "start"
+                        onSelected: (key) => root.choosePref("trayExpandSide", key)
                     }
 
                     PopupCard {

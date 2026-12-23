@@ -51,13 +51,22 @@ var SECTIONS = {
     },
     lockscreen: {
         lockscreenLayout: "string",
-        lockscreenSyncDesktop: "boolean",
         lockscreenSyncMonitors: "boolean",
         lockscreenSyncWallpaper: "boolean",
         lockscreenVideoPause: "boolean",
         lockscreenBlur: "number",
         lockscreenDim: "number",
-        lockscreenPrivacy: "boolean"
+        lockscreenPrivacy: "boolean",
+        lockscreenFieldStyle: "string",
+        lockscreenFieldMask: "string",
+        lockscreenCardStyle: "string",
+        lockscreenCardOpacity: "number",
+        lockscreenFieldPlaceholder: "string",
+        lockscreenShowUser: "boolean",
+        lockscreenAvatarPath: "string",
+        lockscreenAvatarShape: "string",
+        lockscreenAvatarSize: "string",
+        lockscreenAvatarLayout: "string"
     },
     aod: {
         aodEnabled: "boolean",

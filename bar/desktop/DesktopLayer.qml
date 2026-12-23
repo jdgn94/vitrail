@@ -91,6 +91,9 @@ Scope {
     property string marketCurrency: "eur"
     property var containersSnapshot: ({})
     property string containersPinned: ""
+    property string shortcutsText: ""
+    property var shortcutIcons: ({})
+    property var availableApps: []
     property string userName: ""
     // The image widget's picture: the wallpaper the library chose, plus
     // cached image lists for configured folders.
@@ -128,6 +131,11 @@ Scope {
     signal marketCurrencyRequested(string code)
     signal containerActionRequested(string action, string id)
     signal containersRefreshRequested()
+    signal shortcutLaunched(string kind, string target, string label)
+    signal shortcutAdded(string kind, string label, string target, string icon)
+    signal shortcutRemoved(string id)
+    signal shortcutMoved(int fromIndex, int toIndex)
+    signal shortcutPickFolderRequested()
 
     readonly property var document: Layouts.effective(root.layoutText, root.monitor, null, "desktop",
                                                       root.sync)
@@ -159,6 +167,7 @@ Scope {
                                                       || window.modelData.id === "greeting"
                                                       || window.modelData.id === "countdown"
                                                       || window.modelData.id === "worldclock"
+                                                      || window.modelData.id === "shortcuts"
                 readonly property string effectiveMediaIdleMode: (window.modelData.idleMode && window.modelData.idleMode !== "")
                                                                  ? String(window.modelData.idleMode)
                                                                  : ((root.mediaOptions && root.mediaOptions.idleMode)
@@ -342,6 +351,12 @@ Scope {
                     containersPinned: root.containersPinned
                     containersRunningOnly: window.modelData.runningOnly !== undefined ? window.modelData.runningOnly : null
                     containersShowActions: window.modelData.showActions !== undefined ? window.modelData.showActions : null
+                    shortcutsText: root.shortcutsText
+                    shortcutIcons: root.shortcutIcons
+                    availableApps: root.availableApps
+                    shortcutsColumns: window.modelData.columns !== undefined ? window.modelData.columns : -1
+                    shortcutsShowLabels: window.modelData.showLabels !== undefined ? window.modelData.showLabels : null
+                    shortcutsShowTitle: window.modelData.showTitle !== undefined ? window.modelData.showTitle : null
                     onPlayerChosen: function (index) { root.playerChosen(index) }
                     onFocusPlayerRequested: function (entry, ident) { root.focusPlayerRequested(entry, ident) }
                     onQuickToggled: function (key) { root.quickToggled(key) }
@@ -369,6 +384,11 @@ Scope {
                     onMarketCurrencyRequested: function (code) { root.marketCurrencyRequested(code) }
                     onContainerActionRequested: function (action, id) { root.containerActionRequested(action, id) }
                     onContainersRefreshRequested: root.containersRefreshRequested()
+                    onShortcutLaunched: function (kind, target, label) { root.shortcutLaunched(kind, target, label) }
+                    onShortcutAdded: function (kind, label, target, icon) { root.shortcutAdded(kind, label, target, icon) }
+                    onShortcutRemoved: function (id) { root.shortcutRemoved(id) }
+                    onShortcutMoved: function (fromIndex, toIndex) { root.shortcutMoved(fromIndex, toIndex) }
+                    onShortcutPickFolderRequested: root.shortcutPickFolderRequested()
                 }
             }
         }

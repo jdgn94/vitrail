@@ -28,8 +28,18 @@ Item {
     property bool privacy: false
     property string lockscreenLayout: ""
     property string desktopLayout: ""
-    property bool syncDesktop: false
     property bool syncMonitors: true
+    property string fieldStyle: "outline"
+    property string fieldMask: "shapes"
+    property string cardStyle: "glass"
+    property real cardOpacity: 1.0
+    property string fieldPlaceholder: ""
+    property bool showUser: true
+    property string avatarPath: ""
+    property string systemAvatarPath: ""
+    property string avatarShape: "circle"
+    property string avatarSize: "md"
+    property string avatarLayout: "top"
     property bool aodEnabled: false
     property bool aodActive: false
     property string aodLayout: ""
@@ -54,6 +64,10 @@ Item {
     property var resourcesHistory: null
     property string resourcesUnits: "auto"
     property var timerEngine: null
+    property bool recording: false
+    property real recordStarted: 0
+    property var downloadsSnapshot: ({})
+    property var notificationRows: []
     property var calendarEvents: []
     property var calendarOptions: ({})
     property var mediaPlayer: null
@@ -67,6 +81,10 @@ Item {
     property string worldClockCities: ""
     property var worldClockOffsets: ({})
     property var mainBattery: ({})
+    property string networkKind: "wifi"
+    property bool vpnOn: false
+    property string activeModeName: ""
+    property var privacySnapshot: ({})
     property var peripheralsSnapshot: ({})
     property string peripheralsHide: ""
     property int peripheralsLow: 20
@@ -77,6 +95,8 @@ Item {
     signal aodRequested()
     signal wakeRequested()
     signal powerActionRequested(string key)
+    signal notificationDismissRequested(string nid)
+    signal notificationClearGroupRequested(string groupKey)
     signal userInteracted()
     signal pointerEntered()
     signal passwordEdited(string text)
@@ -84,12 +104,43 @@ Item {
     signal keyboardLayoutChangedRequested(string layout)
 
     readonly property string resolvedWallpaper: Lock.resolveWallpaper(root.syncWallpaper, root.lockscreenWallpaper, root.wallpaperPath)
-    readonly property var lockWidgets: Lock.resolveWidgets("lockscreen", root.lockscreenLayout, root.desktopLayout, root.monitorName, root.syncMonitors, root.syncDesktop)
+    readonly property var lockWidgets: Lock.resolveWidgets("lockscreen", root.lockscreenLayout, root.monitorName, root.syncMonitors)
     readonly property var visibleLockWidgets: Lock.filterPrivacyWidgets(root.lockWidgets, root.privacy)
     readonly property bool hasPlacedLockClock: Lock.hasPlacedClock(root.lockWidgets)
-    readonly property var aodWidgets: Lock.resolveWidgets("aod", root.aodLayout, "", root.monitorName, root.aodSyncMonitors, false)
+    readonly property var aodWidgets: Lock.resolveWidgets("aod", root.aodLayout, root.monitorName, root.aodSyncMonitors)
     readonly property var visibleAodWidgets: Lock.filterPrivacyWidgets(root.aodWidgets, root.aodPrivacy)
+    readonly property var morphWidgets: Lock.mergeTransitionWidgets(root.visibleLockWidgets, root.visibleAodWidgets)
+    readonly property var unlockEntry: {
+        for (var i = 0; i < root.lockWidgets.length; i++) {
+            if (root.lockWidgets[i] && root.lockWidgets[i].id === "unlock")
+                return root.lockWidgets[i]
+        }
+        return Lock.ensureUnlockWidget([])[0]
+    }
     readonly property var aodOffset: Lock.aodShiftOffset(root.aodTick)
+    readonly property string effectiveFieldStyle: (["outline", "filled", "pill", "minimal"].indexOf(root.fieldStyle) >= 0)
+                                                  ? root.fieldStyle : "outline"
+    readonly property string effectiveFieldMask: (["shapes", "dots", "hidden"].indexOf(root.fieldMask) >= 0)
+                                                 ? root.fieldMask : "shapes"
+    readonly property string effectiveCardStyle: {
+        var placedStyle = root.unlockEntry && root.unlockEntry.style ? String(root.unlockEntry.style) : ""
+        if (Lock.CARD_STYLES.indexOf(placedStyle) >= 0)
+            return placedStyle
+        return Lock.normalizeCardStyle(root.cardStyle)
+    }
+    readonly property var cardMeta: Lock.cardMetrics(root.effectiveCardStyle)
+    readonly property string effectiveAvatarShape: Lock.normalizeAvatarShape(root.avatarShape)
+    readonly property string effectiveAvatarSize: Lock.normalizeAvatarSize(root.avatarSize)
+    readonly property string effectiveAvatarLayout: Lock.normalizeAvatarLayout(root.avatarLayout)
+    readonly property bool avatarSideBySide: root.showUser && root.effectiveAvatarLayout !== "top"
+    readonly property real effectiveCardOpacity: {
+        var placedOp = root.unlockEntry && root.unlockEntry.bgOpacity !== undefined
+                       ? Number(root.unlockEntry.bgOpacity) : -1
+        var raw = (isFinite(placedOp) && placedOp >= 0) ? placedOp : Number(root.cardOpacity)
+        return Math.max(0, Math.min(1, isFinite(raw) ? raw : 1))
+    }
+    readonly property string effectiveFieldPlaceholder: String(root.fieldPlaceholder || "").trim() !== ""
+                                                        ? String(root.fieldPlaceholder).trim() : root.t("auth.password")
 
     readonly property string clockFormat: (root.clock && root.clock.format) || "24h"
     readonly property bool clockAmPm: !root.clock || root.clock.amPm !== false
@@ -328,199 +379,81 @@ Item {
             }
         ]
 
-        // Layer 1 — Lockscreen Placed Widgets
+        // Layer 1 placeholder (unified morphing widgets live in lockMorphWidgetsLayer at z: 45
+        // so shared widgets glide seamlessly across Lockscreen ↔ AOD above the black AOD scrim).
         Item {
             id: lockWidgetsLayer
 
-        objectName: "lockWidgetsLayer"
-        anchors.fill: parent
-        visible: !root.aodActive
-        z: 10
-
-        Repeater {
-            model: root.visibleLockWidgets
-
-            delegate: Item {
-                id: widgetSlot
-
-                required property var modelData
-
-                readonly property bool masked: widgetSlot.modelData.masked === true
-                readonly property real contentW: widgetSlot.masked ? maskedPill.implicitWidth : placedWidget.implicitWidth
-                readonly property real contentH: widgetSlot.masked ? maskedPill.implicitHeight : placedWidget.implicitHeight
-
-                width: contentW
-                height: contentH
-                x: Math.max(16, Math.min(root.width - widgetSlot.width - 16, Math.round(widgetSlot.modelData.x * root.width)))
-                y: Math.max(16, Math.min(root.height - widgetSlot.height - 16, Math.round(widgetSlot.modelData.y * root.height)))
-
-                DesktopWidget {
-                    id: placedWidget
-
-                    visible: !widgetSlot.masked
-                    width: implicitWidth
-                    height: implicitHeight
-                    widgetId: widgetSlot.masked ? "" : widgetSlot.modelData.id
-                    size: widgetSlot.modelData.size || "md"
-                    widgetScale: widgetSlot.modelData.scale !== undefined ? widgetSlot.modelData.scale : 1
-                    customWidth: widgetSlot.modelData.w || 0
-                    customHeight: widgetSlot.modelData.h || 0
-                    style: widgetSlot.modelData.style || ""
-                    analogBg: widgetSlot.modelData.analogBg || ""
-                    analogHands: widgetSlot.modelData.analogHands || ""
-                    bgOpacity: widgetSlot.modelData.bgOpacity !== undefined ? widgetSlot.modelData.bgOpacity : -1
-                    edgeMargin: widgetSlot.modelData.edgeMargin !== undefined ? widgetSlot.modelData.edgeMargin : -1
-                    showDate: widgetSlot.modelData.showDate !== undefined ? widgetSlot.modelData.showDate : null
-                    showSeconds: widgetSlot.modelData.showSeconds !== undefined ? widgetSlot.modelData.showSeconds : null
-                    fontFamily: widgetSlot.modelData.font || ""
-                    fontWeight: widgetSlot.modelData.weight || ""
-                    italic: widgetSlot.modelData.italic === true
-                    strings: root.strings
-                    now: root.now
-                    language: root.language
-                    clockFormat: root.clockFormat
-                    clockAmPm: root.clockAmPm
-                    dateFormat: root.clockDateFormat
-                    dateFormatCustom: root.clockDateFormatCustom
-                    clockWidgetStyle: root.clockWidgetStyle
-                    clockAnalogBg: root.clockAnalogBg
-                    clockAnalogHands: root.clockAnalogHands
-                    clockBgOpacity: root.clockBgOpacity
-                    clockAnalogMargin: root.clockAnalogMargin
-                    clockShowDate: root.clockShowDate
-                    clockShowSeconds: root.clockShowSeconds
-                    clockFont: root.clockFont
-                    clockWeight: root.clockWeight
-                    clockItalic: root.clockItalic
-                    weather: root.weather
-                    weatherAdaptiveBackdrop: widgetSlot.modelData.adaptiveBackdrop !== undefined ? widgetSlot.modelData.adaptiveBackdrop : null
-                    weatherShowDetails: widgetSlot.modelData.showDetails !== undefined ? widgetSlot.modelData.showDetails : null
-                    weatherMonochrome: false
-                    readings: root.resources
-                    resourcesHistory: root.resourcesHistory
-                    resourcesUnits: root.resourcesUnits
-                    resourcesMetrics: widgetSlot.modelData.resourceMetrics !== undefined ? widgetSlot.modelData.resourceMetrics : null
-                    resourcesShowHardware: widgetSlot.modelData.showHardware !== undefined ? widgetSlot.modelData.showHardware : null
-                    timerEngine: root.timerEngine
-                    calendarEvents: root.calendarEvents
-                    calendarOptions: root.calendarOptions
-                    calendarFirstDay: widgetSlot.modelData.firstDay || ""
-                    calendarShowWeekNumbers: widgetSlot.modelData.showWeekNumbers !== undefined ? widgetSlot.modelData.showWeekNumbers : null
-                    calendarShowEvents: widgetSlot.modelData.showEvents !== undefined ? widgetSlot.modelData.showEvents : null
-                    calendarInteractive: false
-                    focusShowPresets: widgetSlot.modelData.showPresets !== undefined ? widgetSlot.modelData.showPresets : null
-                    focusShowPhase: widgetSlot.modelData.showPhase !== undefined ? widgetSlot.modelData.showPhase : null
-                    mediaPlayer: root.mediaPlayer
-                    mediaPlayers: root.mediaPlayers
-                    mediaIndex: root.mediaIndex
-                    mediaStyle: root.mediaStyle
-                    mediaOptions: root.mediaOptions
-                    mediaFramed: true
-                    mediaAllowIdleHide: true
-                    mediaSliderStyle: widgetSlot.modelData.sliderStyle || ""
-                    mediaAdaptiveColors: widgetSlot.modelData.adaptiveColors !== undefined ? widgetSlot.modelData.adaptiveColors : null
-                    mediaIdleMode: widgetSlot.modelData.idleMode || ""
-                    mediaShowShuffleLoop: widgetSlot.modelData.showShuffleLoop !== undefined ? widgetSlot.modelData.showShuffleLoop : null
-                    mediaShowTime: widgetSlot.modelData.showTime !== undefined ? widgetSlot.modelData.showTime : null
-                    mediaShowAppChip: widgetSlot.modelData.showAppChip !== undefined ? widgetSlot.modelData.showAppChip : null
-                    mediaShowArtist: widgetSlot.modelData.showArtist !== undefined ? widgetSlot.modelData.showArtist : null
-                    mediaAnimateArt: widgetSlot.modelData.animateArt !== undefined ? widgetSlot.modelData.animateArt : null
-                    mediaMarquee: widgetSlot.modelData.marquee !== undefined ? widgetSlot.modelData.marquee : null
-                    notes: root.notes
-                    notesVisibleCount: widgetSlot.modelData.visibleCount !== undefined ? widgetSlot.modelData.visibleCount : -1
-                    notesShowInput: widgetSlot.modelData.showInput !== undefined ? widgetSlot.modelData.showInput : null
-                    notesShowCounter: widgetSlot.modelData.showCounter !== undefined ? widgetSlot.modelData.showCounter : null
-                    notesStickyTone: widgetSlot.modelData.stickyTone || ""
-                    dailyHabits: root.dailyHabits
-                    userName: GreetingJS.formatUserName(root.username)
-                    greetingDisplayName: widgetSlot.modelData.displayName || ""
-                    greetingShowSummary: widgetSlot.modelData.showSummary !== undefined ? widgetSlot.modelData.showSummary : null
-                    greetingShowStreak: widgetSlot.modelData.showStreak !== undefined ? widgetSlot.modelData.showStreak : null
-                    greetingShowWeekDots: widgetSlot.modelData.showWeekDots !== undefined ? widgetSlot.modelData.showWeekDots : null
-                    privacyMasked: root.privacy
-                    countdownEvents: root.countdownEvents
-                    countdownShowHours: widgetSlot.modelData.showHours !== undefined ? widgetSlot.modelData.showHours : null
-                    countdownShowProgress: widgetSlot.modelData.showProgress !== undefined ? widgetSlot.modelData.showProgress : null
-                    countdownShowDate: widgetSlot.modelData.showDate !== undefined ? widgetSlot.modelData.showDate : null
-                    countdownInteractive: false
-                    worldClockCities: root.worldClockCities
-                    worldClockOffsets: root.worldClockOffsets
-                    worldClockShowDifference: widgetSlot.modelData.showDifference !== undefined ? widgetSlot.modelData.showDifference : null
-                    worldClockShowDayNight: widgetSlot.modelData.showDayNight !== undefined ? widgetSlot.modelData.showDayNight : null
-                    worldClockInteractive: false
-                    mainBattery: root.mainBattery
-                    peripheralsSnapshot: root.peripheralsSnapshot
-                    peripheralsHide: root.peripheralsHide
-                    peripheralsLow: root.peripheralsLow
-                    devicesShowMain: widgetSlot.modelData.showMain !== undefined ? widgetSlot.modelData.showMain : null
-                    devicesShowDetails: widgetSlot.modelData.showDetails !== undefined ? widgetSlot.modelData.showDetails : null
-                    devicesMonochrome: false
-                    imageSource: root.imageSource
-                    imagePhotoPath: widgetSlot.modelData.photoPath || ""
-                    imagePhotoFiles: (widgetSlot.modelData.photoPath && root.imageFolderCache
-                                      && root.imageFolderCache[widgetSlot.modelData.photoPath])
-                                     ? root.imageFolderCache[widgetSlot.modelData.photoPath] : []
-                    imageFitMode: widgetSlot.modelData.fitMode || ""
-                    imageRotationSeconds: widgetSlot.modelData.rotationSeconds !== undefined ? widgetSlot.modelData.rotationSeconds : 0
-                    imageCaption: widgetSlot.modelData.caption || ""
-                    imageInteractive: false
-                }
-
-                VitrailSurface {
-                    id: maskedPill
-
-                    objectName: widgetSlot.masked ? ("lockMaskedWidget." + widgetSlot.modelData.id) : ""
-                    visible: widgetSlot.masked
-                    width: maskedRow.implicitWidth + 2 * VitrailTokens.gap("md")
-                    height: maskedRow.implicitHeight + 2 * VitrailTokens.gap("sm")
-                    implicitWidth: width
-                    implicitHeight: height
-                    radius: Math.round(height / 2)
-
-                    RowLayout {
-                        id: maskedRow
-
-                        anchors.centerIn: parent
-                        spacing: VitrailTokens.gap("xs")
-
-                        VitrailIcon {
-                            icon: "visibility_off"
-                            size: "sm"
-                            tone: "muted"
-                        }
-
-                        VitrailText {
-                            variant: "label"
-                            text: root.t("lock.privacy.hidden")
-                        }
-                    }
-                }
-            }
+            objectName: "lockWidgetsLayer"
+            anchors.fill: parent
+            visible: false
         }
-    }
 
     // Layer 2 — Unlock Card & On-Screen Keyboard
     VitrailSurface {
         id: unlockCard
 
         objectName: "lockUnlockCard"
-        readonly property real cardPad: VitrailTokens.gap("lg")
+        readonly property real cardPad: root.cardMeta.pad
         readonly property real maxUpShift: Math.max(0, (root.height - height) / 2 - VitrailTokens.gap("lg"))
+        readonly property real sideAvatarW: root.avatarSideBySide
+                                            ? Lock.avatarPixelSize(root.effectiveAvatarSize)
+                                              + (root.cardMeta.bento ? 2 * VitrailTokens.gap("md") : 0)
+                                              + VitrailTokens.gap("lg")
+                                            : 0
+        readonly property real desiredWidth: root.cardMeta.width + sideAvatarW
         property real shakeOffset: 0
 
         z: 20
-        visible: !root.aodActive
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: root.keyboardOpen ? -Math.min(maxUpShift, Math.round(keyboardCard.height * 0.45)) : 0
-        width: Math.min(368, Math.max(240, root.width - 48))
+        enabled: !root.aodActive
+        visible: aodOverlay.opacity < 0.999
+        readonly property real baseX: root.unlockEntry && root.unlockEntry.x !== undefined
+                                      ? Math.max(16, Math.min(root.width - width - 16, Math.round(root.unlockEntry.x * root.width)))
+                                      : Math.round((root.width - width) / 2)
+        readonly property real baseY: root.unlockEntry && root.unlockEntry.y !== undefined
+                                      ? Math.max(16, Math.min(root.height - height - 16, Math.round(root.unlockEntry.y * root.height)))
+                                      : Math.round((root.height - height) / 2)
+        x: unlockCard.baseX
+        y: Math.max(16, unlockCard.baseY - (root.keyboardOpen ? Math.min(maxUpShift, Math.round(keyboardCard.height * 0.45)) : 0))
+        width: Math.min(unlockCard.desiredWidth, Math.max(240, root.width - 48))
         height: unlockContent.implicitHeight + 2 * cardPad
-        radius: Math.round(VitrailTokens.radius * 1.4)
+        radius: root.cardMeta.pill ? Math.min(height / 2, VitrailTokens.radius * 2) : Math.round(VitrailTokens.radius * root.cardMeta.radiusScale)
+        opacityLevel: VitrailTokens.opacity * root.effectiveCardOpacity * root.cardMeta.fillScale
         transform: Translate { x: unlockCard.shakeOffset }
 
-        Behavior on anchors.verticalCenterOffset {
+        Behavior on y {
             NumberAnimation {
                 duration: VitrailTokens.duration("base")
                 easing.type: Easing.OutCubic
+            }
+        }
+
+        // Card style border overlay (spotlight / bento / bordered / compact / glass).
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            visible: root.cardMeta.borderWidth > 0 && root.effectiveCardOpacity > 0.05
+            border.width: root.cardMeta.borderWidth
+            border.color: {
+                var c = VitrailTokens.color(root.cardMeta.borderRole, "#a8c7fa")
+                return Qt.rgba(c.r, c.g, c.b, root.cardMeta.borderAlpha)
+            }
+        }
+
+        // Spotlight top accent sheen.
+        Rectangle {
+            visible: root.cardMeta.glow && root.effectiveCardOpacity > 0.05
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: Math.round(parent.radius * 0.7)
+            anchors.rightMargin: Math.round(parent.radius * 0.7)
+            height: 2
+            radius: 1
+            color: {
+                var c = VitrailTokens.color("primary", "#a8c7fa")
+                return Qt.rgba(c.r, c.g, c.b, 0.75)
             }
         }
 
@@ -568,116 +501,163 @@ Item {
                 }
             }
 
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: 56
-                implicitHeight: 56
-                radius: 28
-                color: {
-                    var c = VitrailTokens.color("primary", "#a8c7fa")
-                    return Qt.rgba(c.r, c.g, c.b, 0.22)
-                }
-                border.width: 1
-                border.color: {
-                    var c = VitrailTokens.color("primary", "#a8c7fa")
-                    return Qt.rgba(c.r, c.g, c.b, 0.45)
-                }
-
-                VitrailText {
-                    anchors.centerIn: parent
-                    variant: "title"
-                    color: VitrailTokens.color("primary", "#a8c7fa")
-                    text: root.username.length > 0 ? root.username.charAt(0).toUpperCase() : "V"
-                }
-            }
-
-            VitrailText {
+            GridLayout {
                 Layout.fillWidth: true
-                variant: "subtitle"
-                horizontalAlignment: Text.AlignHCenter
-                text: root.username
-            }
+                columns: root.avatarSideBySide ? 2 : 1
+                rowSpacing: VitrailTokens.gap("md")
+                columnSpacing: VitrailTokens.gap("lg")
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: VitrailTokens.gap("sm")
+                // Bento-aware avatar + optional username compartment.
+                Rectangle {
+                    id: avatarTile
 
-                VitrailField {
-                    id: passwordField
+                    objectName: "lockAvatarContainer"
+                    visible: root.showUser
+                    Layout.row: root.avatarSideBySide ? 0 : 0
+                    Layout.column: root.effectiveAvatarLayout === "right" ? 1 : 0
+                    Layout.fillWidth: !root.avatarSideBySide && root.cardMeta.bento
+                    Layout.fillHeight: root.avatarSideBySide && root.cardMeta.bento
+                    Layout.alignment: root.avatarSideBySide ? Qt.AlignVCenter : Qt.AlignHCenter
+                    implicitWidth: avatarTileCol.implicitWidth + (root.cardMeta.bento ? 2 * VitrailTokens.gap("md") : 0)
+                    implicitHeight: avatarTileCol.implicitHeight + (root.cardMeta.bento ? 2 * VitrailTokens.gap("md") : 0)
+                    radius: Math.round(VitrailTokens.radius * 1.1)
+                    color: root.cardMeta.bento
+                           ? VitrailTokens.solid("foreground", 0.06, VitrailTokens.color("surfaceHigh", "#282a2f"))
+                           : "transparent"
+                    border.width: root.cardMeta.bento ? 1 : 0
+                    border.color: VitrailTokens.solid("foreground", 0.10)
 
-                    objectName: "lockPasswordField"
-                    Layout.fillWidth: true
-                    type: "password"
-                    placeholder: root.t("auth.password")
-                    error: root.errorText !== ""
-                    enabled: !root.authenticating
-                    onAccepted: root.submit()
-                    onEscaped: {
-                        root.keyboardOpen = false
-                        root.keyboardOpenToggled(false)
-                    }
-                    onTextChanged: {
-                        if (!root.syncingPassword) {
-                            root.passwordEdited(passwordField.text)
-                            root.userInteracted()
+                    ColumnLayout {
+                        id: avatarTileCol
+
+                        anchors.centerIn: parent
+                        spacing: VitrailTokens.gap("xs")
+
+                        UnlockAvatar {
+                            id: unlockAvatar
+
+                            objectName: "lockUnlockAvatar"
+                            Layout.alignment: Qt.AlignHCenter
+                            avatarPath: root.avatarPath
+                            systemAvatarPath: root.systemAvatarPath
+                            shape: root.effectiveAvatarShape
+                            sizeKey: root.effectiveAvatarSize
+                            primary: VitrailTokens.color("primary", "#a8c7fa")
+                            accentForeground: VitrailTokens.color("accentForeground", "#111318")
+                        }
+
+                        VitrailText {
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: root.showUser && (!root.avatarSideBySide || root.cardMeta.bento)
+                                     && root.effectiveCardStyle !== "compact"
+                            variant: root.cardMeta.bento ? "label" : "subtitle"
+                            fontWeight: root.cardMeta.bento ? "bold" : "medium"
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.username
                         }
                     }
                 }
 
-                VitrailButton {
-                    objectName: "lockOskToggle"
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.row: root.avatarSideBySide ? 0 : 1
+                    Layout.column: root.effectiveAvatarLayout === "right" ? 0 : (root.avatarSideBySide ? 1 : 0)
                     Layout.alignment: Qt.AlignVCenter
-                    variant: root.keyboardOpen ? "tonal" : "plain"
-                    tone: root.keyboardOpen ? "primary" : "secondary"
-                    icon: "keyboard"
-                    onClicked: {
-                        root.userInteracted()
-                        var nextOpen = !root.keyboardOpen
-                        root.keyboardOpen = nextOpen
-                        root.keyboardOpenToggled(nextOpen)
+                    spacing: VitrailTokens.gap("md")
+
+                    VitrailText {
+                        Layout.fillWidth: true
+                        visible: root.showUser && root.avatarSideBySide && !root.cardMeta.bento
+                                 && root.effectiveCardStyle !== "compact"
+                        variant: "subtitle"
+                        horizontalAlignment: root.effectiveAvatarLayout === "right" ? Text.AlignRight : Text.AlignLeft
+                        text: root.username
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("sm")
+
+                        VitrailField {
+                            id: passwordField
+
+                            objectName: "lockPasswordField"
+                            Layout.fillWidth: true
+                            type: "password"
+                            variant: root.effectiveFieldStyle
+                            maskMode: root.effectiveFieldMask
+                            placeholder: root.effectiveFieldPlaceholder
+                            error: root.errorText !== ""
+                            enabled: !root.authenticating
+                            onAccepted: root.submit()
+                            onEscaped: {
+                                root.keyboardOpen = false
+                                root.keyboardOpenToggled(false)
+                            }
+                            onTextChanged: {
+                                if (!root.syncingPassword) {
+                                    root.passwordEdited(passwordField.text)
+                                    root.userInteracted()
+                                }
+                            }
+                        }
+
+                        VitrailButton {
+                            objectName: "lockOskToggle"
+                            Layout.alignment: Qt.AlignVCenter
+                            variant: root.keyboardOpen ? "tonal" : "plain"
+                            tone: root.keyboardOpen ? "primary" : "secondary"
+                            icon: "keyboard"
+                            onClicked: {
+                                root.userInteracted()
+                                var nextOpen = !root.keyboardOpen
+                                root.keyboardOpen = nextOpen
+                                root.keyboardOpenToggled(nextOpen)
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        objectName: "lockCapsWarning"
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: root.capsLock
+                        spacing: VitrailTokens.gap("xs")
+
+                        VitrailIcon {
+                            icon: "warning"
+                            size: "sm"
+                            tone: "error"
+                        }
+
+                        VitrailText {
+                            variant: "label"
+                            color: VitrailTokens.color("error", "#ffb4ab")
+                            text: root.t("lock.capsLock")
+                        }
+                    }
+
+                    VitrailText {
+                        objectName: "lockErrorText"
+                        Layout.fillWidth: true
+                        visible: root.errorText !== ""
+                        variant: "label"
+                        color: VitrailTokens.color("error", "#ffb4ab")
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: root.errorText
+                    }
+
+                    VitrailButton {
+                        objectName: "lockUnlockButton"
+                        Layout.fillWidth: true
+                        variant: "flat"
+                        tone: "primary"
+                        icon: "lock"
+                        text: root.authenticating ? root.t("lock.authenticating") : root.t("auth.unlock")
+                        enabled: !root.authenticating
+                        onClicked: root.submit()
                     }
                 }
-            }
-
-            RowLayout {
-                objectName: "lockCapsWarning"
-                Layout.alignment: Qt.AlignHCenter
-                visible: root.capsLock
-                spacing: VitrailTokens.gap("xs")
-
-                VitrailIcon {
-                    icon: "warning"
-                    size: "sm"
-                    tone: "error"
-                }
-
-                VitrailText {
-                    variant: "label"
-                    color: VitrailTokens.color("error", "#ffb4ab")
-                    text: root.t("lock.capsLock")
-                }
-            }
-
-            VitrailText {
-                objectName: "lockErrorText"
-                Layout.fillWidth: true
-                visible: root.errorText !== ""
-                variant: "label"
-                color: VitrailTokens.color("error", "#ffb4ab")
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: root.errorText
-            }
-
-            VitrailButton {
-                objectName: "lockUnlockButton"
-                Layout.fillWidth: true
-                variant: "flat"
-                tone: "primary"
-                icon: "lock"
-                text: root.authenticating ? root.t("lock.authenticating") : root.t("auth.unlock")
-                enabled: !root.authenticating
-                onClicked: root.submit()
             }
 
             RowLayout {
@@ -816,7 +796,7 @@ Item {
 
                     required property var modelData
 
-                    readonly property bool masked: aodSlot.modelData.masked === true
+                    readonly property bool masked: aodSlot.modelData.masked === true && aodSlot.modelData.id !== "glance" && aodSlot.modelData.id !== "lockNotifications"
                     readonly property real contentW: aodSlot.masked ? aodMaskedPill.implicitWidth : aodWidget.implicitWidth
                     readonly property real contentH: aodSlot.masked ? aodMaskedPill.implicitHeight : aodWidget.implicitHeight
 
@@ -872,6 +852,41 @@ Item {
                         weatherAdaptiveBackdrop: aodSlot.modelData.adaptiveBackdrop !== undefined ? aodSlot.modelData.adaptiveBackdrop : null
                         weatherShowDetails: aodSlot.modelData.showDetails !== undefined ? aodSlot.modelData.showDetails : null
                         weatherMonochrome: true
+                        ownerText: aodSlot.modelData.ownerText || ""
+                        ownerIcon: aodSlot.modelData.ownerIcon || "info"
+                        ownerMonochrome: true
+                        chargingOnlyWhenCharging: aodSlot.modelData.onlyWhenCharging !== undefined ? aodSlot.modelData.onlyWhenCharging : null
+                        chargingShowEta: aodSlot.modelData.showEta !== undefined ? aodSlot.modelData.showEta : null
+                        chargingMonochrome: true
+                        lockStatusCapsLock: root.capsLock
+                        lockStatusKeyboardLayout: root.keyboardLayout
+                        lockStatusNetworkKind: root.networkKind
+                        lockStatusVpnOn: root.vpnOn
+                        lockStatusActiveModeName: root.activeModeName
+                        lockStatusPrivacySnapshot: root.privacySnapshot
+                        lockStatusItems: (aodSlot.modelData.statusItems && aodSlot.modelData.statusItems.length > 0) ? aodSlot.modelData.statusItems : []
+                        lockStatusShowInactive: aodSlot.modelData.showInactive !== undefined ? aodSlot.modelData.showInactive : null
+                        lockStatusMonochrome: true
+                        glanceShowDate: aodSlot.modelData.showDate !== undefined ? aodSlot.modelData.showDate : null
+                        glanceShowWeather: aodSlot.modelData.showWeather !== undefined ? aodSlot.modelData.showWeather : null
+                        glanceShowEvent: aodSlot.modelData.showEvent !== undefined ? aodSlot.modelData.showEvent : null
+                        glanceMonochrome: true
+                        liveRecording: root.recording
+                        liveRecordStarted: root.recordStarted
+                        liveDownloadsSnapshot: root.downloadsSnapshot
+                        liveShowRecording: aodSlot.modelData.showRecording !== undefined ? aodSlot.modelData.showRecording : null
+                        liveShowTimers: aodSlot.modelData.showTimers !== undefined ? aodSlot.modelData.showTimers : null
+                        liveShowDownloads: aodSlot.modelData.showDownloads !== undefined ? aodSlot.modelData.showDownloads : null
+                        liveMonochrome: true
+                        lockNotifRows: root.notificationRows
+                        lockNotifContentMode: aodSlot.modelData.contentMode || "minimal"
+                        lockNotifImportantMode: aodSlot.modelData.importantMode || "full"
+                        lockNotifOnlyImportant: aodSlot.modelData.onlyImportant !== undefined ? aodSlot.modelData.onlyImportant : null
+                        lockNotifGroupByApp: aodSlot.modelData.groupByApp !== undefined ? aodSlot.modelData.groupByApp : null
+                        lockNotifMaxItems: aodSlot.modelData.maxItems !== undefined ? aodSlot.modelData.maxItems : 3
+                        lockNotifShowBody: aodSlot.modelData.showBody !== undefined ? aodSlot.modelData.showBody : null
+                        lockNotifShowDismiss: false
+                        lockNotifMonochrome: true
                         readings: root.resources
                         resourcesHistory: root.resourcesHistory
                         resourcesUnits: root.resourcesUnits
@@ -1023,6 +1038,255 @@ Item {
                     lastY = mouse.y
                     root.pointerEntered()
                     root.wakeRequested()
+                }
+            }
+        }
+    }
+
+    // Layer 4 — Unified Animated Widgets Layer (Lockscreen ↔ AOD morphing):
+    // Widgets present on both surfaces glide smoothly (x, y) to their target
+    // coordinates and switch monochrome/color; single-surface widgets fade and
+    // scale smoothly in/out.
+    Item {
+        id: lockMorphWidgetsLayer
+
+        objectName: "lockMorphWidgetsLayer"
+        anchors.fill: parent
+        z: 45
+        opacity: activeContentLayer.presence
+        visible: activeContentLayer.presence > 0.001
+
+        Repeater {
+            model: root.morphWidgets
+
+            delegate: Item {
+                id: morphSlot
+
+                required property var modelData
+
+                readonly property bool hasLock: morphSlot.modelData.lock !== null
+                readonly property bool hasAod: morphSlot.modelData.aod !== null
+                readonly property bool isShared: morphSlot.hasLock && morphSlot.hasAod
+                readonly property var activeEntry: (root.aodActive && morphSlot.hasAod)
+                                                   ? morphSlot.modelData.aod
+                                                   : (morphSlot.modelData.lock || morphSlot.modelData.aod)
+                readonly property bool presentOnCurrent: root.aodActive ? morphSlot.hasAod : morphSlot.hasLock
+                readonly property bool useAodStyle: root.aodActive && morphSlot.hasAod
+                readonly property bool masked: morphSlot.activeEntry && morphSlot.activeEntry.masked === true && morphSlot.modelData.id !== "glance" && morphSlot.modelData.id !== "lockNotifications"
+                readonly property real contentW: morphSlot.masked ? morphMaskedPill.implicitWidth : morphWidget.implicitWidth
+                readonly property real contentH: morphSlot.masked ? morphMaskedPill.implicitHeight : morphWidget.implicitHeight
+                readonly property real baseX: Math.max(16, Math.min(root.width - morphSlot.contentW - 16,
+                                                                    Math.round((morphSlot.activeEntry ? morphSlot.activeEntry.x : 0) * root.width)))
+                readonly property real baseY: Math.max(16, Math.min(root.height - morphSlot.contentH - 16,
+                                                                    Math.round((morphSlot.activeEntry ? morphSlot.activeEntry.y : 0) * root.height)))
+
+                objectName: "lockMorphWidget." + morphSlot.modelData.id
+                width: contentW
+                height: contentH
+                x: morphSlot.baseX + (morphSlot.useAodStyle ? root.aodOffset.x : 0)
+                y: morphSlot.baseY + (morphSlot.useAodStyle ? root.aodOffset.y : 0)
+                opacity: morphSlot.presentOnCurrent
+                         ? (morphSlot.useAodStyle ? Lock.clampBrightness(root.aodBrightness) : 1.0)
+                         : 0.0
+                scale: morphSlot.presentOnCurrent ? 1.0 : 0.94
+                visible: opacity > 0.005
+
+                Behavior on x {
+                    NumberAnimation { duration: VitrailTokens.duration("slow"); easing.type: Easing.OutCubic }
+                }
+                Behavior on y {
+                    NumberAnimation { duration: VitrailTokens.duration("slow"); easing.type: Easing.OutCubic }
+                }
+                Behavior on opacity {
+                    NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic }
+                }
+                Behavior on scale {
+                    NumberAnimation { duration: VitrailTokens.duration("base"); easing.type: Easing.OutCubic }
+                }
+
+                DesktopWidget {
+                    id: morphWidget
+
+                    visible: !morphSlot.masked
+                    width: implicitWidth
+                    height: implicitHeight
+                    widgetId: morphSlot.masked || !morphSlot.activeEntry ? "" : morphSlot.activeEntry.id
+                    size: morphSlot.activeEntry && morphSlot.activeEntry.size ? morphSlot.activeEntry.size : "md"
+                    widgetScale: morphSlot.activeEntry && morphSlot.activeEntry.scale !== undefined ? morphSlot.activeEntry.scale : 1
+                    customWidth: morphSlot.activeEntry ? (morphSlot.activeEntry.w || 0) : 0
+                    customHeight: morphSlot.activeEntry ? (morphSlot.activeEntry.h || 0) : 0
+                    style: morphSlot.activeEntry ? (morphSlot.activeEntry.style || "") : ""
+                    analogBg: morphSlot.activeEntry ? (morphSlot.activeEntry.analogBg || "") : ""
+                    analogHands: morphSlot.activeEntry ? (morphSlot.activeEntry.analogHands || "") : ""
+                    bgOpacity: morphSlot.activeEntry && morphSlot.activeEntry.bgOpacity !== undefined ? morphSlot.activeEntry.bgOpacity : -1
+                    edgeMargin: morphSlot.activeEntry && morphSlot.activeEntry.edgeMargin !== undefined ? morphSlot.activeEntry.edgeMargin : -1
+                    showDate: morphSlot.activeEntry && morphSlot.activeEntry.showDate !== undefined ? morphSlot.activeEntry.showDate : null
+                    showSeconds: morphSlot.activeEntry && morphSlot.activeEntry.showSeconds !== undefined ? morphSlot.activeEntry.showSeconds : null
+                    fontFamily: morphSlot.activeEntry ? (morphSlot.activeEntry.font || "") : ""
+                    fontWeight: morphSlot.activeEntry ? (morphSlot.activeEntry.weight || "") : ""
+                    italic: !!(morphSlot.activeEntry && morphSlot.activeEntry.italic === true)
+                    strings: root.strings
+                    now: root.now
+                    language: root.language
+                    clockFormat: root.clockFormat
+                    clockAmPm: root.clockAmPm
+                    dateFormat: root.clockDateFormat
+                    dateFormatCustom: root.clockDateFormatCustom
+                    clockWidgetStyle: root.clockWidgetStyle
+                    clockAnalogBg: root.clockAnalogBg
+                    clockAnalogHands: root.clockAnalogHands
+                    clockBgOpacity: root.clockBgOpacity
+                    clockAnalogMargin: root.clockAnalogMargin
+                    clockShowDate: root.clockShowDate
+                    clockShowSeconds: root.clockShowSeconds
+                    clockFont: root.clockFont
+                    clockWeight: root.clockWeight
+                    clockItalic: root.clockItalic
+                    weather: root.weather
+                    weatherAdaptiveBackdrop: morphSlot.activeEntry && morphSlot.activeEntry.adaptiveBackdrop !== undefined ? morphSlot.activeEntry.adaptiveBackdrop : null
+                    weatherShowDetails: morphSlot.activeEntry && morphSlot.activeEntry.showDetails !== undefined ? morphSlot.activeEntry.showDetails : null
+                    weatherMonochrome: morphSlot.useAodStyle
+                    readings: root.resources
+                    resourcesHistory: root.resourcesHistory
+                    resourcesUnits: root.resourcesUnits
+                    resourcesMetrics: morphSlot.activeEntry && morphSlot.activeEntry.resourceMetrics !== undefined ? morphSlot.activeEntry.resourceMetrics : null
+                    resourcesShowHardware: morphSlot.activeEntry && morphSlot.activeEntry.showHardware !== undefined ? morphSlot.activeEntry.showHardware : null
+                    timerEngine: root.timerEngine
+                    calendarEvents: root.calendarEvents
+                    calendarOptions: root.calendarOptions
+                    calendarFirstDay: morphSlot.activeEntry ? (morphSlot.activeEntry.firstDay || "") : ""
+                    calendarShowWeekNumbers: morphSlot.activeEntry && morphSlot.activeEntry.showWeekNumbers !== undefined ? morphSlot.activeEntry.showWeekNumbers : null
+                    calendarShowEvents: morphSlot.activeEntry && morphSlot.activeEntry.showEvents !== undefined ? morphSlot.activeEntry.showEvents : null
+                    calendarInteractive: false
+                    focusShowPresets: morphSlot.activeEntry && morphSlot.activeEntry.showPresets !== undefined ? morphSlot.activeEntry.showPresets : null
+                    focusShowPhase: morphSlot.activeEntry && morphSlot.activeEntry.showPhase !== undefined ? morphSlot.activeEntry.showPhase : null
+                    mediaPlayer: root.mediaPlayer
+                    mediaPlayers: root.mediaPlayers
+                    mediaIndex: root.mediaIndex
+                    mediaStyle: root.mediaStyle
+                    mediaOptions: root.mediaOptions
+                    mediaFramed: true
+                    mediaAllowIdleHide: true
+                    mediaSliderStyle: morphSlot.activeEntry ? (morphSlot.activeEntry.sliderStyle || "") : ""
+                    mediaAdaptiveColors: morphSlot.activeEntry && morphSlot.activeEntry.adaptiveColors !== undefined ? morphSlot.activeEntry.adaptiveColors : null
+                    mediaIdleMode: morphSlot.activeEntry ? (morphSlot.activeEntry.idleMode || "") : ""
+                    mediaShowShuffleLoop: morphSlot.activeEntry && morphSlot.activeEntry.showShuffleLoop !== undefined ? morphSlot.activeEntry.showShuffleLoop : null
+                    mediaShowTime: morphSlot.activeEntry && morphSlot.activeEntry.showTime !== undefined ? morphSlot.activeEntry.showTime : null
+                    mediaShowAppChip: morphSlot.activeEntry && morphSlot.activeEntry.showAppChip !== undefined ? morphSlot.activeEntry.showAppChip : null
+                    mediaShowArtist: morphSlot.activeEntry && morphSlot.activeEntry.showArtist !== undefined ? morphSlot.activeEntry.showArtist : null
+                    mediaAnimateArt: morphSlot.activeEntry && morphSlot.activeEntry.animateArt !== undefined ? morphSlot.activeEntry.animateArt : null
+                    mediaMarquee: morphSlot.activeEntry && morphSlot.activeEntry.marquee !== undefined ? morphSlot.activeEntry.marquee : null
+                    notes: root.notes
+                    notesVisibleCount: morphSlot.activeEntry && morphSlot.activeEntry.visibleCount !== undefined ? morphSlot.activeEntry.visibleCount : -1
+                    notesShowInput: morphSlot.activeEntry && morphSlot.activeEntry.showInput !== undefined ? morphSlot.activeEntry.showInput : null
+                    notesShowCounter: morphSlot.activeEntry && morphSlot.activeEntry.showCounter !== undefined ? morphSlot.activeEntry.showCounter : null
+                    notesStickyTone: morphSlot.activeEntry ? (morphSlot.activeEntry.stickyTone || "") : ""
+                    dailyHabits: root.dailyHabits
+                    userName: GreetingJS.formatUserName(root.username)
+                    greetingDisplayName: morphSlot.activeEntry ? (morphSlot.activeEntry.displayName || "") : ""
+                    greetingShowSummary: morphSlot.activeEntry && morphSlot.activeEntry.showSummary !== undefined ? morphSlot.activeEntry.showSummary : null
+                    greetingShowStreak: morphSlot.activeEntry && morphSlot.activeEntry.showStreak !== undefined ? morphSlot.activeEntry.showStreak : null
+                    greetingShowWeekDots: morphSlot.activeEntry && morphSlot.activeEntry.showWeekDots !== undefined ? morphSlot.activeEntry.showWeekDots : null
+                    privacyMasked: morphSlot.useAodStyle ? root.aodPrivacy : root.privacy
+                    countdownEvents: root.countdownEvents
+                    countdownShowHours: morphSlot.activeEntry && morphSlot.activeEntry.showHours !== undefined ? morphSlot.activeEntry.showHours : null
+                    countdownShowProgress: morphSlot.activeEntry && morphSlot.activeEntry.showProgress !== undefined ? morphSlot.activeEntry.showProgress : null
+                    countdownShowDate: morphSlot.activeEntry && morphSlot.activeEntry.showDate !== undefined ? morphSlot.activeEntry.showDate : null
+                    countdownInteractive: false
+                    ownerText: morphSlot.activeEntry ? (morphSlot.activeEntry.ownerText || "") : ""
+                    ownerIcon: morphSlot.activeEntry ? (morphSlot.activeEntry.ownerIcon || "info") : "info"
+                    ownerMonochrome: morphSlot.useAodStyle
+                    chargingOnlyWhenCharging: morphSlot.activeEntry && morphSlot.activeEntry.onlyWhenCharging !== undefined ? morphSlot.activeEntry.onlyWhenCharging : null
+                    chargingShowEta: morphSlot.activeEntry && morphSlot.activeEntry.showEta !== undefined ? morphSlot.activeEntry.showEta : null
+                    chargingMonochrome: morphSlot.useAodStyle
+                    lockStatusCapsLock: root.capsLock
+                    lockStatusKeyboardLayout: root.keyboardLayout
+                    lockStatusNetworkKind: root.networkKind
+                    lockStatusVpnOn: root.vpnOn
+                    lockStatusActiveModeName: root.activeModeName
+                    lockStatusPrivacySnapshot: root.privacySnapshot
+                    lockStatusItems: (morphSlot.activeEntry && morphSlot.activeEntry.statusItems && morphSlot.activeEntry.statusItems.length > 0) ? morphSlot.activeEntry.statusItems : []
+                    lockStatusShowInactive: morphSlot.activeEntry && morphSlot.activeEntry.showInactive !== undefined ? morphSlot.activeEntry.showInactive : null
+                    lockStatusMonochrome: morphSlot.useAodStyle
+                    glanceShowDate: morphSlot.activeEntry && morphSlot.activeEntry.showDate !== undefined ? morphSlot.activeEntry.showDate : null
+                    glanceShowWeather: morphSlot.activeEntry && morphSlot.activeEntry.showWeather !== undefined ? morphSlot.activeEntry.showWeather : null
+                    glanceShowEvent: morphSlot.activeEntry && morphSlot.activeEntry.showEvent !== undefined ? morphSlot.activeEntry.showEvent : null
+                    glanceMonochrome: morphSlot.useAodStyle
+                    liveRecording: root.recording
+                    liveRecordStarted: root.recordStarted
+                    liveDownloadsSnapshot: root.downloadsSnapshot
+                    liveShowRecording: morphSlot.activeEntry && morphSlot.activeEntry.showRecording !== undefined ? morphSlot.activeEntry.showRecording : null
+                    liveShowTimers: morphSlot.activeEntry && morphSlot.activeEntry.showTimers !== undefined ? morphSlot.activeEntry.showTimers : null
+                    liveShowDownloads: morphSlot.activeEntry && morphSlot.activeEntry.showDownloads !== undefined ? morphSlot.activeEntry.showDownloads : null
+                    liveMonochrome: morphSlot.useAodStyle
+                    lockNotifRows: root.notificationRows
+                    lockNotifContentMode: morphSlot.activeEntry && morphSlot.activeEntry.contentMode ? morphSlot.activeEntry.contentMode : "minimal"
+                    lockNotifImportantMode: morphSlot.activeEntry && morphSlot.activeEntry.importantMode ? morphSlot.activeEntry.importantMode : "full"
+                    lockNotifOnlyImportant: morphSlot.activeEntry && morphSlot.activeEntry.onlyImportant !== undefined ? morphSlot.activeEntry.onlyImportant : null
+                    lockNotifGroupByApp: morphSlot.activeEntry && morphSlot.activeEntry.groupByApp !== undefined ? morphSlot.activeEntry.groupByApp : null
+                    lockNotifMaxItems: morphSlot.activeEntry && morphSlot.activeEntry.maxItems !== undefined ? morphSlot.activeEntry.maxItems : 3
+                    lockNotifShowBody: morphSlot.activeEntry && morphSlot.activeEntry.showBody !== undefined ? morphSlot.activeEntry.showBody : null
+                    lockNotifShowDismiss: morphSlot.activeEntry && morphSlot.activeEntry.showDismiss !== undefined ? morphSlot.activeEntry.showDismiss : null
+                    lockNotifMonochrome: morphSlot.useAodStyle
+                    onLockNotifDismissRequested: function (nid) { root.notificationDismissRequested(nid) }
+                    onLockNotifClearGroupRequested: function (groupKey) { root.notificationClearGroupRequested(groupKey) }
+                    worldClockCities: root.worldClockCities
+                    worldClockOffsets: root.worldClockOffsets
+                    worldClockShowDifference: morphSlot.activeEntry && morphSlot.activeEntry.showDifference !== undefined ? morphSlot.activeEntry.showDifference : null
+                    worldClockShowDayNight: morphSlot.activeEntry && morphSlot.activeEntry.showDayNight !== undefined ? morphSlot.activeEntry.showDayNight : null
+                    worldClockInteractive: false
+                    mainBattery: root.mainBattery
+                    peripheralsSnapshot: root.peripheralsSnapshot
+                    peripheralsHide: root.peripheralsHide
+                    peripheralsLow: root.peripheralsLow
+                    devicesShowMain: morphSlot.activeEntry && morphSlot.activeEntry.showMain !== undefined ? morphSlot.activeEntry.showMain : null
+                    devicesShowDetails: morphSlot.activeEntry && morphSlot.activeEntry.showDetails !== undefined ? morphSlot.activeEntry.showDetails : null
+                    devicesMonochrome: morphSlot.useAodStyle
+                    imageSource: root.imageSource
+                    imagePhotoPath: morphSlot.activeEntry ? (morphSlot.activeEntry.photoPath || "") : ""
+                    imagePhotoFiles: (morphSlot.activeEntry && morphSlot.activeEntry.photoPath && root.imageFolderCache
+                                      && root.imageFolderCache[morphSlot.activeEntry.photoPath])
+                                     ? root.imageFolderCache[morphSlot.activeEntry.photoPath] : []
+                    imageFitMode: morphSlot.activeEntry ? (morphSlot.activeEntry.fitMode || "") : ""
+                    imageRotationSeconds: morphSlot.activeEntry && morphSlot.activeEntry.rotationSeconds !== undefined ? morphSlot.activeEntry.rotationSeconds : 0
+                    imageCaption: morphSlot.activeEntry ? (morphSlot.activeEntry.caption || "") : ""
+                    imageInteractive: false
+                }
+
+                Rectangle {
+                    id: morphMaskedPill
+
+                    objectName: morphSlot.masked
+                                ? ((morphSlot.useAodStyle ? "lockAodMaskedWidget." : "lockMaskedWidget.") + morphSlot.modelData.id)
+                                : ""
+                    visible: morphSlot.masked
+                    width: morphMaskedRow.implicitWidth + 2 * VitrailTokens.gap("md")
+                    height: morphMaskedRow.implicitHeight + 2 * VitrailTokens.gap("sm")
+                    implicitWidth: width
+                    implicitHeight: height
+                    radius: Math.round(height / 2)
+                    color: morphSlot.useAodStyle ? "#000000" : VitrailTokens.solid("surface", 0.85)
+                    border.width: 1
+                    border.color: morphSlot.useAodStyle ? Qt.rgba(1, 1, 1, 0.35) : VitrailTokens.solid("foreground", 0.16)
+
+                    RowLayout {
+                        id: morphMaskedRow
+
+                        anchors.centerIn: parent
+                        spacing: VitrailTokens.gap("xs")
+
+                        VitrailIcon {
+                            icon: "visibility_off"
+                            size: "sm"
+                            color: morphSlot.useAodStyle ? "#ffffff" : VitrailTokens.color("muted", "#9aa0a6")
+                        }
+
+                        VitrailText {
+                            variant: "label"
+                            color: morphSlot.useAodStyle ? "#ffffff" : VitrailTokens.color("foreground", "#e2e2e9")
+                            text: root.t("lock.privacy.hidden")
+                        }
+                    }
                 }
             }
         }

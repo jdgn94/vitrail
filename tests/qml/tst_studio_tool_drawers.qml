@@ -224,7 +224,6 @@ TestCase {
                 showDate: true,
                 showSeconds: true
             })
-            lockscreenSyncDesktop: false
             busy: false
         }
     }
@@ -519,7 +518,7 @@ TestCase {
         compare(removeSpy.signalArguments[0][0], "clock")
     }
 
-    function test_widgets_drawer_lockscreen_mirror_and_busy() {
+    function test_widgets_drawer_lockscreen_copy_and_busy() {
         var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
             surface: "lockscreen",
             selection: "clock"
@@ -528,27 +527,16 @@ TestCase {
         drawer.selectedEntry = drawer.placed[0]
         waitForRendering(drawer)
 
-        var mirrorSpy = watch(drawer, "lockscreenSyncDesktopToggled")
         var copySpy = watch(drawer, "copyDesktopToLockscreenRequested")
 
-        var mirrorSwitch = findChild(drawer, "studioWidgetsLockMirror")
+        compare(findChild(drawer, "studioWidgetsLockMirror"), null)
         var copyBtn = findChild(drawer, "studioWidgetsCopyDesktop")
         var inspector = findChild(drawer, "studioWidgetInspector")
-        verify(mirrorSwitch.visible)
         verify(copyBtn.visible)
         verify(inspector.visible)
 
         clickCenter(copyBtn)
         compare(copySpy.count, 1)
-
-        clickCenter(mirrorSwitch)
-        compare(mirrorSpy.count, 1)
-        compare(mirrorSpy.signalArguments[0][0], true)
-
-        drawer.lockscreenSyncDesktop = true
-        waitForRendering(drawer)
-        verify(!copyBtn.visible)
-        verify(!inspector.visible)
 
         // Busy overlay
         var busyOverlay = findChild(drawer, "studioWidgetsBusyOverlay")
@@ -670,7 +658,7 @@ TestCase {
         var docAfterShow = Layouts.sanitize(layoutSpy.signalArguments[1][0], "bar")
         verify(docAfterShow.hidden.indexOf("clock") < 0)
 
-        // Gear button emits configureElementRequested
+        // Gear button emits configureElementRequested (including tray!)
         waitForRendering(drawer)
         drawer.scrollToEntry("clock")
         waitForRendering(drawer)
@@ -678,10 +666,21 @@ TestCase {
         clickCenter(clockGear)
         compare(configSpy.count, 1)
         compare(configSpy.signalArguments[0][0], "clock")
+        var trayGear = findChild(drawer, "studioBarElementGear-tray")
+        verify(trayGear !== null && trayGear.visible)
+        trayGear.clicked()
+        compare(configSpy.count, 2)
+        compare(configSpy.signalArguments[1][0], "tray")
 
         // Options tab
         clickCenter(findChild(subTabs, "tab2"))
         waitForRendering(drawer)
+        var trayDirSeg = findChild(drawer, "studioBarTrayExpandSideSeg")
+        verify(trayDirSeg !== null && trayDirSeg.visible)
+        compare(trayDirSeg.current, "start")
+        trayDirSeg.selected("end")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][0], "trayExpandSide")
+        compare(prefSpy.signalArguments[prefSpy.count - 1][1], "end")
         var batterySwitch = findChild(drawer, "studioBarBatteryChipSwitch")
         clickCenter(batterySwitch)
         compare(prefSpy.signalArguments[prefSpy.count - 1][0], "barBatteryChip")
@@ -2561,5 +2560,336 @@ TestCase {
         thicknessSlider.moved(160)
         compare(optSpy.count, 10)
         compare(optSpy.signalArguments[9][1].h, 160)
+    }
+
+    function test_widgets_drawer_shortcuts_inspector_and_app_picker() {
+        var scEntry = {
+            id: "shortcuts", x: 0.3, y: 0.3, size: "md", scale: 1.0, style: "grid",
+            font: "", weight: "", italic: false, bgOpacity: 1.0, columns: 3, showLabels: true, showTitle: true
+        }
+        var apps = [
+            { id: "firefox.desktop", name: "Firefox", icon: "firefox", iconPath: "image://icon/firefox", subtitle: "Web Browser" },
+            { id: "kitty.desktop", name: "Kitty", icon: "kitty", iconPath: "image://icon/kitty", subtitle: "Terminal" }
+        ]
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            placed: [scEntry],
+            selection: "shortcuts",
+            selectedEntry: scEntry,
+            availableApps: apps
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var scroller = findChild(drawer, "studioWidgetsScroller")
+        var opacitySlider = findChild(drawer, "studioShortcutsBgOpacitySlider")
+        verify(scroller !== null && opacitySlider !== null && opacitySlider.visible)
+        compare(opacitySlider.value, 100)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+        var pickSpy = watch(drawer, "shortcutPickFolderRequested")
+        var addSpy = watch(drawer, "shortcutAdded")
+
+        // Tweaking bgOpacity on the SAME selected widget must emit the patch and NOT reset scroll position
+        scroller.contentY = 120
+        opacitySlider.moved(45)
+        compare(optSpy.count, 1)
+        compare(optSpy.signalArguments[0][0], "shortcuts")
+        compare(optSpy.signalArguments[0][1].bgOpacity, 0.45)
+        drawer.selectedEntry = Object.assign({}, scEntry, { bgOpacity: 0.45 })
+        waitForRendering(drawer)
+        compare(opacitySlider.value, 45)
+        compare(opacitySlider.readout, "45%")
+        compare(scroller.contentY, 120)
+
+        // Clickable app field opens inline searchable picker and fills name + id + real app icon
+        drawer.shortcutDraftKind = "app"
+        waitForRendering(drawer)
+        var appClick = findChild(drawer, "studioShortcutAppClickArea")
+        verify(appClick !== null && appClick.visible)
+        appClick.clicked(null)
+        waitForRendering(drawer)
+        var picker = findChild(drawer, "studioShortcutAppPicker")
+        verify(picker !== null && picker.visible)
+        drawer.shortcutAppSearch = "fire"
+        waitForRendering(drawer)
+        var opt = findChild(drawer, "studioShortcutAppOption-firefox.desktop")
+        verify(opt !== null)
+        drawer.pickShortcutApp(apps[0])
+        waitForRendering(drawer)
+        compare(drawer.shortcutAppPickerOpen, false)
+        compare(drawer.shortcutDraftLabel, "Firefox")
+        compare(drawer.shortcutDraftTarget, "firefox.desktop")
+        compare(drawer.shortcutDraftIcon, "firefox")
+
+        // Clickable folder field emits shortcutPickFolderRequested directly
+        drawer.shortcutDraftKind = "folder"
+        waitForRendering(drawer)
+        var folderClick = findChild(drawer, "studioShortcutFolderClickArea")
+        verify(folderClick !== null && folderClick.visible)
+        folderClick.clicked(null)
+        compare(pickSpy.count, 1)
+        compare(addSpy.count, 0)
+    }
+
+    function test_widgets_drawer_unlock_avatar_and_undeletable() {
+        var unlockEntry = {
+            id: "unlock", x: 0.4, y: 0.34, size: "md", scale: 1.0, style: "spotlight",
+            font: "", weight: "", italic: false, bgOpacity: 0.9
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            surface: "lockscreen",
+            placed: [unlockEntry],
+            selection: "unlock",
+            selectedEntry: unlockEntry,
+            lockscreenShowUser: true,
+            lockscreenAvatarPath: "/tmp/custom.png",
+            lockscreenAvatarShape: "cookie",
+            lockscreenAvatarSize: "lg",
+            lockscreenAvatarLayout: "left"
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioUnlockInspector")
+        var deleteBtn = findChild(drawer, "studioWidgetDeleteBtn")
+        var avatarPreview = findChild(drawer, "studioUnlockAvatarPreview")
+        var shapeSelect = findChild(drawer, "studioUnlockAvatarShapeSelect")
+        var sizeSeg = findChild(drawer, "studioUnlockAvatarSizeSeg")
+        var layoutSeg = findChild(drawer, "studioUnlockAvatarLayoutSeg")
+        var pickBtn = findChild(drawer, "studioUnlockAvatarPickBtn")
+        var clearBtn = findChild(drawer, "studioUnlockAvatarClearBtn")
+        verify(inspector !== null && inspector.visible)
+        verify(deleteBtn !== null && !deleteBtn.visible)
+        verify(avatarPreview !== null && avatarPreview.visible)
+        compare(shapeSelect.current, "cookie")
+        compare(sizeSeg.current, "lg")
+        compare(layoutSeg.current, "left")
+        verify(clearBtn !== null && clearBtn.visible)
+
+        var prefSpy = watch(drawer, "lockPrefChanged")
+        var pickSpy = watch(drawer, "pickUnlockAvatarRequested")
+
+        pickBtn.clicked()
+        compare(pickSpy.count, 1)
+        compare(pickSpy.signalArguments[0][0], "/tmp/custom.png")
+
+        shapeSelect.selected("hexagon")
+        compare(prefSpy.count, 1)
+        compare(prefSpy.signalArguments[0][0], "lockscreenAvatarShape")
+        compare(prefSpy.signalArguments[0][1], "hexagon")
+
+        sizeSeg.selected("sm")
+        compare(prefSpy.count, 2)
+        compare(prefSpy.signalArguments[1][0], "lockscreenAvatarSize")
+        compare(prefSpy.signalArguments[1][1], "sm")
+
+        layoutSeg.selected("right")
+        compare(prefSpy.count, 3)
+        compare(prefSpy.signalArguments[2][0], "lockscreenAvatarLayout")
+        compare(prefSpy.signalArguments[2][1], "right")
+
+        clearBtn.clicked()
+        compare(prefSpy.count, 4)
+        compare(prefSpy.signalArguments[3][0], "lockscreenAvatarPath")
+        compare(prefSpy.signalArguments[3][1], "")
+    }
+
+    function test_widgets_drawer_charging_inspector() {
+        var entry = {
+            id: "charging", x: 0.5, y: 0.72, size: "md", scale: 1.0, style: "pill",
+            font: "", weight: "", italic: false, bgOpacity: 0.8,
+            onlyWhenCharging: false, showEta: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            surface: "lockscreen",
+            placed: [entry],
+            selection: "charging",
+            selectedEntry: entry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioChargingInspector")
+        var opSlider = findChild(drawer, "studioChargingBgOpacitySlider")
+        var onlySwitch = findChild(drawer, "studioChargingOnlyWhenChargingSwitch")
+        var etaSwitch = findChild(drawer, "studioChargingShowEtaSwitch")
+        verify(inspector !== null && inspector.visible)
+        verify(opSlider !== null && opSlider.visible)
+        compare(opSlider.value, 80)
+        compare(onlySwitch.checked, false)
+        compare(etaSwitch.checked, true)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+        opSlider.moved(55)
+        compare(optSpy.count, 1)
+        compare(optSpy.signalArguments[0][0], "charging")
+        compare(optSpy.signalArguments[0][1].bgOpacity, 0.55)
+
+        onlySwitch.toggled(true)
+        compare(optSpy.count, 2)
+        compare(optSpy.signalArguments[1][1].onlyWhenCharging, true)
+
+        etaSwitch.toggled(false)
+        compare(optSpy.count, 3)
+        compare(optSpy.signalArguments[2][1].showEta, false)
+    }
+
+    function test_widgets_drawer_lock_status_inspector() {
+        var entry = {
+            id: "lockStatus", x: 0.5, y: 0.14, size: "md", scale: 1.0, style: "pills",
+            font: "", weight: "", italic: false, bgOpacity: 0.85,
+            statusItems: ["caps", "layout", "network", "vpn"], showInactive: false
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            surface: "lockscreen",
+            placed: [entry],
+            selection: "lockStatus",
+            selectedEntry: entry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioLockStatusInspector")
+        var opSlider = findChild(drawer, "studioLockStatusBgOpacitySlider")
+        var showInactive = findChild(drawer, "studioLockStatusShowInactiveSwitch")
+        var modeChip = findChild(drawer, "studioLockStatusChip-mode")
+        var vpnChip = findChild(drawer, "studioLockStatusChip-vpn")
+        verify(inspector !== null && inspector.visible)
+        verify(opSlider !== null && opSlider.visible)
+        compare(opSlider.value, 85)
+        verify(modeChip !== null && !modeChip.active)
+        verify(vpnChip !== null && vpnChip.active)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+        showInactive.toggled(true)
+        compare(optSpy.count, 1)
+        compare(optSpy.signalArguments[0][1].showInactive, true)
+
+        modeChip.clicked()
+        compare(optSpy.count, 2)
+        verify(optSpy.signalArguments[1][1].statusItems.indexOf("mode") >= 0)
+
+        vpnChip.clicked()
+        compare(optSpy.count, 3)
+        compare(optSpy.signalArguments[2][1].statusItems.indexOf("vpn"), -1)
+    }
+
+    function test_widgets_drawer_glance_inspector() {
+        var entry = {
+            id: "glance", x: 0.5, y: 0.22, size: "md", scale: 1.0, style: "inline",
+            font: "", weight: "", italic: false, bgOpacity: 0.75,
+            showDate: true, showWeather: true, showEvent: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            surface: "lockscreen",
+            placed: [entry],
+            selection: "glance",
+            selectedEntry: entry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioGlanceInspector")
+        var opSlider = findChild(drawer, "studioGlanceBgOpacitySlider")
+        var dateSwitch = findChild(drawer, "studioGlanceShowDateSwitch")
+        var weatherSwitch = findChild(drawer, "studioGlanceShowWeatherSwitch")
+        var eventSwitch = findChild(drawer, "studioGlanceShowEventSwitch")
+        verify(inspector !== null && inspector.visible)
+        verify(opSlider !== null && opSlider.visible)
+        compare(opSlider.value, 75)
+        compare(dateSwitch.checked, true)
+        compare(weatherSwitch.checked, true)
+        compare(eventSwitch.checked, true)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+        opSlider.moved(50)
+        compare(optSpy.signalArguments[0][1].bgOpacity, 0.5)
+        dateSwitch.toggled(false)
+        compare(optSpy.signalArguments[1][1].showDate, false)
+        weatherSwitch.toggled(false)
+        compare(optSpy.signalArguments[2][1].showWeather, false)
+        eventSwitch.toggled(false)
+        compare(optSpy.signalArguments[3][1].showEvent, false)
+    }
+
+    function test_widgets_drawer_live_activity_inspector() {
+        var entry = {
+            id: "liveActivity", x: 0.5, y: 0.28, size: "md", scale: 1.0, style: "pill",
+            font: "", weight: "", italic: false, bgOpacity: 0.9,
+            showRecording: true, showTimers: true, showDownloads: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            surface: "lockscreen",
+            placed: [entry],
+            selection: "liveActivity",
+            selectedEntry: entry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioLiveActivityInspector")
+        var opSlider = findChild(drawer, "studioLiveActivityBgOpacitySlider")
+        var recSwitch = findChild(drawer, "studioLiveActivityShowRecordingSwitch")
+        var timerSwitch = findChild(drawer, "studioLiveActivityShowTimersSwitch")
+        var downSwitch = findChild(drawer, "studioLiveActivityShowDownloadsSwitch")
+        verify(inspector !== null && inspector.visible)
+        verify(opSlider !== null && opSlider.visible)
+        compare(opSlider.value, 90)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+        opSlider.moved(60)
+        compare(optSpy.signalArguments[0][1].bgOpacity, 0.6)
+        recSwitch.toggled(false)
+        compare(optSpy.signalArguments[1][1].showRecording, false)
+        timerSwitch.toggled(false)
+        compare(optSpy.signalArguments[2][1].showTimers, false)
+        downSwitch.toggled(false)
+        compare(optSpy.signalArguments[3][1].showDownloads, false)
+    }
+
+    function test_widgets_drawer_lock_notifications_inspector() {
+        var entry = {
+            id: "lockNotifications", x: 0.5, y: 0.72, size: "md", scale: 1.0, style: "stack",
+            font: "", weight: "", italic: false, bgOpacity: 0.85,
+            contentMode: "minimal", importantMode: "full", onlyImportant: false,
+            groupByApp: true, maxItems: 3, showBody: true, showDismiss: true
+        }
+        var drawer = createTemporaryObject(widgetsDrawerComponent, testCase, {
+            surface: "lockscreen",
+            placed: [entry],
+            selection: "lockNotifications",
+            selectedEntry: entry
+        })
+        verify(drawer !== null)
+        waitForRendering(drawer)
+
+        var inspector = findChild(drawer, "studioLockNotificationsInspector")
+        var impSeg = findChild(drawer, "studioLockNotifImportantModeSeg")
+        var contentSeg = findChild(drawer, "studioLockNotifContentModeSeg")
+        var maxSlider = findChild(drawer, "studioLockNotifMaxItemsSlider")
+        var onlyImp = findChild(drawer, "studioLockNotifOnlyImportantSwitch")
+        var groupSw = findChild(drawer, "studioLockNotifGroupByAppSwitch")
+        var bodySw = findChild(drawer, "studioLockNotifShowBodySwitch")
+        var dismissSw = findChild(drawer, "studioLockNotifShowDismissSwitch")
+        verify(inspector !== null && inspector.visible)
+        compare(impSeg.current, "full")
+        compare(contentSeg.current, "minimal")
+        compare(maxSlider.value, 3)
+
+        var optSpy = watch(drawer, "setWidgetOption")
+        impSeg.selected("minimal")
+        compare(optSpy.signalArguments[0][1].importantMode, "minimal")
+        contentSeg.selected("hidden")
+        compare(optSpy.signalArguments[1][1].contentMode, "hidden")
+        maxSlider.moved(5)
+        compare(optSpy.signalArguments[2][1].maxItems, 5)
+        onlyImp.toggled(true)
+        compare(optSpy.signalArguments[3][1].onlyImportant, true)
+        groupSw.toggled(false)
+        compare(optSpy.signalArguments[4][1].groupByApp, false)
+        bodySw.toggled(false)
+        compare(optSpy.signalArguments[5][1].showBody, false)
+        dismissSw.toggled(false)
+        compare(optSpy.signalArguments[6][1].showDismiss, false)
     }
 }

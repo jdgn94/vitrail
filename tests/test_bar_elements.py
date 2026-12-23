@@ -89,7 +89,7 @@ class ElementSettingsTests(unittest.TestCase):
         self.assertRegex(text, r"(?m)^BarElementSection \{")
 
     def test_the_registry_never_names_an_element_the_bar_does_not_know(self) -> None:
-        known = set(element_ids()) | {"clock", "workspaces"}
+        known = set(element_ids()) | {"clock", "workspaces", "tray", "media"}
         for element in settings_registry():
             with self.subTest(element=element):
                 self.assertIn(element, known)

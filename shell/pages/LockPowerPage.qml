@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import "../../kit"
 import "../../kit/base"
+import "../../bar/lock"
 import "../../bar/lock/lock.js" as Lock
 import "../../bar/screensaver"
 import "../../bar/screensaver/screensaver.js" as ScreensaverJS
@@ -95,21 +96,6 @@ Item {
                         accent: page.palette.primary
                         panel: page.palette.surfaceHigh
                         onSelected: function (key) { page.prefs.lockscreenTimeout = Number(key) }
-                    }
-
-                    VitrailSettingRow {
-                        icon: "sync"
-                        label: page.t("bar.lockscreen.syncDesktop")
-                        description: page.t("bar.lockscreen.syncDesktop.help")
-                        foreground: page.palette.foreground
-                        muted: page.palette.muted
-
-                        VitrailSwitch {
-                            checked: page.prefs.lockscreenSyncDesktop === true
-                            foreground: page.palette.foreground
-                            accent: page.palette.primary
-                            onToggled: function (value) { page.prefs.lockscreenSyncDesktop = value }
-                        }
                     }
 
                     VitrailSettingRow {
@@ -224,6 +210,350 @@ Item {
                         foreground: page.palette.foreground
                         accent: page.palette.primary
                         onMoved: function (value) { page.prefs.lockscreenDim = Math.round(value) / 100 }
+                    }
+                }
+
+                Section {
+                    Layout.fillWidth: true
+                    visible: page.tab === "lock"
+                    icon: "key"
+                    title: page.t("lock.field.section")
+                    foreground: page.palette.foreground
+                    accent: page.palette.primary
+
+                    // Live miniature unlock field & card preview
+                    Item {
+                        id: previewStage
+
+                        readonly property var cardMeta: Lock.cardMetrics(page.prefs.lockscreenCardStyle || "glass")
+                        readonly property real cardOpacity: page.prefs.lockscreenCardOpacity !== undefined ? Number(page.prefs.lockscreenCardOpacity) : 1.0
+                        readonly property bool showUser: page.prefs.lockscreenShowUser === undefined || page.prefs.lockscreenShowUser === true
+                        readonly property string avatarLayout: Lock.normalizeAvatarLayout(page.prefs.lockscreenAvatarLayout || "top")
+                        readonly property bool sideBySide: previewStage.showUser && previewStage.avatarLayout !== "top"
+
+                        Layout.fillWidth: true
+                        implicitHeight: Math.max(120, previewCardBox.height + 2 * VitrailTokens.gap("md"))
+
+                        Rectangle {
+                            id: previewCardBox
+
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width, previewStage.cardMeta.width + (previewStage.sideBySide ? 84 : 0))
+                            height: previewGrid.implicitHeight + 2 * previewStage.cardMeta.pad
+                            radius: previewStage.cardMeta.pill
+                                    ? Math.min(height / 2, VitrailTokens.radius * 2)
+                                    : Math.round(VitrailTokens.radius * previewStage.cardMeta.radiusScale)
+                            color: previewStage.cardMeta.fillScale <= 0
+                                   ? "transparent"
+                                   : Qt.rgba(page.palette.surface.r, page.palette.surface.g, page.palette.surface.b, 0.92 * previewStage.cardOpacity)
+                            border.width: previewStage.cardOpacity <= 0.05 ? 0 : previewStage.cardMeta.borderWidth
+                            border.color: {
+                                var c = previewStage.cardMeta.borderRole === "primary" ? page.palette.primary : page.palette.foreground
+                                return Qt.rgba(c.r, c.g, c.b, previewStage.cardMeta.borderAlpha)
+                            }
+
+                            Rectangle {
+                                visible: previewStage.cardMeta.glow && previewStage.cardOpacity > 0.05
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.leftMargin: Math.round(parent.radius * 0.7)
+                                anchors.rightMargin: Math.round(parent.radius * 0.7)
+                                height: 2
+                                radius: 1
+                                color: Qt.rgba(page.palette.primary.r, page.palette.primary.g, page.palette.primary.b, 0.75)
+                            }
+
+                            GridLayout {
+                                id: previewGrid
+
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.margins: previewStage.cardMeta.pad
+                                columns: previewStage.sideBySide ? 2 : 1
+                                rowSpacing: VitrailTokens.gap("sm")
+                                columnSpacing: VitrailTokens.gap("md")
+
+                                Rectangle {
+                                    visible: previewStage.showUser
+                                    Layout.row: 0
+                                    Layout.column: previewStage.avatarLayout === "right" ? 1 : 0
+                                    Layout.fillWidth: !previewStage.sideBySide && previewStage.cardMeta.bento
+                                    Layout.fillHeight: previewStage.sideBySide && previewStage.cardMeta.bento
+                                    Layout.alignment: previewStage.sideBySide ? Qt.AlignVCenter : Qt.AlignHCenter
+                                    implicitWidth: previewAvatarCol.implicitWidth + (previewStage.cardMeta.bento ? 2 * VitrailTokens.gap("sm") : 0)
+                                    implicitHeight: previewAvatarCol.implicitHeight + (previewStage.cardMeta.bento ? 2 * VitrailTokens.gap("sm") : 0)
+                                    radius: Math.round(VitrailTokens.radius * 0.9)
+                                    color: previewStage.cardMeta.bento
+                                           ? VitrailTokens.solid(page.palette.foreground, 0.06, page.palette.surfaceHigh)
+                                           : "transparent"
+                                    border.width: previewStage.cardMeta.bento ? 1 : 0
+                                    border.color: VitrailTokens.solid(page.palette.foreground, 0.10, page.palette.surfaceHigh)
+
+                                    ColumnLayout {
+                                        id: previewAvatarCol
+
+                                        anchors.centerIn: parent
+                                        spacing: 4
+
+                                        UnlockAvatar {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            avatarPath: page.prefs.lockscreenAvatarPath || ""
+                                            shape: page.prefs.lockscreenAvatarShape || "circle"
+                                            sizeKey: page.prefs.lockscreenAvatarSize || "md"
+                                            primary: page.palette.primary
+                                            accentForeground: page.palette.accentForeground
+                                        }
+
+                                        VitrailText {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            visible: previewStage.showUser
+                                                     && (!previewStage.sideBySide || previewStage.cardMeta.bento)
+                                                     && previewStage.cardMeta.key !== "compact"
+                                            horizontalAlignment: Text.AlignHCenter
+                                            variant: "label"
+                                            fontWeight: "bold"
+                                            text: page.t("lock.field.previewUser")
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.row: previewStage.sideBySide ? 0 : 1
+                                    Layout.column: previewStage.avatarLayout === "right" ? 0 : (previewStage.sideBySide ? 1 : 0)
+                                    Layout.alignment: Qt.AlignVCenter
+                                    spacing: VitrailTokens.gap("xs")
+
+                                    VitrailText {
+                                        Layout.fillWidth: true
+                                        visible: previewStage.showUser && previewStage.sideBySide
+                                                 && !previewStage.cardMeta.bento && previewStage.cardMeta.key !== "compact"
+                                        horizontalAlignment: previewStage.avatarLayout === "right" ? Text.AlignRight : Text.AlignLeft
+                                        variant: "label"
+                                        fontWeight: "bold"
+                                        text: page.t("lock.field.previewUser")
+                                    }
+
+                                    VitrailField {
+                                        Layout.fillWidth: true
+                                        type: "password"
+                                        variant: page.prefs.lockscreenFieldStyle || "outline"
+                                        maskMode: page.prefs.lockscreenFieldMask || "shapes"
+                                        placeholder: String(page.prefs.lockscreenFieldPlaceholder || "").trim() !== ""
+                                                     ? String(page.prefs.lockscreenFieldPlaceholder).trim()
+                                                     : page.t("auth.password")
+                                        text: "vitrail"
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    VitrailSelect {
+                        Layout.fillWidth: true
+                        label: page.t("lock.field.cardStyle")
+                        options: [
+                            { key: "glass", label: page.t("lock.field.card.glass") },
+                            { key: "compact", label: page.t("lock.field.card.compact") },
+                            { key: "transparent", label: page.t("lock.field.card.transparent") },
+                            { key: "spotlight", label: page.t("lock.field.card.spotlight") },
+                            { key: "bento", label: page.t("lock.field.card.bento") },
+                            { key: "bordered", label: page.t("lock.field.card.bordered") }
+                        ]
+                        current: Lock.normalizeCardStyle(page.prefs.lockscreenCardStyle || "glass")
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        panel: page.palette.surfaceHigh
+                        onSelected: function (key) { page.prefs.lockscreenCardStyle = String(key) }
+                    }
+
+                    VitrailSlider {
+                        Layout.fillWidth: true
+                        visible: (page.prefs.lockscreenCardStyle || "glass") !== "transparent"
+                        label: page.t("lock.field.cardOpacity")
+                        suffix: "%"
+                        from: 0
+                        to: 100
+                        stepSize: 5
+                        value: Math.round((page.prefs.lockscreenCardOpacity !== undefined ? page.prefs.lockscreenCardOpacity : 1.0) * 100)
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        onMoved: function (value) { page.prefs.lockscreenCardOpacity = Math.round(value) / 100 }
+                    }
+
+                    VitrailSettingRow {
+                        icon: "person"
+                        label: page.t("lock.field.showUser")
+                        description: page.t("lock.field.showUser.help")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailSwitch {
+                            checked: page.prefs.lockscreenShowUser === undefined || page.prefs.lockscreenShowUser === true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            onToggled: function (value) { page.prefs.lockscreenShowUser = value }
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        visible: page.prefs.lockscreenShowUser === undefined || page.prefs.lockscreenShowUser === true
+                        icon: "image"
+                        label: page.t("lock.field.avatar")
+                        description: page.prefs.lockscreenAvatarPath
+                                     ? String(page.prefs.lockscreenAvatarPath).split("/").pop()
+                                     : page.t("lock.field.avatarDefault")
+                        foreground: page.palette.foreground
+                        muted: page.palette.muted
+
+                        VitrailButton {
+                            variant: "tonal"
+                            tone: "primary"
+                            size: "sm"
+                            icon: "folder_open"
+                            text: page.t("appearance.pick.browse")
+                            onClicked: lockscreenAvatarDialog.open()
+                        }
+
+                        VitrailButton {
+                            visible: Boolean(page.prefs.lockscreenAvatarPath)
+                            variant: "plain"
+                            tone: "secondary"
+                            size: "sm"
+                            icon: "restart_alt"
+                            onClicked: page.prefs.lockscreenAvatarPath = ""
+                        }
+                    }
+
+                    VitrailSelect {
+                        Layout.fillWidth: true
+                        visible: page.prefs.lockscreenShowUser === undefined || page.prefs.lockscreenShowUser === true
+                        label: page.t("lock.field.avatarShape")
+                        options: [
+                            { key: "circle", label: page.t("lock.field.shape.circle") },
+                            { key: "rounded", label: page.t("lock.field.shape.rounded") },
+                            { key: "cookie", label: page.t("lock.field.shape.cookie") },
+                            { key: "clover", label: page.t("lock.field.shape.clover") },
+                            { key: "hexagon", label: page.t("lock.field.shape.hexagon") }
+                        ]
+                        current: Lock.normalizeAvatarShape(page.prefs.lockscreenAvatarShape || "circle")
+                        foreground: page.palette.foreground
+                        accent: page.palette.primary
+                        panel: page.palette.surfaceHigh
+                        onSelected: function (key) { page.prefs.lockscreenAvatarShape = String(key) }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: page.prefs.lockscreenShowUser === undefined || page.prefs.lockscreenShowUser === true
+                        spacing: VitrailTokens.gap("xs")
+
+                        VitrailText {
+                            variant: "label"
+                            color: page.palette.muted
+                            text: page.t("lock.field.avatarSize")
+                        }
+
+                        VitrailSegmented {
+                            Layout.fillWidth: true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            options: [
+                                { key: "sm", label: page.t("lock.field.avatarSize.sm") },
+                                { key: "md", label: page.t("lock.field.avatarSize.md") },
+                                { key: "lg", label: page.t("lock.field.avatarSize.lg") }
+                            ]
+                            current: Lock.normalizeAvatarSize(page.prefs.lockscreenAvatarSize || "md")
+                            onSelected: function (key) { page.prefs.lockscreenAvatarSize = String(key) }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: page.prefs.lockscreenShowUser === undefined || page.prefs.lockscreenShowUser === true
+                        spacing: VitrailTokens.gap("xs")
+
+                        VitrailText {
+                            variant: "label"
+                            color: page.palette.muted
+                            text: page.t("lock.field.avatarLayout")
+                        }
+
+                        VitrailSegmented {
+                            Layout.fillWidth: true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            options: [
+                                { key: "top", label: page.t("lock.field.layout.top") },
+                                { key: "left", label: page.t("lock.field.layout.left") },
+                                { key: "right", label: page.t("lock.field.layout.right") }
+                            ]
+                            current: Lock.normalizeAvatarLayout(page.prefs.lockscreenAvatarLayout || "top")
+                            onSelected: function (key) { page.prefs.lockscreenAvatarLayout = String(key) }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("xs")
+
+                        VitrailText {
+                            variant: "label"
+                            color: page.palette.muted
+                            text: page.t("lock.field.style")
+                        }
+
+                        VitrailSegmented {
+                            Layout.fillWidth: true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            options: [
+                                { key: "outline", label: page.t("lock.field.style.outline") },
+                                { key: "filled", label: page.t("lock.field.style.filled") },
+                                { key: "pill", label: page.t("lock.field.style.pill") },
+                                { key: "minimal", label: page.t("lock.field.style.minimal") }
+                            ]
+                            current: page.prefs.lockscreenFieldStyle || "outline"
+                            onSelected: function (key) { page.prefs.lockscreenFieldStyle = String(key) }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: VitrailTokens.gap("xs")
+
+                        VitrailText {
+                            variant: "label"
+                            color: page.palette.muted
+                            text: page.t("lock.field.mask")
+                        }
+
+                        VitrailSegmented {
+                            Layout.fillWidth: true
+                            foreground: page.palette.foreground
+                            accent: page.palette.primary
+                            options: [
+                                { key: "shapes", label: page.t("lock.field.mask.shapes") },
+                                { key: "dots", label: page.t("lock.field.mask.dots") },
+                                { key: "hidden", label: page.t("lock.field.mask.hidden") }
+                            ]
+                            current: page.prefs.lockscreenFieldMask || "shapes"
+                            onSelected: function (key) { page.prefs.lockscreenFieldMask = String(key) }
+                        }
+                    }
+
+                    VitrailField {
+                        Layout.fillWidth: true
+                        label: page.t("lock.field.placeholder")
+                        placeholder: page.t("auth.password")
+                        text: page.prefs.lockscreenFieldPlaceholder || ""
+                        onTextChanged: {
+                            var cleaned = String(text || "").slice(0, 48)
+                            if (cleaned !== String(page.prefs.lockscreenFieldPlaceholder || ""))
+                                page.prefs.lockscreenFieldPlaceholder = cleaned
+                        }
                     }
                 }
 
@@ -690,6 +1020,19 @@ Item {
             var local = decodeURIComponent(String(lockscreenWallpaperDialog.selectedFile).replace(/^file:\/\//, ""))
             if (local !== "")
                 page.prefs.lockscreenWallpaper = local
+        }
+    }
+
+    FileDialog {
+        id: lockscreenAvatarDialog
+
+        title: page.t("lock.field.pickAvatarTitle")
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
+        onAccepted: {
+            var local = decodeURIComponent(String(lockscreenAvatarDialog.selectedFile).replace(/^file:\/\//, ""))
+            if (local !== "")
+                page.prefs.lockscreenAvatarPath = local
         }
     }
 }

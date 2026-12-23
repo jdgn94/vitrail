@@ -137,8 +137,27 @@ def uri_to_local_path(uri: str) -> str:
     return unquote(parsed.path)
 
 
-def pick_folder(title: str = "Select folder", current_folder: str = "") -> str:
-    """Opens the system XDG Desktop Portal folder chooser and returns the picked path."""
+def default_avatar_path(user: str | None = None, home: Path | None = None) -> str:
+    """Returns the first readable non-empty standard Linux avatar file, or ''."""
+    base_home = home if home is not None else Path.home()
+    name = (user if user is not None else os.environ.get("USER") or "").strip()
+    candidates = [
+        base_home / ".face",
+        base_home / ".face.icon",
+    ]
+    if name:
+        candidates.append(Path("/var/lib/AccountsService/icons") / name)
+    for candidate in candidates:
+        try:
+            if candidate.is_file() and candidate.stat().st_size > 0 and os.access(candidate, os.R_OK):
+                return str(candidate)
+        except OSError:
+            continue
+    return ""
+
+
+def _portal_open(title: str, options: dict[str, object], current_folder: str = "") -> str:
+    """Opens the XDG Desktop Portal FileChooser.OpenFile dialog and returns the picked path."""
     try:
         import gi
 
@@ -179,24 +198,22 @@ def pick_folder(title: str = "Select folder", current_folder: str = "") -> str:
             )
         )
 
-        options: dict[str, object] = {
-            "handle_token": GLib.Variant("s", token),
-            "directory": GLib.Variant("b", True),
-            "modal": GLib.Variant("b", True),
-        }
+        call_options: dict[str, object] = {"handle_token": GLib.Variant("s", token), "modal": GLib.Variant("b", True)}
+        for key, value in options.items():
+            call_options[key] = value
         if current_folder:
             folder = Path(current_folder).expanduser()
             if folder.is_file():
                 folder = folder.parent
             if folder.is_dir():
-                options["current_folder"] = GLib.Variant("ay", os.fsencode(str(folder)) + b"\x00")
+                call_options["current_folder"] = GLib.Variant("ay", os.fsencode(str(folder)) + b"\x00")
 
         result = bus.call_sync(
             "org.freedesktop.portal.Desktop",
             "/org/freedesktop/portal/desktop",
             "org.freedesktop.portal.FileChooser",
             "OpenFile",
-            GLib.Variant("(ssa{sv})", ("", title, options)),
+            GLib.Variant("(ssa{sv})", ("", title, call_options)),
             GLib.VariantType("(o)"),
             Gio.DBusCallFlags.NONE,
             10000,
@@ -226,6 +243,25 @@ def pick_folder(title: str = "Select folder", current_folder: str = "") -> str:
                 bus.signal_unsubscribe(sub_id)
 
 
+def pick_folder(title: str = "Select folder", current_folder: str = "") -> str:
+    """Opens the system XDG Desktop Portal folder chooser and returns the picked path."""
+    try:
+        from gi.repository import GLib
+    except ImportError:
+        return ""
+    return _portal_open(title, {"directory": GLib.Variant("b", True)}, current_folder)
+
+
+def pick_image(title: str = "Select image", current_folder: str = "") -> str:
+    """Opens the system XDG Desktop Portal image file chooser and returns the picked path."""
+    try:
+        from gi.repository import GLib
+    except ImportError:
+        return ""
+    filters = GLib.Variant("a(sa(us))", [("Images", [(1, "image/*")])])
+    return _portal_open(title, {"directory": GLib.Variant("b", False), "filters": filters}, current_folder)
+
+
 def main(argv: list[str] | None = None) -> int:
     """The bar's way in: a notification's attachment, a download's folder."""
     args = list(sys.argv[1:] if argv is None else argv)
@@ -239,13 +275,25 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) == 2 and args[0] == "images":
         print(json.dumps(list_images(Path(args[1])), separators=(",", ":")))
         return 0
+    if len(args) == 1 and args[0] == "avatar-path":
+        print(json.dumps({"path": default_avatar_path()}, separators=(",", ":")))
+        return 0
     if args and args[0] == "pick-folder" and 1 <= len(args) <= 3:
         title = args[1] if len(args) >= 2 and args[1] else "Select folder"
         current_folder = args[2] if len(args) >= 3 else ""
         chosen = pick_folder(title, current_folder)
         print(json.dumps({"path": chosen}, separators=(",", ":")))
         return 0
-    print("usage: files open <path> | folder <path> | images <path> | pick-folder [title] [folder]", file=sys.stderr)
+    if args and args[0] == "pick-image" and 1 <= len(args) <= 3:
+        title = args[1] if len(args) >= 2 and args[1] else "Select image"
+        current_folder = args[2] if len(args) >= 3 else ""
+        chosen = pick_image(title, current_folder)
+        print(json.dumps({"path": chosen}, separators=(",", ":")))
+        return 0
+    print(
+        "usage: files open <path> | folder <path> | images <path> | avatar-path | pick-folder [title] [folder] | pick-image [title] [folder]",
+        file=sys.stderr,
+    )
     return 2
 
 

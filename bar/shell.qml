@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Networking
 import Quickshell.Services.Notifications
 import Quickshell.Services.Polkit
 import Quickshell.Services.SystemTray
@@ -26,6 +27,7 @@ import "elements.js" as Elements
 import "updates/updates.js" as Updates
 import "disks/disks.js" as Disks
 import "containers/containers.js" as Containers
+import "shortcuts/shortcuts.js" as ShortcutsJS
 import "brightness/brightness.js" as Brightness
 import "health/health.js" as Health
 import "privacy/privacy.js" as Privacy
@@ -189,6 +191,44 @@ ShellRoot {
     property string dailyHabits: shell.prefs.dailyHabits || ""
     property string countdownEvents: shell.prefs.countdownEvents || ""
     property string worldClockCities: shell.prefs.worldClockCities || ""
+    property string desktopShortcuts: shell.prefs.desktopShortcuts || ""
+    readonly property var installedApps: {
+        var entries = DesktopEntries.applications.values
+        var out = []
+        for (var i = 0; i < entries.length; i++) {
+            var e = entries[i]
+            if (!e || e.noDisplay)
+                continue
+            var id = String(e.id || "")
+            var name = String(e.name || id)
+            var iconName = String(e.icon || "")
+            var iconPath = iconName === "" ? "" : (/^(\/|file:|qrc:)/.test(iconName) ? iconName : Quickshell.iconPath(iconName, true))
+            var generic = String(e.genericName || e.comment || "")
+            out.push({ id: id, name: name, icon: iconName, iconPath: iconPath, subtitle: generic })
+        }
+        out.sort(function (a, b) { return a.name.localeCompare(b.name) })
+        return out
+    }
+    readonly property var desktopShortcutIcons: {
+        var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+        var out = ({})
+        var entries = DesktopEntries.applications.values
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i]
+            if (!item || item.kind !== "app")
+                continue
+            var iconName = String(item.icon || "")
+            if (iconName === "" || iconName === "apps") {
+                var entry = shell.desktopEntryForDockApp({ id: item.target, desktop: item.target, icon: item.icon })
+                iconName = entry && entry.icon ? String(entry.icon) : ""
+                if (iconName === "")
+                    iconName = Workspaces.iconFor(entries, item.target)
+            }
+            if (iconName !== "")
+                out[item.target] = /^(\/|file:|qrc:)/.test(iconName) ? iconName : Quickshell.iconPath(iconName, true)
+        }
+        return out
+    }
     property var worldClockOffsets: ({})
     onWorldClockCitiesChanged: shell.refreshWorldClockOffsets()
     property string userName: GreetingJS.formatUserName(Quickshell.env("USER") || "")
@@ -2322,6 +2362,73 @@ ShellRoot {
         Quickshell.execDetached(["gnome-calendar"])
     }
 
+    function launchDesktopShortcut(kind, target, label, screen) {
+        var value = String(target || "").trim()
+        if (value === "")
+            return
+        if (kind === "folder") {
+            var folderPath = value.replace(/^~(?=\/|$)/, Quickshell.env("HOME") || "")
+            Quickshell.execDetached(["sh", "-c",
+                "root=\"$1\"; shift; PYTHONPATH=\"$root\" exec python3 -m vitrail.files folder \"$1\"",
+                "sh", Quickshell.shellDir + "/..", folderPath])
+            return
+        }
+        if (kind === "command") {
+            Quickshell.execDetached(["sh", "-c", value])
+            return
+        }
+        var focusMonitor = Hyprl.focusMonitor(screen ? screen.name : "")
+        if (focusMonitor !== "")
+            Hyprland.dispatch(focusMonitor)
+        var entry = shell.desktopEntryForDockApp({ id: value, desktop: value, name: label, icon: value })
+        if (entry) {
+            entry.execute()
+            return
+        }
+        Quickshell.execDetached(["gtk-launch", value.replace(/\.desktop$/i, "")])
+    }
+
+    property string systemAvatarPath: ""
+
+    Process {
+        id: systemAvatarProc
+
+        running: true
+        command: ["python3", "-m", "vitrail.files", "avatar-path"]
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var parsed = JSON.parse(this.text)
+                    if (parsed && typeof parsed.path === "string")
+                        shell.systemAvatarPath = parsed.path
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: liveShortcutFolderProc
+
+        environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var picked = ""
+                try {
+                    var parsed = JSON.parse(this.text)
+                    if (parsed && typeof parsed.path === "string")
+                        picked = parsed.path
+                } catch (e) {}
+                if (picked !== "") {
+                    var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+                    var next = ShortcutsJS.addItem(list, "folder", "", picked, "folder")
+                    shell.desktopShortcuts = ShortcutsJS.serializeItems(next)
+                    shell.setPref("desktopShortcuts", shell.desktopShortcuts)
+                }
+            }
+        }
+    }
+
     Timer {
         id: calendarLoadDebounce
 
@@ -2700,15 +2807,63 @@ ShellRoot {
                 || shell.desktopWidgetsActive || shell.locked
     }
 
+    readonly property string lockNetworkKind: {
+        var devices = Networking.devices.values
+        for (var i = 0; i < devices.length; i++) {
+            if (devices[i] && devices[i].type === DeviceType.Wired && devices[i].connected)
+                return "ethernet"
+        }
+        for (var j = 0; j < devices.length; j++) {
+            if (devices[j] && devices[j].type === DeviceType.Wifi && devices[j].connected)
+                return "wifi"
+        }
+        return "offline"
+    }
+
+    readonly property var lockNotificationRows: {
+        var _rev = toasts.revision
+        var out = []
+        for (var i = 0; i < toasts.history.count; i++) {
+            var r = toasts.history.get(i)
+            var iconName = String(r.icon || r.desktopEntry || "")
+            var resolved = ""
+            if (iconName !== "") {
+                resolved = /^(\/|file:|qrc:)/.test(iconName) ? iconName : Quickshell.iconPath(iconName, true)
+            }
+            if (resolved === "" && r.desktopEntry) {
+                resolved = Quickshell.iconPath(String(r.desktopEntry), true)
+            }
+            if (resolved === "" && r.appName) {
+                resolved = Quickshell.iconPath(String(r.appName).toLowerCase(), true)
+            }
+            out.push({
+                nid: r.nid !== undefined && r.nid !== null ? String(r.nid) : String(i),
+                appName: r.appName || "",
+                desktopEntry: r.desktopEntry || "",
+                summary: r.summary || "",
+                body: r.body || "",
+                icon: iconName,
+                iconPath: resolved,
+                image: r.image || "",
+                conversation: r.conversation || "",
+                arrived: Number(r.arrived) || 0,
+                urgent: r.urgent === true
+            })
+        }
+        return out
+    }
+
     readonly property var mainBatteryInfo: {
         var dev = UPower.displayDevice
         if (!DevicesJS.batteryShown(dev))
-            return ({ present: false, percentage: null, state: "unknown", timeToEmpty: 0 })
+            return ({ present: false, percentage: null, state: "unknown", timeToEmpty: 0, powerRate: 0 })
+        var rate = Number(dev.changeRate)
         return ({
             present: true,
             percentage: Math.round(dev.percentage * (dev.percentage <= 1 ? 100 : 1)),
             state: DevicesJS.batteryState(dev.state),
-            timeToEmpty: Math.round(DevicesJS.batterySeconds(dev) / 60)
+            timeToEmpty: Math.round(DevicesJS.batterySeconds(dev) / 60),
+            powerRate: (isFinite(rate) && rate > 0) ? Math.round(rate * 10) / 10 : 0
         })
     }
 
@@ -5472,8 +5627,18 @@ ShellRoot {
         privacy: shell.prefBool("lockscreenPrivacy", false)
         lockscreenLayout: shell.prefs.lockscreenLayout || ""
         desktopLayout: shell.prefs.desktopLayout || ""
-        syncDesktop: shell.prefBool("lockscreenSyncDesktop", false)
         syncMonitors: shell.prefBool("lockscreenSyncMonitors", true)
+        fieldStyle: shell.prefs.lockscreenFieldStyle || "outline"
+        fieldMask: shell.prefs.lockscreenFieldMask || "shapes"
+        cardStyle: shell.prefs.lockscreenCardStyle || "glass"
+        cardOpacity: shell.prefNumber("lockscreenCardOpacity", 1.0)
+        fieldPlaceholder: shell.prefs.lockscreenFieldPlaceholder || ""
+        showUser: shell.prefBool("lockscreenShowUser", true)
+        avatarPath: shell.prefs.lockscreenAvatarPath || ""
+        systemAvatarPath: shell.systemAvatarPath
+        avatarShape: shell.prefs.lockscreenAvatarShape || "circle"
+        avatarSize: shell.prefs.lockscreenAvatarSize || "md"
+        avatarLayout: shell.prefs.lockscreenAvatarLayout || "top"
         aodEnabled: shell.prefBool("aodEnabled", false)
         aodLayout: shell.prefs.aodLayout || ""
         aodSyncMonitors: shell.prefBool("aodSyncMonitors", true)
@@ -5487,6 +5652,10 @@ ShellRoot {
         resourcesHistory: resourcesSampler.history
         resourcesUnits: shell.prefs.resourcesUnits || "auto"
         timerEngine: focusTimers
+        recording: shell.recording
+        recordStarted: shell.recordStarted
+        downloadsSnapshot: downloadsData.snapshot
+        notificationRows: shell.lockNotificationRows
         calendarEvents: shell.calendarEvents
         calendarOptions: shell.calendarOptions
         mediaPlayer: shell.mprisPlayer
@@ -5500,6 +5669,10 @@ ShellRoot {
         worldClockCities: shell.worldClockCities
         worldClockOffsets: shell.worldClockOffsets
         mainBattery: shell.mainBatteryInfo
+        networkKind: shell.lockNetworkKind
+        vpnOn: shell.vpnActive
+        activeModeName: shell.activeMode ? ModesUI.labelOf(shell.activeMode, shell.t) : ""
+        privacySnapshot: privacyData.snapshot
         peripheralsSnapshot: peripheralsData.snapshot
         peripheralsHide: shell.prefs.peripheralsHide || ""
         peripheralsLow: shell.prefNumber("peripheralsLow", VitrailTokens.ranges.peripheralLow.value)
@@ -5510,6 +5683,16 @@ ShellRoot {
             shell.lockAodActive = false
         }
         onPowerActionRequested: function (key) { shell.executeSession(key) }
+        onNotificationDismissRequested: function (nid) {
+            for (var i = 0; i < toasts.history.count; i++) {
+                var rawId = toasts.history.get(i).nid
+                if (String(rawId) === String(nid)) {
+                    toasts.dismiss(rawId)
+                    return
+                }
+            }
+        }
+        onNotificationClearGroupRequested: function (groupKey) { toasts.clearGroup(groupKey) }
         onCalendarOpenAppRequested: shell.openCalendarApp()
         onCalendarSyncRequested: shell.refreshCalendar(true)
     }
@@ -5882,6 +6065,7 @@ ShellRoot {
                         vertical: bar.vertical
                         barEdge: bar.layout.edge
                         style: shell.prefs.trayStyle || "inline"
+                        expandSide: shell.prefs.trayExpandSide || "start"
                         openKind: shell.popupOpen && shell.popupScreen === monitor.modelData ? shell.popupKind : ""
                         strings: shell.strings
                         onMenuRequested: function (kind, item) { shell.togglePopup(kind, item, monitor.modelData) }
@@ -6764,6 +6948,9 @@ ShellRoot {
                     marketCurrency: String(shell.prefs.marketCurrency || "eur")
                     containersSnapshot: containersData.snapshot
                     containersPinned: shell.prefs.containersPinned || ""
+                    shortcutsText: shell.desktopShortcuts
+                    shortcutIcons: shell.desktopShortcutIcons
+                    availableApps: shell.installedApps
                     userName: shell.userName
                     imageSource: shell.wallpaperFor(monitor.modelData.name)
                     imageFolderCache: shell.imageFolderCache
@@ -6848,6 +7035,34 @@ ShellRoot {
                     onMarketCurrencyRequested: function (code) { shell.setPref("marketCurrency", code) }
                     onContainerActionRequested: function (action, id) { shell.containersAct(action, id) }
                     onContainersRefreshRequested: containersData.refresh()
+                    onShortcutLaunched: function (kind, target, label) { shell.launchDesktopShortcut(kind, target, label, monitor.modelData) }
+                    onShortcutAdded: function (kind, label, target, icon) {
+                        var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+                        var next = ShortcutsJS.addItem(list, kind, label, target, icon)
+                        shell.desktopShortcuts = ShortcutsJS.serializeItems(next)
+                        shell.setPref("desktopShortcuts", shell.desktopShortcuts)
+                    }
+                    onShortcutRemoved: function (id) {
+                        var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+                        var next = ShortcutsJS.removeItem(list, id)
+                        shell.desktopShortcuts = ShortcutsJS.serializeItems(next)
+                        shell.setPref("desktopShortcuts", shell.desktopShortcuts)
+                    }
+                    onShortcutMoved: function (fromIndex, toIndex) {
+                        var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+                        var next = ShortcutsJS.moveItem(list, fromIndex, toIndex)
+                        shell.desktopShortcuts = ShortcutsJS.serializeItems(next)
+                        shell.setPref("desktopShortcuts", shell.desktopShortcuts)
+                    }
+                    onShortcutPickFolderRequested: {
+                        if (liveShortcutFolderProc.running)
+                            return
+                        liveShortcutFolderProc.command = [
+                            "python3", "-m", "vitrail.files", "pick-folder",
+                            shell.t("shortcuts.widget.pickFolderTitle"), ""
+                        ]
+                        liveShortcutFolderProc.running = true
+                    }
                     onUpdatesRunRequested: function (commands) {
                         if (!commands || !(commands.length > 0))
                             return
@@ -7297,7 +7512,12 @@ ShellRoot {
                     resourcesUnits: shell.prefs.resourcesUnits || "auto"
                     netusageUnits: shell.prefs.netusageUnits || "auto"
                     vpnOn: shell.vpnActive
+                    networkKind: shell.lockNetworkKind
+                    privacySnapshot: privacyData.snapshot
                     timerEngine: focusTimers
+                    recording: shell.recording
+                    recordStarted: shell.recordStarted
+                    downloadsSnapshot: downloadsData.snapshot
                     calendarEvents: shell.calendarEvents
                     calendarOptions: shell.calendarOptions
                     onCalendarOpenAppRequested: shell.openCalendarApp()
@@ -7323,10 +7543,14 @@ ShellRoot {
                     marketCurrency: String(shell.prefs.marketCurrency || "eur")
                     containersSnapshot: containersData.snapshot
                     containersPinned: shell.prefs.containersPinned || ""
+                    shortcutsText: shell.desktopShortcuts
+                    shortcutIcons: shell.desktopShortcutIcons
+                    availableApps: shell.installedApps
                     visualiserValues: shell.visualiserValues
                     audioPlaying: shell.audioPlaying
                     visualizerAccentTint: shell.visualizerAccentTint
                     userName: shell.userName
+                    systemAvatarPath: shell.systemAvatarPath
                     systemModes: shell.systemModesList
                     activeMode: shell.activeMode
                     activeModeId: shell.activeModeId
@@ -7359,6 +7583,7 @@ ShellRoot {
                         edge: shell.prefs.barEdge || "left",
                         frameStyle: shell.prefs.frameStyle || "",
                         trayStyle: shell.prefs.trayStyle || "inline",
+                        trayExpandSide: shell.prefs.trayExpandSide || "start",
                         batteryChip: shell.prefBool("barBatteryChip", true),
                         bluetoothChip: shell.prefBool("barBluetoothChip", true),
                         keyboard: shell.prefBool("barKeyboard", true),
@@ -7425,6 +7650,24 @@ ShellRoot {
                     }
                     onFinished: shell.confirmDesktopEdit()
                     onCancelled: shell.cancelDesktopEdit()
+                    onShortcutAdded: function (kind, label, target, icon) {
+                        var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+                        var next = ShortcutsJS.addItem(list, kind, label, target, icon)
+                        shell.desktopShortcuts = ShortcutsJS.serializeItems(next)
+                        shell.setPref("desktopShortcuts", shell.desktopShortcuts)
+                    }
+                    onShortcutRemoved: function (id) {
+                        var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+                        var next = ShortcutsJS.removeItem(list, id)
+                        shell.desktopShortcuts = ShortcutsJS.serializeItems(next)
+                        shell.setPref("desktopShortcuts", shell.desktopShortcuts)
+                    }
+                    onShortcutMoved: function (fromIndex, toIndex) {
+                        var list = ShortcutsJS.parseItems(shell.desktopShortcuts)
+                        var next = ShortcutsJS.moveItem(list, fromIndex, toIndex)
+                        shell.desktopShortcuts = ShortcutsJS.serializeItems(next)
+                        shell.setPref("desktopShortcuts", shell.desktopShortcuts)
+                    }
                 }
 
                 // The desktop's right-click menu, above the editor it opens.

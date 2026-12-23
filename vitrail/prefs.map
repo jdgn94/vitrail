@@ -96,6 +96,7 @@ bar mediaBarMaxWidth
 bar mediaBarScrollAction
 bar mediaBarAdaptive
 bar trayStyle
+bar trayExpandSide
 # The chips at the end of the bar: battery (only with a battery) and Bluetooth
 # (only with an adapter).
 bar barBatteryChip
@@ -212,13 +213,22 @@ bar calendarFirstDay
 bar calendarWeekNumbers
 # Lock screen widgets and behaviour (bar/layouts.js, bar/widgets.js).
 bar lockscreenLayout
-bar lockscreenSyncDesktop
 bar lockscreenSyncMonitors
 bar lockscreenSyncWallpaper
 bar lockscreenVideoPause
 bar lockscreenBlur
 bar lockscreenDim
 bar lockscreenPrivacy
+bar lockscreenFieldStyle
+bar lockscreenFieldMask
+bar lockscreenCardStyle
+bar lockscreenCardOpacity
+bar lockscreenFieldPlaceholder
+bar lockscreenShowUser
+bar lockscreenAvatarPath
+bar lockscreenAvatarShape
+bar lockscreenAvatarSize
+bar lockscreenAvatarLayout
 bar lockscreenAutoLock
 bar lockscreenTimeout
 # Always-On Display (AOD) widgets and behaviour (bar/layouts.js, bar/widgets.js).
@@ -412,6 +422,8 @@ misc dailyHabits
 misc countdownEvents
 # World clock cities JSON array for the worldclock desktop widget.
 misc worldClockCities
+# Quick-launch shortcuts JSON array for the shortcuts desktop widget.
+misc desktopShortcuts
 
 # The place and units of the bar's weather (`vitrail/weather.py`), the cities
 # its popup offers (one JSON array) and how often it refreshes (minutes).

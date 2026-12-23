@@ -48,9 +48,15 @@ PanelWindow {
     property string resourcesUnits: "auto"
     property string netusageUnits: "auto"
     property bool vpnOn: false
+    property string networkKind: "wifi"
+    property var privacySnapshot: ({})
     property var mediaPlayer: null
     property var mediaOptions: ({})
     property var timerEngine: null
+    property bool recording: false
+    property real recordStarted: 0
+    property var downloadsSnapshot: ({})
+    property var notificationRows: []
     property var calendarEvents: []
     property var calendarOptions: ({})
     property string notesText: ""
@@ -72,10 +78,14 @@ PanelWindow {
     property string marketCurrency: "eur"
     property var containersSnapshot: ({})
     property string containersPinned: ""
+    property string shortcutsText: ""
+    property var shortcutIcons: ({})
+    property var availableApps: []
     property var visualiserValues: []
     property bool audioPlaying: false
     property color visualizerAccentTint: "transparent"
     property string userName: ""
+    property string systemAvatarPath: ""
     property var systemModes: []
     property var activeMode: null
     property string activeModeId: ""
@@ -123,6 +133,9 @@ PanelWindow {
     signal calendarOpenAppRequested()
     signal calendarSyncRequested()
     signal photoPathScanRequested(string path)
+    signal shortcutAdded(string kind, string label, string target, string icon)
+    signal shortcutRemoved(string id)
+    signal shortcutMoved(int fromIndex, int toIndex)
 
     // The tab the editor shows ("bar", "desktop", "dock", "panel"); the shell
     // and the smoke fixture drive the real editor through it.
@@ -184,9 +197,15 @@ PanelWindow {
         resourcesUnits: root.resourcesUnits
         netusageUnits: root.netusageUnits
         vpnOn: root.vpnOn
+        networkKind: root.networkKind
+        privacySnapshot: root.privacySnapshot
         mediaPlayer: root.mediaPlayer
         mediaOptions: root.mediaOptions
         timerEngine: root.timerEngine
+        recording: root.recording
+        recordStarted: root.recordStarted
+        downloadsSnapshot: root.downloadsSnapshot
+        notificationRows: root.notificationRows
         calendarEvents: root.calendarEvents
         calendarOptions: root.calendarOptions
         notesText: root.notesText
@@ -208,10 +227,14 @@ PanelWindow {
         marketCurrency: root.marketCurrency
         containersSnapshot: root.containersSnapshot
         containersPinned: root.containersPinned
+        shortcutsText: root.shortcutsText
+        shortcutIcons: root.shortcutIcons
+        availableApps: root.availableApps
         visualiserValues: root.visualiserValues
         audioPlaying: root.audioPlaying
         visualizerAccentTint: root.visualizerAccentTint
         userName: root.userName
+        systemAvatarPath: root.systemAvatarPath
         systemModes: root.systemModes
         activeMode: root.activeMode
         activeModeId: root.activeModeId
@@ -246,6 +269,7 @@ PanelWindow {
         onPickImageFolderRequested: function (widgetId, currentPath) {
             if (photoFolderProc.running)
                 return
+            photoFolderProc.targetKind = "image"
             photoFolderProc.targetWidgetId = widgetId
             photoFolderProc.command = [
                 "python3",
@@ -253,6 +277,39 @@ PanelWindow {
                 "vitrail.files",
                 "pick-folder",
                 root.t("image.inspector.pickFolderTitle"),
+                String(currentPath || "")
+            ]
+            photoFolderProc.running = true
+        }
+        onShortcutAdded: function (kind, label, target, icon) { root.shortcutAdded(kind, label, target, icon) }
+        onShortcutRemoved: function (id) { root.shortcutRemoved(id) }
+        onShortcutMoved: function (fromIndex, toIndex) { root.shortcutMoved(fromIndex, toIndex) }
+        onShortcutPickFolderRequested: function (currentPath) {
+            if (photoFolderProc.running)
+                return
+            photoFolderProc.targetKind = "shortcut"
+            photoFolderProc.targetWidgetId = "shortcuts"
+            photoFolderProc.command = [
+                "python3",
+                "-m",
+                "vitrail.files",
+                "pick-folder",
+                root.t("shortcuts.widget.pickFolderTitle"),
+                String(currentPath || "")
+            ]
+            photoFolderProc.running = true
+        }
+        onPickUnlockAvatarRequested: function (currentPath) {
+            if (photoFolderProc.running)
+                return
+            photoFolderProc.targetKind = "avatar"
+            photoFolderProc.targetWidgetId = "unlock"
+            photoFolderProc.command = [
+                "python3",
+                "-m",
+                "vitrail.files",
+                "pick-image",
+                root.t("lock.field.pickAvatarTitle"),
                 String(currentPath || "")
             ]
             photoFolderProc.running = true
@@ -265,6 +322,7 @@ PanelWindow {
         id: photoFolderProc
 
         property string targetWidgetId: ""
+        property string targetKind: "image"
 
         environment: ({ PYTHONPATH: Quickshell.shellDir + "/.." })
         stdout: StdioCollector {
@@ -275,13 +333,20 @@ PanelWindow {
                     if (parsed && typeof parsed.path === "string")
                         picked = parsed.path
                 } catch (e) {}
-                if (picked !== "" && photoFolderProc.targetWidgetId !== "") {
+                if (picked !== "" && photoFolderProc.targetKind === "shortcut") {
+                    editor.applyPickedShortcutFolder(picked)
+                } else if (picked !== "" && photoFolderProc.targetKind === "avatar") {
+                    editor.applyPickedUnlockAvatar(picked)
+                } else if (picked !== "" && photoFolderProc.targetWidgetId !== "") {
                     editor.applyPickedImageFolder(photoFolderProc.targetWidgetId, picked)
                     root.photoPathScanRequested(picked)
                 }
             }
         }
-        onExited: photoFolderProc.targetWidgetId = ""
+        onExited: {
+            photoFolderProc.targetWidgetId = ""
+            photoFolderProc.targetKind = "image"
+        }
     }
 
     // The installed families, read once per opening; a missing fontconfig

@@ -24,6 +24,7 @@ TestCase {
         id: mockPrefs
 
         property string barActiveOnly: "[]"
+        property string barEdge: "bottom"
         property int brightnessStep: 5
         property int caffeineMinutes: 30
         property int clipboardbarRecent: 5
@@ -58,6 +59,8 @@ TestCase {
         property int resourcesInterval: 2
         property string resourcesUnits: "auto"
         property int timerMinutes: 10
+        property string trayExpandSide: "start"
+        property string trayStyle: "inline"
         property string updatesAurHelper: "auto"
         property int updatesInterval: 60
         property string updatesSources: "official,aur,flatpak"
@@ -188,5 +191,48 @@ TestCase {
         dialog.closed.connect(function () { closed += 1 })
         findChild(dialog, "elementDialogClose").clicked()
         compare(closed, 1)
+    }
+
+    function findCard(dialog) {
+        for (var i = 0; i < dialog.children.length; i++) {
+            var child = dialog.children[i]
+            if (child.maxHeight !== undefined && child.desiredHeight !== undefined)
+                return child
+        }
+        return null
+    }
+
+    function test_dialog_height_adapts_to_content_up_to_max() {
+        var trayDialog = make("tray")
+        verify(findChild(trayDialog, "traySettingsStyleSeg") !== null)
+        verify(findChild(trayDialog, "traySettingsExpandSideSeg") !== null)
+        var trayCard = findCard(trayDialog)
+        verify(trayCard !== null)
+        tryVerify(function () {
+            return Math.abs(trayCard.height - Math.min(trayCard.maxHeight, Math.max(120, trayCard.desiredHeight))) < 1
+        }, 1000)
+        // Width stays fixed at the original responsive formula (960 * 0.55 = 528).
+        compare(trayCard.width, 528)
+        // Few options (tray) stay well below the previous fixed maximum.
+        verify(trayCard.height < trayCard.maxHeight,
+               "tray dialog should shrink to its content, got " + trayCard.height + " vs max " + trayCard.maxHeight)
+
+        // Switching to popup hides the expand-direction row and shrinks further.
+        var expandedHeight = trayCard.height
+        mockPrefs.trayStyle = "popup"
+        tryVerify(function () { return trayCard.height < expandedHeight }, 1000)
+        mockPrefs.trayStyle = "inline"
+
+        // A taller block never exceeds the previous maximum height.
+        var weatherDialog = make("weather")
+        var weatherCard = findCard(weatherDialog)
+        verify(weatherCard !== null)
+        tryVerify(function () {
+            return Math.abs(weatherCard.height - Math.min(weatherCard.maxHeight, Math.max(120, weatherCard.desiredHeight))) < 1
+        }, 1000)
+        compare(weatherCard.width, 528)
+        verify(weatherCard.height <= weatherCard.maxHeight)
+        verify(weatherCard.height > expandedHeight,
+               "weather dialog should be taller than tray dialog")
     }
 }

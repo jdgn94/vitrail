@@ -82,7 +82,6 @@ TestCase {
             selectedEntry: placed[0]
             fonts: ["Inter"]
             clock: ({})
-            lockscreenSyncDesktop: false
             busy: false
         }
     }

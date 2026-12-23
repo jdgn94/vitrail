@@ -104,17 +104,19 @@ function isEdgePlacement(placement) {
     return VISUALIZER_PLACEMENTS.indexOf(placement) > 0
 }
 
+var PLACEMENT_EDGES = {
+    bottom: ["bottom"],
+    top: ["top"],
+    left: ["left"],
+    right: ["right"],
+    topBottom: ["top", "bottom"],
+    leftRight: ["left", "right"],
+    allEdges: ["top", "bottom", "left", "right"]
+}
+
 function edgesForPlacement(placement) {
-    switch (placement) {
-    case "bottom": return ["bottom"]
-    case "top": return ["top"]
-    case "left": return ["left"]
-    case "right": return ["right"]
-    case "topBottom": return ["top", "bottom"]
-    case "leftRight": return ["left", "right"]
-    case "allEdges": return ["top", "bottom", "left", "right"]
-    default: return []
-    }
+    var edges = PLACEMENT_EDGES[placement]
+    return edges ? edges.slice() : []
 }
 
 // Smooth synthetic spectrum for Studio previews when no audio is playing.

@@ -80,6 +80,8 @@ Item {
                                               ? root.positionEntry.osdEdge : ""
     readonly property string edge: root.bar.edge || "left"
     readonly property string trayStyle: root.bar.trayStyle || "inline"
+    readonly property string trayExpandSide: root.bar.trayExpandSide || "start"
+    readonly property bool barIsVertical: root.edge === "left" || root.edge === "right"
     readonly property string style: root.bar.style || ""
     readonly property var styleParts: BarView.barStyleParts(root.style || VitrailStyle.defaults.bar)
     readonly property string screens: root.bar.screens || "primary"
@@ -635,6 +637,28 @@ Item {
                             options: root.options("bar.trayStyle.", ["inline", "popup"], ({}))
                             current: root.trayStyle
                             onSelected: root.prefChanged("trayStyle", key)
+                        }
+                    }
+
+                    VitrailSettingRow {
+                        visible: root.trayStyle === "inline"
+                        icon: root.barIsVertical ? "swap_vert" : "swap_horiz"
+                        label: root.t("bar.trayExpandSide")
+
+                        VitrailSegmented {
+                            objectName: "editorBarTrayExpandSide"
+
+                            options: root.barIsVertical
+                                     ? [
+                                         { key: "start", icon: "arrow_upward", label: root.t("bar.trayExpandSide.up") },
+                                         { key: "end", icon: "arrow_downward", label: root.t("bar.trayExpandSide.down") }
+                                     ]
+                                     : [
+                                         { key: "start", icon: "chevron_left", label: root.t("bar.trayExpandSide.left") },
+                                         { key: "end", icon: "chevron_right", label: root.t("bar.trayExpandSide.right") }
+                                     ]
+                            current: root.trayExpandSide === "end" ? "end" : "start"
+                            onSelected: root.prefChanged("trayExpandSide", key)
                         }
                     }
 

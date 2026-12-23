@@ -77,6 +77,7 @@ python-dbus
 python-gobject
 # GTK 4: the helper that offers a styled copy as text and HTML at once
 # (vitrail/richclip.py; wl-copy offers one type).
+gtk3
 gtk4
 # The file manager "Open folder" and "Open file" use (the desktop's choice is
 # read with xdg-mime; this is the fallback installed with Vitrail)

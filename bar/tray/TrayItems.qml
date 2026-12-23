@@ -22,6 +22,8 @@ GridLayout {
     property bool collapsed: true
     // inline: the icons fold out beside the chevron; popup: a list opens.
     property string style: "inline"
+    // start: icons expand left (horizontal) or up (vertical); end: right / down.
+    property string expandSide: "start"
     property var strings: ({})
 
     signal menuRequested(string kind, Item item)
@@ -38,13 +40,13 @@ GridLayout {
 
     // The icons are out (inline) or the list is open (popup).
     readonly property bool expanded: root.style === "popup" ? root.openKind === "tray" : !root.collapsed
-    // Where the chevron points, folded: where the icons come from (they
-    // precede it in the flow) or, for the popup, where it opens (away from
-    // the bar's edge). Degrees of the right-pointing glyph; expanding turns it
-    // half a revolution.
+    readonly property bool expandAfter: root.expandSide === "end"
+    // Where the chevron points, folded: toward where the icons emerge or, for
+    // the popup, away from the bar's edge. Degrees of the right-pointing glyph;
+    // expanding turns it half a revolution.
     readonly property int heading: root.style === "popup"
         ? ({ top: 90, bottom: 270, left: 0, right: 180 })[root.barEdge]
-        : (root.vertical ? 270 : 180)
+        : (root.vertical ? (root.expandAfter ? 90 : 270) : (root.expandAfter ? 0 : 180))
 
     flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
     rowSpacing: VitrailTokens.gap("xs")
@@ -55,10 +57,16 @@ GridLayout {
         return value === undefined ? key : value
     }
 
-    // The icons, folded into nothing along the bar.
+    // The icons, folded into nothing along the bar. Placed before or after the
+    // chevron depending on `expandSide` (which adapts automatically to bar
+    // orientation: left/right when horizontal, up/down when vertical).
     Item {
+        id: iconsWrap
+
         clip: true
         visible: root.style === "inline"
+        Layout.row: root.vertical ? (root.expandAfter ? 1 : 0) : 0
+        Layout.column: root.vertical ? 0 : (root.expandAfter ? 1 : 0)
         implicitWidth: root.vertical ? icons.implicitWidth : (root.collapsed ? 0 : icons.implicitWidth)
         implicitHeight: root.vertical ? (root.collapsed ? 0 : icons.implicitHeight) : icons.implicitHeight
 
@@ -167,6 +175,8 @@ GridLayout {
         // What the pointer reads: what a click does, and how many apps.
         property string tooltip: root.t(root.expanded ? "tooltip.trayHide" : "tooltip.trayShow").replace("%1", root.visibleCount)
 
+        Layout.row: root.vertical ? (root.expandAfter ? 0 : 1) : 0
+        Layout.column: root.vertical ? 0 : (root.expandAfter ? 0 : 1)
         visible: SystemTray.items.values.length > 0
         variant: "plain"
         tone: "secondary"

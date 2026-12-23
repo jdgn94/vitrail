@@ -16,6 +16,7 @@ DndSettings 1.0 DndSettings.qml
 DownloadsSettings 1.0 DownloadsSettings.qml
 HealthSettings 1.0 HealthSettings.qml
 MarketSettings 1.0 MarketSettings.qml
+MediaSettings 1.0 MediaSettings.qml
 ModesSettings 1.0 ModesSettings.qml
 NetUsageSettings 1.0 NetUsageSettings.qml
 NotesSettings 1.0 NotesSettings.qml
@@ -23,6 +24,7 @@ PeripheralsSettings 1.0 PeripheralsSettings.qml
 PomodoroSettings 1.0 PomodoroSettings.qml
 PrivacySettings 1.0 PrivacySettings.qml
 ResourcesSettings 1.0 ResourcesSettings.qml
+TraySettings 1.0 TraySettings.qml
 UpdatesSettings 1.0 UpdatesSettings.qml
 VolumeSettings 1.0 VolumeSettings.qml
 WeatherSettings 1.0 WeatherSettings.qml

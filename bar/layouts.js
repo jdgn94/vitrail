@@ -109,6 +109,9 @@ var VISUALIZER_MAX_W = 3840
 var VISUALIZER_MIN_H = 36
 var VISUALIZER_MAX_H = 2160
 var VISUALIZER_PLACEMENTS = ["free", "bottom", "top", "left", "right", "topBottom", "leftRight", "allEdges"]
+var OWNER_INFO_ICONS = ["info", "person", "shield_lock", "star"]
+var LOCK_STATUS_ITEMS = ["caps", "layout", "network", "vpn", "mode", "privacy"]
+var LOCK_NOTIF_MODES = ["full", "minimal", "hidden"]
 var VISUALIZER_COLOR_MODES = ["frame", "theme", "gradient"]
 var ANALOG_BACKGROUNDS = ["none", "circle", "filled", "squircle", "cookie", "clover", "flower", "sunny", "gem"]
 var ANALOG_HANDS = ["classic", "material", "needle", "lollipop", "minimal"]
@@ -775,7 +778,7 @@ function cleanOptionalDisplayName(value) {
 }
 
 function hasClockOverrides(entry) {
-    if (entry.id === "media" || entry.id === "notes" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+    if (entry.id === "media" || entry.id === "notes" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "clock"
            || has(entry, "analogBg")
@@ -787,7 +790,7 @@ function hasClockOverrides(entry) {
 }
 
 function hasMediaOverrides(entry) {
-    if (entry.id === "clock" || entry.id === "notes" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+    if (entry.id === "clock" || entry.id === "notes" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "media"
            || has(entry, "sliderStyle")
@@ -803,7 +806,7 @@ function hasMediaOverrides(entry) {
 }
 
 function hasNotesOverrides(entry) {
-    if (entry.id === "clock" || entry.id === "media" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "notes"
            || has(entry, "visibleCount")
@@ -813,7 +816,7 @@ function hasNotesOverrides(entry) {
 }
 
 function hasFocusOverrides(entry) {
-    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes" || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "pomodoro"
            || entry.id === "timer"
@@ -823,7 +826,7 @@ function hasFocusOverrides(entry) {
 
 function hasTogglesOverrides(entry) {
     if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
-            || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "toggles"
            || has(entry, "toggleItems")
@@ -833,7 +836,7 @@ function hasTogglesOverrides(entry) {
 
 function hasCalendarOverrides(entry) {
     if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
-            || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "pomodoro" || entry.id === "timer" || entry.id === "toggles" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "calendar"
            || has(entry, "firstDay")
@@ -844,7 +847,7 @@ function hasCalendarOverrides(entry) {
 function hasModesOverrides(entry) {
     if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
             || entry.id === "pomodoro" || entry.id === "timer"
-            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "modes"
            || has(entry, "showReason")
@@ -854,7 +857,7 @@ function hasModesOverrides(entry) {
 function hasGreetingOverrides(entry) {
     if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
             || entry.id === "pomodoro" || entry.id === "timer"
-            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "greeting"
            || has(entry, "displayName")
@@ -866,7 +869,7 @@ function hasGreetingOverrides(entry) {
 function hasCountdownOverrides(entry) {
     if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
             || entry.id === "pomodoro" || entry.id === "timer"
-            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "worldclock" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "countdown"
            || has(entry, "showHours")
@@ -876,7 +879,7 @@ function hasCountdownOverrides(entry) {
 function hasWorldClockOverrides(entry) {
     if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
             || entry.id === "pomodoro" || entry.id === "timer"
-            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes" || entry.id === "greeting" || entry.id === "countdown" || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "worldclock"
            || has(entry, "showDifference")
@@ -887,7 +890,7 @@ function hasWeatherOverrides(entry) {
     if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
             || entry.id === "pomodoro" || entry.id === "timer"
             || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
-            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock" || entry.id === "resources" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "weather"
            || has(entry, "adaptiveBackdrop")
@@ -899,7 +902,7 @@ function hasResourcesOverrides(entry) {
             || entry.id === "pomodoro" || entry.id === "timer"
             || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
-            || entry.id === "weather" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "weather" || entry.id === "devices" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "resources"
            || has(entry, "resourceMetrics")
@@ -911,7 +914,7 @@ function hasDevicesOverrides(entry) {
             || entry.id === "pomodoro" || entry.id === "timer"
             || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
-            || entry.id === "weather" || entry.id === "resources" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "health" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "devices"
            || has(entry, "showMain")
@@ -923,7 +926,7 @@ function hasHealthOverrides(entry) {
             || entry.id === "pomodoro" || entry.id === "timer"
             || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
-            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices" || entry.id === "netusage" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "health"
            || has(entry, "showUpdates")
@@ -937,7 +940,7 @@ function hasNetUsageOverrides(entry) {
             || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
             || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
-            || entry.id === "health" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "health" || entry.id === "disks" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "netusage"
            || has(entry, "showInterface")
@@ -951,7 +954,7 @@ function hasDisksOverrides(entry) {
             || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
             || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
-            || entry.id === "health" || entry.id === "netusage" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "health" || entry.id === "netusage" || entry.id === "market" || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "disks"
            || has(entry, "showRoot")
@@ -966,7 +969,7 @@ function hasMarketOverrides(entry) {
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
             || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
             || entry.id === "health" || entry.id === "netusage" || entry.id === "disks"
-            || entry.id === "containers" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "containers" || isImageId(entry.id) || entry.id === "shortcuts" || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "market"
            || has(entry, "showSparkline")
@@ -980,11 +983,26 @@ function hasContainersOverrides(entry) {
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
             || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
             || entry.id === "health" || entry.id === "netusage" || entry.id === "disks"
-            || entry.id === "market" || isImageId(entry.id) || entry.id === "visualizer")
+            || entry.id === "market" || entry.id === "shortcuts"
+            || isImageId(entry.id) || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return entry.id === "containers"
            || has(entry, "runningOnly")
            || has(entry, "showActions")
+}
+
+function hasShortcutsOverrides(entry) {
+    if (entry.id === "clock" || entry.id === "media" || entry.id === "notes"
+            || entry.id === "pomodoro" || entry.id === "timer"
+            || entry.id === "toggles" || entry.id === "calendar" || entry.id === "modes"
+            || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
+            || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
+            || entry.id === "health" || entry.id === "netusage" || entry.id === "disks"
+            || entry.id === "market" || entry.id === "containers"
+            || isImageId(entry.id) || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
+        return false
+    return entry.id === "shortcuts"
+           || has(entry, "showTitle")
 }
 
 function hasImageOverrides(entry) {
@@ -994,13 +1012,42 @@ function hasImageOverrides(entry) {
             || entry.id === "greeting" || entry.id === "countdown" || entry.id === "worldclock"
             || entry.id === "weather" || entry.id === "resources" || entry.id === "devices"
             || entry.id === "health" || entry.id === "netusage" || entry.id === "disks"
-            || entry.id === "market" || entry.id === "containers" || entry.id === "visualizer")
+            || entry.id === "market" || entry.id === "containers" || entry.id === "shortcuts"
+            || entry.id === "ownerInfo" || entry.id === "charging" || entry.id === "lockStatus" || entry.id === "glance" || entry.id === "liveActivity" || entry.id === "lockNotifications" || entry.id === "unlock" || entry.id === "visualizer")
         return false
     return isImageId(entry.id)
            || has(entry, "photoPath")
            || has(entry, "fitMode")
            || has(entry, "rotationSeconds")
            || has(entry, "caption")
+}
+
+function hasOwnerInfoOverrides(entry) {
+    return entry.id === "ownerInfo"
+}
+
+function hasChargingOverrides(entry) {
+    return entry.id === "charging"
+}
+
+function hasLockStatusOverrides(entry) {
+    return entry.id === "lockStatus"
+}
+
+function hasGlanceOverrides(entry) {
+    return entry.id === "glance"
+}
+
+function hasLiveActivityOverrides(entry) {
+    return entry.id === "liveActivity"
+}
+
+function hasLockNotificationsOverrides(entry) {
+    return entry.id === "lockNotifications"
+}
+
+function hasUnlockOverrides(entry) {
+    return entry.id === "unlock"
 }
 
 function hasVisualizerOverrides(entry) {
@@ -1139,12 +1186,66 @@ function applyContainersOverrides(target, source) {
     target.showActions = cleanOptionalBool(source.showActions)
 }
 
+function applyShortcutsOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.columns = cleanOptionalInt(source.columns, 2, 4)
+    target.showLabels = cleanOptionalBool(source.showLabels)
+    target.showTitle = cleanOptionalBool(source.showTitle)
+}
+
 function applyImageOverrides(target, source) {
     target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
     target.photoPath = typeof source.photoPath === "string" ? source.photoPath.trim().slice(0, 512) : ""
     target.fitMode = cleanOptionalEnum(source.fitMode, IMAGE_FIT_MODES)
     target.rotationSeconds = cleanOptionalInt(source.rotationSeconds, 0, 86400)
     target.caption = typeof source.caption === "string" ? source.caption.trim().slice(0, 80) : ""
+}
+
+function applyOwnerInfoOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.ownerText = typeof source.ownerText === "string" ? source.ownerText.trim().slice(0, 140) : ""
+    target.ownerIcon = cleanOptionalEnum(source.ownerIcon, OWNER_INFO_ICONS)
+}
+
+function applyChargingOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.onlyWhenCharging = cleanOptionalBool(source.onlyWhenCharging)
+    target.showEta = cleanOptionalBool(source.showEta)
+}
+
+function applyLockStatusOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.statusItems = cleanOptionalStringList(source.statusItems, LOCK_STATUS_ITEMS)
+    target.showInactive = cleanOptionalBool(source.showInactive)
+}
+
+function applyGlanceOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showDate = cleanOptionalBool(source.showDate)
+    target.showWeather = cleanOptionalBool(source.showWeather)
+    target.showEvent = cleanOptionalBool(source.showEvent)
+}
+
+function applyLiveActivityOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.showRecording = cleanOptionalBool(source.showRecording)
+    target.showTimers = cleanOptionalBool(source.showTimers)
+    target.showDownloads = cleanOptionalBool(source.showDownloads)
+}
+
+function applyLockNotificationsOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
+    target.contentMode = cleanOptionalEnum(source.contentMode, LOCK_NOTIF_MODES)
+    target.importantMode = cleanOptionalEnum(source.importantMode, LOCK_NOTIF_MODES)
+    target.onlyImportant = cleanOptionalBool(source.onlyImportant)
+    target.groupByApp = cleanOptionalBool(source.groupByApp)
+    target.maxItems = cleanOptionalInt(source.maxItems, 1, 8)
+    target.showBody = cleanOptionalBool(source.showBody)
+    target.showDismiss = cleanOptionalBool(source.showDismiss)
+}
+
+function applyUnlockOverrides(target, source) {
+    target.bgOpacity = cleanOptionalUnit(source.bgOpacity)
 }
 
 function applyVisualizerOverrides(target, source) {
@@ -1210,6 +1311,22 @@ function cleanDesktopWidget(entry, surface) {
         applyMarketOverrides(out, value)
     if (hasContainersOverrides(value))
         applyContainersOverrides(out, value)
+    if (hasShortcutsOverrides(value))
+        applyShortcutsOverrides(out, value)
+    if (hasOwnerInfoOverrides(value))
+        applyOwnerInfoOverrides(out, value)
+    if (hasChargingOverrides(value))
+        applyChargingOverrides(out, value)
+    if (hasLockStatusOverrides(value))
+        applyLockStatusOverrides(out, value)
+    if (hasGlanceOverrides(value))
+        applyGlanceOverrides(out, value)
+    if (hasLiveActivityOverrides(value))
+        applyLiveActivityOverrides(out, value)
+    if (hasLockNotificationsOverrides(value))
+        applyLockNotificationsOverrides(out, value)
+    if (hasUnlockOverrides(value))
+        applyUnlockOverrides(out, value)
     if (hasImageOverrides(value))
         applyImageOverrides(out, value)
     if (hasVisualizerOverrides(value))
@@ -1297,6 +1414,22 @@ function copyDesktopWidgets(list) {
             applyMarketOverrides(copy, widget)
         if (hasContainersOverrides(widget))
             applyContainersOverrides(copy, widget)
+        if (hasShortcutsOverrides(widget))
+            applyShortcutsOverrides(copy, widget)
+        if (hasOwnerInfoOverrides(widget))
+            applyOwnerInfoOverrides(copy, widget)
+        if (hasChargingOverrides(widget))
+            applyChargingOverrides(copy, widget)
+        if (hasLockStatusOverrides(widget))
+            applyLockStatusOverrides(copy, widget)
+        if (hasGlanceOverrides(widget))
+            applyGlanceOverrides(copy, widget)
+        if (hasLiveActivityOverrides(widget))
+            applyLiveActivityOverrides(copy, widget)
+        if (hasLockNotificationsOverrides(widget))
+            applyLockNotificationsOverrides(copy, widget)
+        if (hasUnlockOverrides(widget))
+            applyUnlockOverrides(copy, widget)
         if (hasImageOverrides(widget))
             applyImageOverrides(copy, widget)
         if (hasVisualizerOverrides(widget))
@@ -1558,7 +1691,24 @@ function desktopAdd(widgets, id, x, y, surface) {
     return out
 }
 
-function desktopRemove(widgets, id) {
+function defaultUnlockWidget() {
+    return {
+        id: "unlock",
+        x: 0.40,
+        y: 0.34,
+        size: "md",
+        scale: 1,
+        style: "",
+        font: "",
+        weight: "",
+        italic: false
+    }
+}
+
+function desktopRemove(widgets, id, surface) {
+    var meta = find(id, surface || "lockscreen")
+    if (meta && meta.locked === true)
+        return copyDesktopWidgets(widgets)
     var out = []
     var list = copyDesktopWidgets(widgets)
     for (var i = 0; i < list.length; i++) {
@@ -1816,6 +1966,82 @@ function desktopConfigure(widgets, id, values, surface) {
                 out[i].runningOnly = cleanOptionalBool(patch.runningOnly)
             if (has(patch, "showActions"))
                 out[i].showActions = cleanOptionalBool(patch.showActions)
+        }
+        if (widget.id === "shortcuts") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "columns"))
+                out[i].columns = cleanOptionalInt(patch.columns, 2, 4)
+            if (has(patch, "showLabels"))
+                out[i].showLabels = cleanOptionalBool(patch.showLabels)
+            if (has(patch, "showTitle"))
+                out[i].showTitle = cleanOptionalBool(patch.showTitle)
+        }
+        if (widget.id === "ownerInfo") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "ownerText"))
+                out[i].ownerText = typeof patch.ownerText === "string" ? patch.ownerText.trim().slice(0, 140) : ""
+            if (has(patch, "ownerIcon"))
+                out[i].ownerIcon = cleanOptionalEnum(patch.ownerIcon, OWNER_INFO_ICONS)
+        }
+        if (widget.id === "charging") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "onlyWhenCharging"))
+                out[i].onlyWhenCharging = cleanOptionalBool(patch.onlyWhenCharging)
+            if (has(patch, "showEta"))
+                out[i].showEta = cleanOptionalBool(patch.showEta)
+        }
+        if (widget.id === "lockStatus") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "statusItems"))
+                out[i].statusItems = cleanOptionalStringList(patch.statusItems, LOCK_STATUS_ITEMS)
+            if (has(patch, "showInactive"))
+                out[i].showInactive = cleanOptionalBool(patch.showInactive)
+        }
+        if (widget.id === "glance") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showDate"))
+                out[i].showDate = cleanOptionalBool(patch.showDate)
+            if (has(patch, "showWeather"))
+                out[i].showWeather = cleanOptionalBool(patch.showWeather)
+            if (has(patch, "showEvent"))
+                out[i].showEvent = cleanOptionalBool(patch.showEvent)
+        }
+        if (widget.id === "liveActivity") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "showRecording"))
+                out[i].showRecording = cleanOptionalBool(patch.showRecording)
+            if (has(patch, "showTimers"))
+                out[i].showTimers = cleanOptionalBool(patch.showTimers)
+            if (has(patch, "showDownloads"))
+                out[i].showDownloads = cleanOptionalBool(patch.showDownloads)
+        }
+        if (widget.id === "lockNotifications") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
+            if (has(patch, "contentMode"))
+                out[i].contentMode = cleanOptionalEnum(patch.contentMode, LOCK_NOTIF_MODES)
+            if (has(patch, "importantMode"))
+                out[i].importantMode = cleanOptionalEnum(patch.importantMode, LOCK_NOTIF_MODES)
+            if (has(patch, "onlyImportant"))
+                out[i].onlyImportant = cleanOptionalBool(patch.onlyImportant)
+            if (has(patch, "groupByApp"))
+                out[i].groupByApp = cleanOptionalBool(patch.groupByApp)
+            if (has(patch, "maxItems"))
+                out[i].maxItems = cleanOptionalInt(patch.maxItems, 1, 8)
+            if (has(patch, "showBody"))
+                out[i].showBody = cleanOptionalBool(patch.showBody)
+            if (has(patch, "showDismiss"))
+                out[i].showDismiss = cleanOptionalBool(patch.showDismiss)
+        }
+        if (widget.id === "unlock") {
+            if (has(patch, "bgOpacity"))
+                out[i].bgOpacity = cleanOptionalUnit(patch.bgOpacity)
         }
         if (isImageId(out[i].id)) {
             if (has(patch, "bgOpacity"))

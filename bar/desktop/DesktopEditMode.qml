@@ -9,6 +9,8 @@ import "../kit/composed"
 import "../kit/clock.js" as Clock
 import "../kit/presets.js" as Presets
 import "../layouts.js" as Layouts
+import "../lock"
+import "../lock/lock.js" as Lock
 import "../barview.js" as BarView
 import "../elements/registry.js" as ElementsRegistry
 import "../widgets.js" as Registry
@@ -61,7 +63,13 @@ Item {
     property string resourcesUnits: "auto"
     property string netusageUnits: "auto"
     property bool vpnOn: false
+    property string networkKind: "wifi"
+    property var privacySnapshot: ({})
     property var timerEngine: null
+    property bool recording: false
+    property real recordStarted: 0
+    property var downloadsSnapshot: ({})
+    property var notificationRows: []
     property var calendarEvents: []
     property var calendarOptions: ({})
     property string notesText: ""
@@ -83,10 +91,14 @@ Item {
     property string marketCurrency: "eur"
     property var containersSnapshot: ({})
     property string containersPinned: ""
+    property string shortcutsText: ""
+    property var shortcutIcons: ({})
+    property var availableApps: []
     property var visualiserValues: []
     property bool audioPlaying: false
     property color visualizerAccentTint: "transparent"
     property string userName: ""
+    property string systemAvatarPath: ""
     property var systemModes: []
     property var activeMode: null
     property string activeModeId: ""
@@ -183,6 +195,7 @@ Item {
             barOpacity: "opacity",
             barScreens: "screens",
             trayStyle: "trayStyle",
+            trayExpandSide: "trayExpandSide",
             barBatteryChip: "batteryChip",
             barBluetoothChip: "bluetoothChip",
             barKeyboard: "keyboard",
@@ -344,16 +357,30 @@ Item {
     signal lockscreenWallpaperPicked(string path)
     signal presetApplied(var values)
     signal pickImageFolderRequested(string widgetId, string currentPath)
+    signal pickUnlockAvatarRequested(string currentPath)
+    signal shortcutAdded(string kind, string label, string target, string icon)
+    signal shortcutRemoved(string id)
+    signal shortcutMoved(int fromIndex, int toIndex)
+    signal shortcutPickFolderRequested(string currentPath)
 
     readonly property string activeSurface: root.surface === "lockscreen" || root.surface === "aod" || root.surface === "screensaver"
                                           ? root.surface : "desktop"
     readonly property string activeScreenMonitor: root.screenMonitor !== "" ? root.screenMonitor : root.monitor
-    readonly property bool lockscreenSyncDesktop: root.boolPref("lockscreenSyncDesktop", false)
     readonly property bool lockscreenSyncMonitors: root.boolPref("lockscreenSyncMonitors", true)
     readonly property bool lockscreenSyncWallpaper: root.boolPref("lockscreenSyncWallpaper", true)
     readonly property bool lockscreenPrivacy: root.boolPref("lockscreenPrivacy", false)
     readonly property real lockscreenBlur: root.numPref("lockscreenBlur", VitrailTokens.ranges.lockscreenBlur.value)
     readonly property real lockscreenDim: root.numPref("lockscreenDim", VitrailTokens.ranges.lockscreenDim.value)
+    readonly property string lockscreenFieldStyle: String(root.prefValue("lockscreenFieldStyle", "outline"))
+    readonly property string lockscreenFieldMask: String(root.prefValue("lockscreenFieldMask", "shapes"))
+    readonly property string lockscreenCardStyle: String(root.prefValue("lockscreenCardStyle", "glass"))
+    readonly property real lockscreenCardOpacity: root.numPref("lockscreenCardOpacity", 1.0)
+    readonly property string lockscreenFieldPlaceholder: String(root.prefValue("lockscreenFieldPlaceholder", ""))
+    readonly property bool lockscreenShowUser: root.boolPref("lockscreenShowUser", true)
+    readonly property string lockscreenAvatarPath: String(root.prefValue("lockscreenAvatarPath", ""))
+    readonly property string lockscreenAvatarShape: Lock.normalizeAvatarShape(root.prefValue("lockscreenAvatarShape", "circle"))
+    readonly property string lockscreenAvatarSize: Lock.normalizeAvatarSize(root.prefValue("lockscreenAvatarSize", "md"))
+    readonly property string lockscreenAvatarLayout: Lock.normalizeAvatarLayout(root.prefValue("lockscreenAvatarLayout", "top"))
     readonly property bool aodSyncMonitors: root.boolPref("aodSyncMonitors", true)
     readonly property bool aodPrivacy: root.boolPref("aodPrivacy", true)
     readonly property real aodBrightness: root.numPref("aodBrightness", VitrailTokens.ranges.aodBrightness.value)
@@ -372,7 +399,6 @@ Item {
                                                : (root.activeSurface === "screensaver"
                                                   ? root.screensaverScope === "all"
                                                   : root.sync))
-    readonly property bool lockscreenMirrored: root.activeSurface === "lockscreen" && root.lockscreenSyncDesktop
     readonly property string activeSurfaceText: root.activeSurface === "lockscreen"
                                               ? root.lockscreenText
                                               : (root.activeSurface === "aod" ? root.aodText : root.desktopText)
@@ -388,8 +414,8 @@ Item {
                                                              root.activeSurface, root.activeSurfaceSync))
     readonly property var placed: root.activeSurface === "screensaver"
                                   ? []
-                                  : (root.lockscreenMirrored
-                                     ? Layouts.copyDesktopToLockscreen(root.desktopText, root.monitor, root.sync)
+                                  : (root.activeSurface === "lockscreen"
+                                     ? Lock.ensureUnlockWidget(root.document.widgets)
                                      : root.document.widgets)
     readonly property var selectedEntry: root.entry(root.selection)
     readonly property var availableDesktopWidgets: Registry.on(root.activeSurface)
@@ -437,6 +463,7 @@ Item {
         opacity: root.pendingPrefs["barOpacity"] !== undefined ? root.pendingPrefs["barOpacity"] : (root.bar && root.bar.opacity !== undefined ? root.bar.opacity : root.barOpacity),
         screens: root.pendingPrefs["barScreens"] !== undefined ? root.pendingPrefs["barScreens"] : (root.bar && root.bar.screens) || "primary",
         trayStyle: root.pendingPrefs["trayStyle"] !== undefined ? root.pendingPrefs["trayStyle"] : (root.bar && root.bar.trayStyle) || "inline",
+        trayExpandSide: root.pendingPrefs["trayExpandSide"] !== undefined ? root.pendingPrefs["trayExpandSide"] : (root.bar && root.bar.trayExpandSide) || "start",
         batteryChip: root.pendingPrefs["barBatteryChip"] !== undefined ? root.pendingPrefs["barBatteryChip"] : (!root.bar || root.bar.batteryChip !== false),
         bluetoothChip: root.pendingPrefs["barBluetoothChip"] !== undefined ? root.pendingPrefs["barBluetoothChip"] : (!root.bar || root.bar.bluetoothChip !== false),
         keyboard: root.pendingPrefs["barKeyboard"] !== undefined ? root.pendingPrefs["barKeyboard"] : (!root.bar || root.bar.keyboard !== false),
@@ -782,7 +809,7 @@ Item {
     }
 
     function commit(widgets, skipHistory) {
-        if (root.busy || root.lockscreenMirrored)
+        if (root.busy)
             return
         var target = root.activeSurface
         var sourceText = root.activeSurfaceText
@@ -864,8 +891,6 @@ Item {
     function copyDesktopToLockscreen() {
         if (root.busy || root.activeSurface !== "lockscreen")
             return
-        if (root.lockscreenSyncDesktop)
-            root.choosePref("lockscreenSyncDesktop", false)
         var copied = Layouts.copyDesktopToLockscreen(root.desktopText, root.monitor, root.sync)
         var before = root.placed
         var text = Layouts.write(root.lockscreenText, root.monitor, { widgets: copied },
@@ -878,8 +903,14 @@ Item {
     }
 
     function clearAllWidgets() {
-        if (root.busy || root.lockscreenMirrored || root.placed.length === 0)
+        if (root.busy || root.placed.length === 0)
             return
+        if (root.activeSurface === "lockscreen") {
+            var kept = Lock.ensureUnlockWidget([])
+            root.selection = "unlock"
+            root.commit(kept)
+            return
+        }
         root.selection = ""
         root.commit([])
     }
@@ -955,7 +986,7 @@ Item {
     }
 
     function addWidget(id) {
-        if (root.busy || root.lockscreenMirrored)
+        if (root.busy)
             return
         if (!Registry.isImage(id) && root.entry(id) !== null) {
             root.selection = id
@@ -977,7 +1008,7 @@ Item {
     }
 
     function chooseVariant(id, style) {
-        if (root.busy || root.lockscreenMirrored)
+        if (root.busy)
             return
         var count = root.placed.length
         var widgets = Layouts.desktopAdd(root.placed, id, 0.5, 0.35 + Math.min(0.4, count * 0.07),
@@ -988,6 +1019,8 @@ Item {
         root.commit(widgets)
         if (id === "media" && style && style !== "")
             root.choosePref("mediaStyle", style)
+        if (id === "unlock" && style && style !== "")
+            root.choosePref("lockscreenCardStyle", style)
     }
 
     function applyPickedImageFolder(widgetId, folderPath) {
@@ -997,6 +1030,29 @@ Item {
         if (path === "")
             return
         root.setClockOption(widgetId, { photoPath: path })
+    }
+
+    function applyPickedUnlockAvatar(avatarPath) {
+        if (avatarPath === undefined || avatarPath === null)
+            return
+        var path = String(avatarPath).trim()
+        if (path === "")
+            return
+        root.choosePref("lockscreenAvatarPath", path)
+    }
+
+    function applyPickedShortcutFolder(folderPath) {
+        if (folderPath === undefined || folderPath === null)
+            return
+        var path = String(folderPath).trim()
+        if (path === "")
+            return
+        widgetsDrawer.shortcutDraftKind = "folder"
+        widgetsDrawer.shortcutDraftTarget = path
+        if (String(widgetsDrawer.shortcutDraftLabel || "").trim() === "") {
+            var leaf = path.replace(/\/+$/, "").split("/").pop() || path
+            widgetsDrawer.shortcutDraftLabel = leaf
+        }
     }
 
     // --- the canvas ----------------------------------------------------------
@@ -1039,7 +1095,9 @@ Item {
     }
 
     function removeWidget(id) {
-        root.commit(Layouts.desktopRemove(root.placed, id))
+        if (id === "unlock" && root.activeSurface === "lockscreen")
+            return
+        root.commit(Layouts.desktopRemove(root.placed, id, root.activeSurface))
         if (root.selection === id)
             root.selection = ""
     }
@@ -1108,6 +1166,8 @@ Item {
         root.commit(Layouts.desktopConfigure(root.placed, id, { style: style }, root.activeSurface))
         if (id === "media" && style && style !== "")
             root.choosePref("mediaStyle", style)
+        if (id === "unlock" && style && style !== "")
+            root.choosePref("lockscreenCardStyle", style)
     }
 
     function setFont(id, font) {
@@ -1796,34 +1856,6 @@ Item {
                             }
                         }
 
-                        Rectangle {
-                            visible: root.lockscreenMirrored
-                            height: 24
-                            width: lockMirrorRow.implicitWidth + 2 * VitrailTokens.gap("sm")
-                            radius: height / 2
-                            color: VitrailTokens.solid("primary", 0.22)
-                            border.width: 1
-                            border.color: VitrailTokens.solid("primary", 0.45)
-
-                            Row {
-                                id: lockMirrorRow
-                                anchors.centerIn: parent
-                                spacing: 4
-
-                                VitrailIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    icon: "sync"
-                                    pixelSize: 13
-                                    tone: "primary"
-                                }
-
-                                VitrailText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    variant: "label"
-                                    text: root.t("desktop.edit.lockscreen.syncDesktop")
-                                }
-                            }
-                        }
                     }
 
                     Rectangle {
@@ -2040,6 +2072,15 @@ Item {
                             readonly property bool liveDisks: placedCard.modelData.id === "disks"
                             readonly property bool liveMarket: placedCard.modelData.id === "market"
                             readonly property bool liveContainers: placedCard.modelData.id === "containers"
+                            readonly property bool liveShortcuts: placedCard.modelData.id === "shortcuts"
+                            readonly property bool liveOwnerInfo: placedCard.modelData.id === "ownerInfo"
+                            readonly property bool liveCharging: placedCard.modelData.id === "charging"
+                            readonly property bool liveLockStatus: placedCard.modelData.id === "lockStatus"
+                            readonly property bool liveGlance: placedCard.modelData.id === "glance"
+                            readonly property bool liveLiveActivity: placedCard.modelData.id === "liveActivity"
+                            readonly property bool liveLockNotifications: placedCard.modelData.id === "lockNotifications"
+                            readonly property bool liveUnlock: placedCard.modelData.id === "unlock"
+                            readonly property bool isLockedWidget: placedCard.modelData.id === "unlock"
                             readonly property bool liveImage: Registry.isImage(placedCard.modelData.id)
                             readonly property bool liveVisualizer: placedCard.modelData.id === "visualizer"
                             readonly property bool visualizerEdgeMode: placedCard.liveVisualizer
@@ -2069,6 +2110,9 @@ Item {
                                                                    || placedCard.liveDisks
                                                                    || placedCard.liveMarket
                                                                    || placedCard.liveContainers
+                                                                   || placedCard.liveShortcuts
+                                                                   || placedCard.liveOwnerInfo
+                                                                   || placedCard.liveUnlock
                                                                    || (placedCard.liveImage && !placedCard.privacyMasked)
                                                                    || placedCard.liveVisualizer
                             readonly property bool selected: root.selection === placedCard.modelData.id
@@ -2351,6 +2395,118 @@ Item {
                                 }
                                 return desktopFrame.desktopScale * placedCard.effectiveScale
                             }
+                            readonly property real shortcutsPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, shortcutsPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, shortcutsPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real ownerInfoPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, ownerInfoPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, ownerInfoPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real chargingPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, chargingPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, chargingPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real lockStatusPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, lockStatusPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, lockStatusPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real glancePreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, glancePreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, glancePreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real liveActivityPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, liveActivityPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, liveActivityPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real lockNotificationsPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, lockNotificationsPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, lockNotificationsPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
+                            readonly property real unlockPreviewScale: {
+                                if (placedCard.hasCustomW || placedCard.hasCustomH) {
+                                    var fitW = placedCard.hasCustomW
+                                               ? Math.max(24, placedCard.targetCustomW)
+                                                 / Math.max(1, unlockPreview.implicitWidth)
+                                               : Infinity
+                                    var fitH = placedCard.hasCustomH
+                                               ? Math.max(24, placedCard.targetCustomH)
+                                                 / Math.max(1, unlockPreview.implicitHeight)
+                                               : Infinity
+                                    return Math.max(0.15, Math.min(fitW, fitH))
+                                }
+                                return desktopFrame.desktopScale * placedCard.effectiveScale
+                            }
                             readonly property real imagePreviewScale: {
                                 if (placedCard.hasCustomW || placedCard.hasCustomH) {
                                     var fitW = placedCard.hasCustomW
@@ -2451,16 +2607,40 @@ Item {
                                                                                       : (placedCard.liveContainers
                                                                                          ? Math.min(desktopFrame.width,
                                                                                                     Math.max(48, Math.ceil(containersPreview.implicitWidth * placedCard.containersPreviewScale)))
-                                                                                         : (placedCard.liveImage && !placedCard.privacyMasked
+                                                                                         : (placedCard.liveShortcuts
                                                                                             ? Math.min(desktopFrame.width,
-                                                                                                       Math.max(48, Math.ceil(imagePreview.implicitWidth * placedCard.imagePreviewScale)))
-                                                                                            : (placedCard.liveVisualizer
+                                                                                                       Math.max(48, Math.ceil(shortcutsPreview.implicitWidth * placedCard.shortcutsPreviewScale)))
+                                                                                            : (placedCard.liveOwnerInfo
                                                                                                ? Math.min(desktopFrame.width,
-                                                                                                          Math.max(48, Math.ceil(visualizerPreview.implicitWidth * desktopFrame.desktopScale * placedCard.effectiveScale)))
-                                                                                               : Math.min(desktopFrame.width,
-                                                                                                          Math.max(48, Math.round(placedCard.baseWidth
-                                                                                                                                  * placedCard.effectiveScale
-                                                                                                                                  * desktopFrame.desktopScale))))))))))))))))))))))))
+                                                                                                          Math.max(48, Math.ceil(ownerInfoPreview.implicitWidth * placedCard.ownerInfoPreviewScale)))
+                                                                                               : (placedCard.liveCharging
+                                                                                                  ? Math.min(desktopFrame.width,
+                                                                                                             Math.max(48, Math.ceil(chargingPreview.implicitWidth * placedCard.chargingPreviewScale)))
+                                                                                                  : (placedCard.liveLockStatus
+                                                                                                     ? Math.min(desktopFrame.width,
+                                                                                                                Math.max(48, Math.ceil(lockStatusPreview.implicitWidth * placedCard.lockStatusPreviewScale)))
+                                                                                                     : (placedCard.liveGlance
+                                                                                                        ? Math.min(desktopFrame.width,
+                                                                                                                   Math.max(64, Math.ceil(glancePreview.implicitWidth * placedCard.glancePreviewScale)))
+                                                                                                        : (placedCard.liveLiveActivity
+                                                                                                           ? Math.min(desktopFrame.width,
+                                                                                                                      Math.max(64, Math.ceil(liveActivityPreview.implicitWidth * placedCard.liveActivityPreviewScale)))
+                                                                                                           : (placedCard.liveLockNotifications
+                                                                                                              ? Math.min(desktopFrame.width,
+                                                                                                                         Math.max(64, Math.ceil(lockNotificationsPreview.implicitWidth * placedCard.lockNotificationsPreviewScale)))
+                                                                                                              : (placedCard.liveUnlock
+                                                                                                                 ? Math.min(desktopFrame.width,
+                                                                                                                            Math.max(64, Math.ceil(unlockPreview.implicitWidth * placedCard.unlockPreviewScale)))
+                                                                                                                 : (placedCard.liveImage && !placedCard.privacyMasked
+                                                                                                                    ? Math.min(desktopFrame.width,
+                                                                                                                               Math.max(48, Math.ceil(imagePreview.implicitWidth * placedCard.imagePreviewScale)))
+                                                                                                                    : (placedCard.liveVisualizer
+                                                                                                                       ? Math.min(desktopFrame.width,
+                                                                                                                                  Math.max(48, Math.ceil(visualizerPreview.implicitWidth * desktopFrame.desktopScale * placedCard.effectiveScale)))
+                                                                                                                       : Math.min(desktopFrame.width,
+                                                                                                                                  Math.max(48, Math.round(placedCard.baseWidth
+                                                                                                                                                          * placedCard.effectiveScale
+                                                                                                                                                          * desktopFrame.desktopScale))))))))))))))))))))))))))))))))
                             height: placedCard.visualizerEdgeMode
                                     ? Math.max(1, desktopFrame.height - 2)
                                     : (placedCard.hasCustomH
@@ -2502,13 +2682,29 @@ Item {
                                                                                        ? Math.max(40, Math.ceil(marketPreview.implicitHeight * placedCard.marketPreviewScale))
                                                                                        : (placedCard.liveContainers
                                                                                           ? Math.max(40, Math.ceil(containersPreview.implicitHeight * placedCard.containersPreviewScale))
-                                                                                          : (placedCard.liveImage && !placedCard.privacyMasked
-                                                                                             ? Math.max(40, Math.ceil(imagePreview.implicitHeight * placedCard.imagePreviewScale))
-                                                                                             : (placedCard.liveVisualizer
-                                                                                                ? Math.max(40, Math.ceil(visualizerPreview.implicitHeight * desktopFrame.desktopScale * placedCard.effectiveScale))
-                                                                                                : Math.max(40, Math.round(VitrailTokens.desktopEdit.cardMd
-                                                                                                                          * placedCard.effectiveScale
-                                                                                                                          * desktopFrame.desktopScale)))))))))))))))))))))))
+                                                                                          : (placedCard.liveShortcuts
+                                                                                             ? Math.max(40, Math.ceil(shortcutsPreview.implicitHeight * placedCard.shortcutsPreviewScale))
+                                                                                             : (placedCard.liveOwnerInfo
+                                                                                                ? Math.max(28, Math.ceil(ownerInfoPreview.implicitHeight * placedCard.ownerInfoPreviewScale))
+                                                                                                : (placedCard.liveCharging
+                                                                                                   ? Math.max(28, Math.ceil(chargingPreview.implicitHeight * placedCard.chargingPreviewScale))
+                                                                                                   : (placedCard.liveLockStatus
+                                                                                                      ? Math.max(28, Math.ceil(lockStatusPreview.implicitHeight * placedCard.lockStatusPreviewScale))
+                                                                                                      : (placedCard.liveGlance
+                                                                                                         ? Math.max(28, Math.ceil(glancePreview.implicitHeight * placedCard.glancePreviewScale))
+                                                                                                         : (placedCard.liveLiveActivity
+                                                                                                            ? Math.max(28, Math.ceil(liveActivityPreview.implicitHeight * placedCard.liveActivityPreviewScale))
+                                                                                                            : (placedCard.liveLockNotifications
+                                                                                                               ? Math.max(28, Math.ceil(lockNotificationsPreview.implicitHeight * placedCard.lockNotificationsPreviewScale))
+                                                                                                               : (placedCard.liveUnlock
+                                                                                                                  ? Math.max(40, Math.ceil(unlockPreview.implicitHeight * placedCard.unlockPreviewScale))
+                                                                                                                  : (placedCard.liveImage && !placedCard.privacyMasked
+                                                                                                                     ? Math.max(40, Math.ceil(imagePreview.implicitHeight * placedCard.imagePreviewScale))
+                                                                                                                     : (placedCard.liveVisualizer
+                                                                                                                        ? Math.max(40, Math.ceil(visualizerPreview.implicitHeight * desktopFrame.desktopScale * placedCard.effectiveScale))
+                                                                                                                        : Math.max(40, Math.round(VitrailTokens.desktopEdit.cardMd
+                                                                                                                                                  * placedCard.effectiveScale
+                                                                                                                                                  * desktopFrame.desktopScale)))))))))))))))))))))))))))))))
 
                             Binding on x {
                                 when: !grab.active && !placedCard.resizingFree
@@ -3187,6 +3383,335 @@ Item {
                                 italic: placedCard.modelData.italic === true
                             }
 
+                            DesktopShortcuts {
+                                id: shortcutsPreview
+
+                                objectName: placedCard.liveShortcuts ? "desktopEditShortcutsPreview" : ""
+                                visible: placedCard.liveShortcuts
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.shortcutsPreviewScale
+                                previewSample: true
+                                interactive: false
+                                shortcutsText: root.shortcutsText
+                                shortcutIcons: root.shortcutIcons
+                                availableApps: root.availableApps
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                columns: placedCard.modelData.columns !== undefined ? placedCard.modelData.columns : 3
+                                showLabels: placedCard.modelData.showLabels !== false
+                                showTitle: placedCard.modelData.showTitle !== false
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopOwnerInfo {
+                                id: ownerInfoPreview
+
+                                objectName: placedCard.liveOwnerInfo ? "desktopEditOwnerInfoPreview" : ""
+                                visible: placedCard.liveOwnerInfo
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.ownerInfoPreviewScale
+                                previewSample: true
+                                monochrome: root.activeSurface === "aod"
+                                ownerText: placedCard.modelData.ownerText || ""
+                                ownerIcon: placedCard.modelData.ownerIcon || "info"
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopCharging {
+                                id: chargingPreview
+
+                                objectName: placedCard.liveCharging ? "desktopEditChargingPreview" : ""
+                                visible: placedCard.liveCharging
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.chargingPreviewScale
+                                mainBattery: root.mainBattery
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                onlyWhenCharging: placedCard.modelData.onlyWhenCharging === true
+                                showEta: placedCard.modelData.showEta !== false
+                                monochrome: root.activeSurface === "aod"
+                                previewSample: true
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopLockStatus {
+                                id: lockStatusPreview
+
+                                objectName: placedCard.liveLockStatus ? "desktopEditLockStatusPreview" : ""
+                                visible: placedCard.liveLockStatus
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.lockStatusPreviewScale
+                                capsLock: false
+                                keyboardLayout: root.prefValue("language", "en")
+                                networkKind: root.networkKind
+                                vpnOn: root.vpnOn
+                                activeModeName: root.activeMode ? String(root.activeMode.label || root.activeMode.name || "") : ""
+                                privacySnapshot: root.privacySnapshot
+                                statusItems: (placedCard.modelData.statusItems && placedCard.modelData.statusItems.length > 0) ? placedCard.modelData.statusItems : []
+                                showInactive: placedCard.modelData.showInactive === true
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                monochrome: root.activeSurface === "aod"
+                                previewSample: true
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopGlance {
+                                id: glancePreview
+
+                                objectName: placedCard.liveGlance ? "desktopEditGlancePreview" : ""
+                                visible: placedCard.liveGlance
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.glancePreviewScale
+                                now: root.now
+                                language: root.prefValue("language", "en")
+                                weather: root.weather
+                                calendarEvents: root.calendarEvents
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showDate: placedCard.modelData.showDate !== false
+                                showWeather: placedCard.modelData.showWeather !== false
+                                showEvent: placedCard.modelData.showEvent !== false
+                                privacyMasked: (root.activeSurface === "lockscreen" && root.lockscreenPrivacy)
+                                               || (root.activeSurface === "aod" && root.aodPrivacy)
+                                monochrome: root.activeSurface === "aod"
+                                previewSample: true
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopLiveActivity {
+                                id: liveActivityPreview
+
+                                objectName: placedCard.liveLiveActivity ? "desktopEditLiveActivityPreview" : ""
+                                visible: placedCard.liveLiveActivity
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.liveActivityPreviewScale
+                                now: root.now
+                                recording: root.recording
+                                recordStarted: root.recordStarted
+                                timerEngine: root.timerEngine
+                                downloadsSnapshot: root.downloadsSnapshot
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                showRecording: placedCard.modelData.showRecording !== false
+                                showTimers: placedCard.modelData.showTimers !== false
+                                showDownloads: placedCard.modelData.showDownloads !== false
+                                monochrome: root.activeSurface === "aod"
+                                previewSample: true
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            DesktopLockNotifications {
+                                id: lockNotificationsPreview
+
+                                objectName: placedCard.liveLockNotifications ? "desktopEditLockNotificationsPreview" : ""
+                                visible: placedCard.liveLockNotifications
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.lockNotificationsPreviewScale
+                                now: root.now
+                                rows: root.notificationRows
+                                strings: root.strings
+                                size: placedCard.modelData.size
+                                variant: placedCard.modelData.style
+                                bgOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                           ? placedCard.modelData.bgOpacity : 1.0
+                                contentMode: placedCard.modelData.contentMode || "minimal"
+                                importantMode: placedCard.modelData.importantMode || "full"
+                                onlyImportant: placedCard.modelData.onlyImportant === true
+                                groupByApp: placedCard.modelData.groupByApp !== false
+                                maxItems: placedCard.modelData.maxItems !== undefined ? placedCard.modelData.maxItems : 3
+                                showBody: placedCard.modelData.showBody !== false
+                                showDismiss: placedCard.modelData.showDismiss !== false
+                                privacyMasked: (root.activeSurface === "lockscreen" && root.lockscreenPrivacy)
+                                               || (root.activeSurface === "aod" && root.aodPrivacy)
+                                monochrome: root.activeSurface === "aod"
+                                previewSample: true
+                                fontFamily: placedCard.modelData.font || ""
+                                fontWeight: placedCard.modelData.weight || ""
+                                italic: placedCard.modelData.italic === true
+                            }
+
+                            Rectangle {
+                                id: unlockPreview
+
+                                readonly property string effStyle: Lock.normalizeCardStyle(
+                                                                       (placedCard.modelData.style && placedCard.modelData.style !== "")
+                                                                       ? placedCard.modelData.style
+                                                                       : root.lockscreenCardStyle)
+                                readonly property var cardMeta: Lock.cardMetrics(unlockPreview.effStyle)
+                                readonly property real effOpacity: placedCard.modelData.bgOpacity !== undefined && placedCard.modelData.bgOpacity >= 0
+                                                                   ? placedCard.modelData.bgOpacity
+                                                                   : root.lockscreenCardOpacity
+                                readonly property bool sideBySide: root.lockscreenShowUser && root.lockscreenAvatarLayout !== "top"
+                                readonly property real sideAvatarW: unlockPreview.sideBySide
+                                                                    ? Lock.avatarPixelSize(root.lockscreenAvatarSize)
+                                                                      + (unlockPreview.cardMeta.bento ? 2 * VitrailTokens.gap("sm") : 0)
+                                                                      + VitrailTokens.gap("md")
+                                                                    : 0
+
+                                objectName: placedCard.liveUnlock ? "desktopEditUnlockPreview" : ""
+                                visible: placedCard.liveUnlock
+                                anchors.centerIn: parent
+                                transformOrigin: Item.Center
+                                scale: placedCard.unlockPreviewScale
+                                width: Math.round(unlockPreview.cardMeta.width * 0.90) + unlockPreview.sideAvatarW
+                                height: unlockPreviewGrid.implicitHeight + 2 * unlockPreview.cardMeta.pad
+                                implicitWidth: width
+                                implicitHeight: height
+                                radius: unlockPreview.cardMeta.pill
+                                        ? Math.min(height / 2, VitrailTokens.radius * 2)
+                                        : Math.round(VitrailTokens.radius * unlockPreview.cardMeta.radiusScale)
+                                color: unlockPreview.cardMeta.fillScale <= 0
+                                       ? "transparent"
+                                       : Qt.alpha(VitrailTokens.color("surface", "#1d2024"), 0.92 * unlockPreview.effOpacity)
+                                border.width: unlockPreview.effOpacity <= 0.05 ? 0 : unlockPreview.cardMeta.borderWidth
+                                border.color: {
+                                    var c = VitrailTokens.color(unlockPreview.cardMeta.borderRole, "#a8c7fa")
+                                    return Qt.rgba(c.r, c.g, c.b, unlockPreview.cardMeta.borderAlpha)
+                                }
+
+                                Rectangle {
+                                    visible: unlockPreview.cardMeta.glow && unlockPreview.effOpacity > 0.05
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: Math.round(parent.radius * 0.7)
+                                    anchors.rightMargin: Math.round(parent.radius * 0.7)
+                                    height: 2
+                                    radius: 1
+                                    color: {
+                                        var c = VitrailTokens.color("primary", "#a8c7fa")
+                                        return Qt.rgba(c.r, c.g, c.b, 0.75)
+                                    }
+                                }
+
+                                GridLayout {
+                                    id: unlockPreviewGrid
+
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.margins: unlockPreview.cardMeta.pad
+                                    columns: unlockPreview.sideBySide ? 2 : 1
+                                    rowSpacing: VitrailTokens.gap("sm")
+                                    columnSpacing: VitrailTokens.gap("md")
+
+                                    Rectangle {
+                                        visible: root.lockscreenShowUser
+                                        Layout.row: 0
+                                        Layout.column: root.lockscreenAvatarLayout === "right" ? 1 : 0
+                                        Layout.fillWidth: !unlockPreview.sideBySide && unlockPreview.cardMeta.bento
+                                        Layout.fillHeight: unlockPreview.sideBySide && unlockPreview.cardMeta.bento
+                                        Layout.alignment: unlockPreview.sideBySide ? Qt.AlignVCenter : Qt.AlignHCenter
+                                        implicitWidth: unlockPreviewAvatarCol.implicitWidth + (unlockPreview.cardMeta.bento ? 2 * VitrailTokens.gap("sm") : 0)
+                                        implicitHeight: unlockPreviewAvatarCol.implicitHeight + (unlockPreview.cardMeta.bento ? 2 * VitrailTokens.gap("sm") : 0)
+                                        radius: Math.round(VitrailTokens.radius * 0.9)
+                                        color: unlockPreview.cardMeta.bento
+                                               ? VitrailTokens.solid("foreground", 0.06, VitrailTokens.color("surfaceHigh", "#282a2f"))
+                                               : "transparent"
+                                        border.width: unlockPreview.cardMeta.bento ? 1 : 0
+                                        border.color: VitrailTokens.solid("foreground", 0.10)
+
+                                        ColumnLayout {
+                                            id: unlockPreviewAvatarCol
+
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            UnlockAvatar {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                avatarPath: root.lockscreenAvatarPath
+                                                systemAvatarPath: root.systemAvatarPath
+                                                shape: root.lockscreenAvatarShape
+                                                sizeKey: root.lockscreenAvatarSize
+                                                primary: VitrailTokens.color("primary", "#a8c7fa")
+                                                accentForeground: VitrailTokens.color("accentForeground", "#111318")
+                                            }
+
+                                            VitrailText {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                visible: root.lockscreenShowUser
+                                                         && (!unlockPreview.sideBySide || unlockPreview.cardMeta.bento)
+                                                         && unlockPreview.effStyle !== "compact"
+                                                variant: "label"
+                                                fontWeight: "bold"
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: root.userName !== "" ? root.userName : root.t("lock.field.previewUser")
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.row: unlockPreview.sideBySide ? 0 : 1
+                                        Layout.column: root.lockscreenAvatarLayout === "right" ? 0 : (unlockPreview.sideBySide ? 1 : 0)
+                                        Layout.alignment: Qt.AlignVCenter
+                                        spacing: VitrailTokens.gap("xs")
+
+                                        VitrailText {
+                                            Layout.fillWidth: true
+                                            visible: root.lockscreenShowUser && unlockPreview.sideBySide
+                                                     && !unlockPreview.cardMeta.bento && unlockPreview.effStyle !== "compact"
+                                            horizontalAlignment: root.lockscreenAvatarLayout === "right" ? Text.AlignRight : Text.AlignLeft
+                                            variant: "label"
+                                            fontWeight: "bold"
+                                            text: root.userName !== "" ? root.userName : root.t("lock.field.previewUser")
+                                        }
+
+                                        VitrailField {
+                                            Layout.fillWidth: true
+                                            size: "sm"
+                                            type: "password"
+                                            variant: root.lockscreenFieldStyle
+                                            maskMode: root.lockscreenFieldMask
+                                            placeholder: root.lockscreenFieldPlaceholder !== ""
+                                                         ? root.lockscreenFieldPlaceholder
+                                                         : root.t("auth.password")
+                                            text: "vitrail"
+                                        }
+                                    }
+                                }
+                            }
+
                             DesktopImage {
                                 id: imagePreview
 
@@ -3246,7 +3771,7 @@ Item {
                             HoverHandler {
                                 id: cardHover
 
-                                enabled: !root.busy && !root.lockscreenMirrored
+                                enabled: !root.busy
                                 cursorShape: placedCard.visualizerEdgeMode
                                              ? Qt.ArrowCursor
                                              : (grab.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
@@ -3265,7 +3790,7 @@ Item {
                                 property real startY: 0
 
                                 target: null
-                                enabled: !root.busy && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
+                                enabled: !root.busy && !placedCard.visualizerEdgeMode
 
                                 onActiveChanged: {
                                     if (grab.active) {
@@ -3313,7 +3838,7 @@ Item {
                             VitrailButton {
                                 objectName: "desktopWidgetDelete"
 
-                                visible: placedCard.selected && !root.lockscreenMirrored
+                                visible: placedCard.selected && !placedCard.isLockedWidget
                                 z: 14
                                 anchors {
                                     top: placedCard.top
@@ -3324,7 +3849,7 @@ Item {
                                 tone: "error"
                                 size: "sm"
                                 icon: "delete"
-                                enabled: !root.busy
+                                enabled: !root.busy && !placedCard.isLockedWidget
                                 onClicked: root.removeWidget(placedCard.modelData.id)
                             }
 
@@ -3335,7 +3860,7 @@ Item {
                                 property real startW: 0
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
+                                visible: placedCard.selected && !placedCard.visualizerEdgeMode
                                 z: 14
 
                                 anchors {
@@ -3361,7 +3886,7 @@ Item {
                                     id: resize
 
                                     target: null
-                                    enabled: !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy
 
                                     onActiveChanged: {
                                         if (resize.active) {
@@ -3402,7 +3927,7 @@ Item {
 
                                 property real startW: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
+                                visible: placedCard.selected && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     right: placedCard.right
@@ -3429,7 +3954,7 @@ Item {
                                     id: resizeRightDrag
 
                                     target: null
-                                    enabled: !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy
 
                                     onActiveChanged: {
                                         if (resizeRightDrag.active) {
@@ -3462,7 +3987,7 @@ Item {
 
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
+                                visible: placedCard.selected && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     bottom: placedCard.bottom
@@ -3489,7 +4014,7 @@ Item {
                                     id: resizeBottomDrag
 
                                     target: null
-                                    enabled: !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy
 
                                     onActiveChanged: {
                                         if (resizeBottomDrag.active) {
@@ -3523,7 +4048,7 @@ Item {
                                 property real startX: 0
                                 property real startW: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
+                                visible: placedCard.selected && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     left: placedCard.left
@@ -3550,7 +4075,7 @@ Item {
                                     id: resizeLeftDrag
 
                                     target: null
-                                    enabled: !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy
 
                                     onActiveChanged: {
                                         if (resizeLeftDrag.active) {
@@ -3599,7 +4124,7 @@ Item {
                                 property real startY: 0
                                 property real startH: 0
 
-                                visible: placedCard.selected && !root.lockscreenMirrored && !placedCard.visualizerEdgeMode
+                                visible: placedCard.selected && !placedCard.visualizerEdgeMode
                                 z: 14
                                 anchors {
                                     top: placedCard.top
@@ -3626,7 +4151,7 @@ Item {
                                     id: resizeTopDrag
 
                                     target: null
-                                    enabled: !root.busy && !root.lockscreenMirrored
+                                    enabled: !root.busy
 
                                     onActiveChanged: {
                                         if (resizeTopDrag.active) {
@@ -3706,13 +4231,11 @@ Item {
 
                 readonly property bool quickBarActive: root.tab === "desktop"
                                                        && root.activeSurface !== "screensaver"
-                                                       && (!root.lockscreenMirrored
-                                                           || (root.activeSurface === "lockscreen"
-                                                               && !root.widgetsDrawerOpen))
+                                                       && (root.activeSurface !== "lockscreen"
+                                                           || !root.widgetsDrawerOpen)
                 readonly property bool inspectorActive: root.tab === "desktop"
                                                         && root.activeSurface !== "screensaver"
                                                         && root.selectedEntry !== null
-                                                        && !root.lockscreenMirrored
                                                         && !root.widgetsDrawerOpen
 
                 visible: quickBarActive || inspectorActive
@@ -3733,7 +4256,7 @@ Item {
                     VitrailButton {
                         objectName: "desktopAddWidgetButton"
 
-                        visible: root.tab === "desktop" && !root.lockscreenMirrored
+                        visible: root.tab === "desktop"
                         variant: "tonal"
                         size: "sm"
                         icon: "add"
@@ -3761,22 +4284,9 @@ Item {
                     }
 
                     VitrailButton {
-                        objectName: "studioLockSyncDesktopBtn"
-
-                        visible: root.activeSurface === "lockscreen"
-                                 && !root.widgetsDrawerOpen
-                        variant: root.lockscreenSyncDesktop ? "tonal" : "outlined"
-                        size: "sm"
-                        icon: "sync"
-                        text: root.t("desktop.edit.lockscreen.syncDesktop")
-                        enabled: !root.busy
-                        onClicked: root.choosePref("lockscreenSyncDesktop", !root.lockscreenSyncDesktop)
-                    }
-
-                    VitrailButton {
                         objectName: "studioClearAllBtn"
 
-                        visible: root.placed.length > 0 && !root.lockscreenMirrored
+                        visible: root.placed.length > 0
                                  && !root.widgetsDrawerOpen
                         variant: "text"
                         tone: "error"
@@ -4469,9 +4979,21 @@ Item {
         calendarOptions: root.calendarOptions
         monitorWidth: root.screenWidth
         monitorHeight: root.screenHeight
-        lockscreenSyncDesktop: root.lockscreenSyncDesktop
         busy: root.busy
+        lockscreenFieldStyle: root.lockscreenFieldStyle
+        lockscreenFieldMask: root.lockscreenFieldMask
+        lockscreenCardOpacity: root.lockscreenCardOpacity
+        lockscreenFieldPlaceholder: root.lockscreenFieldPlaceholder
+        lockscreenShowUser: root.lockscreenShowUser
+        lockscreenAvatarPath: root.lockscreenAvatarPath
+        systemAvatarPath: root.systemAvatarPath
+        lockscreenAvatarShape: root.lockscreenAvatarShape
+        lockscreenAvatarSize: root.lockscreenAvatarSize
+        lockscreenAvatarLayout: root.lockscreenAvatarLayout
         legacyPickerOpen: root.addPickerOpen
+        shortcutsText: root.shortcutsText
+        shortcutIcons: root.shortcutIcons
+        availableApps: root.availableApps
 
         onAddWidget: function (id, style) {
             if (style && style !== "")
@@ -4483,7 +5005,6 @@ Item {
         onRemoveWidget: function (id) { root.removeWidget(id) }
         onClearAllRequested: root.clearAllWidgets()
         onCopyDesktopToLockscreenRequested: root.copyDesktopToLockscreen()
-        onLockscreenSyncDesktopToggled: function (value) { root.choosePref("lockscreenSyncDesktop", value) }
         onSetScale: function (id, scale) { root.setScale(id, scale) }
         onSetDimensions: function (id, w, h) { root.setDimensions(id, w, h) }
         onSetStyle: function (id, style) { root.setStyle(id, style) }
@@ -4492,7 +5013,13 @@ Item {
         onSetItalic: function (id, italic) { root.setItalic(id, italic) }
         onSetClockOption: function (id, patch) { root.setClockOption(id, patch) }
         onSetWidgetOption: function (id, patch) { root.setClockOption(id, patch) }
+        onLockPrefChanged: function (key, value) { root.choosePref(key, value) }
         onPickImageFolderRequested: function (widgetId, currentPath) { root.pickImageFolderRequested(widgetId, currentPath) }
+        onPickUnlockAvatarRequested: function (currentPath) { root.pickUnlockAvatarRequested(currentPath) }
+        onShortcutAdded: function (kind, label, target, icon) { root.shortcutAdded(kind, label, target, icon) }
+        onShortcutRemoved: function (id) { root.shortcutRemoved(id) }
+        onShortcutMoved: function (fromIndex, toIndex) { root.shortcutMoved(fromIndex, toIndex) }
+        onShortcutPickFolderRequested: function (currentPath) { root.shortcutPickFolderRequested(currentPath) }
         onCloseRequested: {
             root.addPickerOpen = false
             if (root.studioTool === "widgets")

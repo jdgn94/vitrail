@@ -23,8 +23,18 @@ Scope {
     property bool privacy: false
     property string lockscreenLayout: ""
     property string desktopLayout: ""
-    property bool syncDesktop: false
     property bool syncMonitors: true
+    property string fieldStyle: "outline"
+    property string fieldMask: "shapes"
+    property string cardStyle: "glass"
+    property real cardOpacity: 1.0
+    property string fieldPlaceholder: ""
+    property bool showUser: true
+    property string avatarPath: ""
+    property string systemAvatarPath: ""
+    property string avatarShape: "circle"
+    property string avatarSize: "md"
+    property string avatarLayout: "top"
     property bool aodEnabled: false
     property string aodLayout: ""
     property bool aodSyncMonitors: true
@@ -38,6 +48,10 @@ Scope {
     property var resourcesHistory: null
     property string resourcesUnits: "auto"
     property var timerEngine: null
+    property bool recording: false
+    property real recordStarted: 0
+    property var downloadsSnapshot: ({})
+    property var notificationRows: []
     property var calendarEvents: []
     property var calendarOptions: ({})
     property var mediaPlayer: null
@@ -51,6 +65,10 @@ Scope {
     property string worldClockCities: ""
     property var worldClockOffsets: ({})
     property var mainBattery: ({})
+    property string networkKind: "wifi"
+    property bool vpnOn: false
+    property string activeModeName: ""
+    property var privacySnapshot: ({})
     property var peripheralsSnapshot: ({})
     property string peripheralsHide: ""
     property int peripheralsLow: 20
@@ -74,6 +92,8 @@ Scope {
 
     signal unlocked()
     signal powerActionRequested(string key)
+    signal notificationDismissRequested(string nid)
+    signal notificationClearGroupRequested(string groupKey)
     signal calendarOpenAppRequested()
     signal calendarSyncRequested()
 
@@ -265,8 +285,18 @@ Scope {
                 privacy: root.privacy
                 lockscreenLayout: root.lockscreenLayout
                 desktopLayout: root.desktopLayout
-                syncDesktop: root.syncDesktop
                 syncMonitors: root.syncMonitors
+                fieldStyle: root.fieldStyle
+                fieldMask: root.fieldMask
+                cardStyle: root.cardStyle
+                cardOpacity: root.cardOpacity
+                fieldPlaceholder: root.fieldPlaceholder
+                showUser: root.showUser
+                avatarPath: root.avatarPath
+                systemAvatarPath: root.systemAvatarPath
+                avatarShape: root.avatarShape
+                avatarSize: root.avatarSize
+                avatarLayout: root.avatarLayout
                 aodEnabled: root.aodEnabled
                 aodActive: root.aodActive
                 aodLayout: root.aodLayout
@@ -285,6 +315,10 @@ Scope {
                 resourcesHistory: root.resourcesHistory
                 resourcesUnits: root.resourcesUnits
                 timerEngine: root.timerEngine
+                recording: root.recording
+                recordStarted: root.recordStarted
+                downloadsSnapshot: root.downloadsSnapshot
+                notificationRows: root.notificationRows
                 calendarEvents: root.calendarEvents
                 calendarOptions: root.calendarOptions
                 mediaPlayer: root.mediaPlayer
@@ -298,6 +332,10 @@ Scope {
                 worldClockCities: root.worldClockCities
                 worldClockOffsets: root.worldClockOffsets
                 mainBattery: root.mainBattery
+                networkKind: root.networkKind
+                vpnOn: root.vpnOn
+                activeModeName: root.activeModeName
+                privacySnapshot: root.privacySnapshot
                 peripheralsSnapshot: root.peripheralsSnapshot
                 peripheralsHide: root.peripheralsHide
                 peripheralsLow: root.peripheralsLow
@@ -316,6 +354,8 @@ Scope {
                     surfaceView.focusPassword()
                 }
                 onPowerActionRequested: function (key) { root.powerActionRequested(key) }
+                onNotificationDismissRequested: function (nid) { root.notificationDismissRequested(nid) }
+                onNotificationClearGroupRequested: function (groupKey) { root.notificationClearGroupRequested(groupKey) }
             }
 
             Connections {

@@ -81,6 +81,14 @@ var WIDGETS = [
     { id: "disks", surfaces: ["desktop"], labelKey: "panel.widget.disks", icon: "storage", sizes: ["sm", "md", "lg"], styles: ["bars", "rings", "compact"], interactive: true },
     { id: "market", surfaces: ["desktop"], labelKey: "panel.widget.market", icon: "monitoring", sizes: ["sm", "md", "lg"], styles: ["list", "cards", "ticker"], interactive: true },
     { id: "containers", surfaces: ["desktop"], labelKey: "panel.widget.containers", icon: "deployed_code", sizes: ["sm", "md", "lg"], styles: ["list", "compact"], interactive: true },
+    { id: "shortcuts", surfaces: ["desktop"], labelKey: "panel.widget.shortcuts", icon: "apps", sizes: ["sm", "md", "lg"], styles: ["grid", "dock", "list"], interactive: true },
+    { id: "ownerInfo", surfaces: ["lockscreen", "aod"], labelKey: "panel.widget.ownerInfo", icon: "person", sizes: ["sm", "md", "lg"], styles: ["pill", "plain", "card"], interactive: false },
+    { id: "charging", surfaces: ["lockscreen", "aod"], labelKey: "panel.widget.charging", icon: "battery_charging_full", sizes: ["sm", "md", "lg"], styles: ["pill", "ring", "bar"], interactive: false },
+    { id: "lockStatus", surfaces: ["lockscreen", "aod"], labelKey: "panel.widget.lockStatus", icon: "shield_lock", sizes: ["sm", "md", "lg"], styles: ["pills", "compact", "minimal"], interactive: false },
+    { id: "glance", surfaces: ["lockscreen", "aod"], labelKey: "panel.widget.glance", icon: "auto_awesome", sizes: ["sm", "md", "lg"], styles: ["inline", "stacked", "minimal"], interactive: false },
+    { id: "liveActivity", surfaces: ["lockscreen", "aod"], labelKey: "panel.widget.liveActivity", icon: "hourglass_top", sizes: ["sm", "md", "lg"], styles: ["pill", "card", "minimal"], interactive: false },
+    { id: "lockNotifications", surfaces: ["lockscreen", "aod"], labelKey: "panel.widget.lockNotifications", icon: "notifications", sizes: ["sm", "md", "lg"], styles: ["stack", "compact", "icons"], interactive: true },
+    { id: "unlock", surfaces: ["lockscreen"], labelKey: "panel.widget.unlock", icon: "key", sizes: ["sm", "md", "lg"], styles: ["glass", "compact", "transparent", "spotlight", "bento", "bordered"], locked: true, interactive: true },
     // The picture the wallpaper library chose or a custom photo/folder frame.
     { id: "image", surfaces: ["desktop", "lockscreen"], labelKey: "panel.widget.image", icon: "image", sizes: ["sm", "md", "lg"], styles: ["rounded", "polaroid", "circle", "squircle", "cookie"], interactive: true },
     { id: "visualizer", surfaces: ["desktop"], labelKey: "panel.widget.visualizer", icon: "graphic_eq", sizes: ["sm", "md", "lg"], styles: ["bars", "horizon", "waves", "circle", "reflection"], interactive: false }
@@ -155,7 +163,7 @@ var DESKTOP_WIDTH = {
     pomodoro: 300, timer: 300, media: 360, toggles: 380, notes: 300,
     image: 340, modes: 320, greeting: 340, countdown: 320, worldclock: 340,
     devices: 320, health: 320, netusage: 340, disks: 340, market: 340, containers: 340,
-    visualizer: 520
+    shortcuts: 340, ownerInfo: 320, charging: 280, lockStatus: 360, glance: 380, liveActivity: 340, lockNotifications: 360, unlock: 368, visualizer: 520
 }
 
 function widthOf(id, size) {

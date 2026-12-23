@@ -129,7 +129,7 @@ function eventsForDate(events, key) {
 }
 
 function upcomingEvents(events, fromDate, limit) {
-    if (!Array.isArray(events))
+    if (!events || events.length === undefined)
         return []
     var floorKey = typeof fromDate === "string" ? fromDate : dateKey(fromDate || new Date())
     var maxCount = (typeof limit === "number" && limit >= 0) ? limit : 5

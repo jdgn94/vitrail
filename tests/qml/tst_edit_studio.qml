@@ -48,7 +48,6 @@ TestCase {
                 radius: 14,
                 surfaceOpacity: 0.9,
                 lookPresets: "[]",
-                lockscreenSyncDesktop: false,
                 lockscreenSyncMonitors: true,
                 lockscreenSyncWallpaper: true,
                 lockscreenPrivacy: false,

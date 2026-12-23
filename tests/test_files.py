@@ -157,6 +157,32 @@ class DesktopTests(unittest.TestCase):
         with mock.patch("sys.stderr"):
             self.assertEqual(files.main(["pick-folder", "a", "b", "c"]), 2)
 
+    def test_default_avatar_path_and_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(files.default_avatar_path(user="nobody_vitrail_test", home=root), "")
+            face = root / ".face"
+            face.write_bytes(b"img")
+            self.assertEqual(files.default_avatar_path(user="nobody_vitrail_test", home=root), str(face))
+
+            stdout = mock.MagicMock()
+            with mock.patch.object(files, "default_avatar_path", return_value=str(face)):
+                with mock.patch("sys.stdout", stdout):
+                    rc = files.main(["avatar-path"])
+            self.assertEqual(rc, 0)
+            printed = "".join(call.args[0] for call in stdout.write.call_args_list)
+            self.assertEqual(printed.strip(), f'{{"path":"{face}"}}')
+
+    def test_the_command_line_picks_image_json(self) -> None:
+        stdout = mock.MagicMock()
+        with mock.patch.object(files, "pick_image", return_value="/home/juan/avatar.png") as picker:
+            with mock.patch("sys.stdout", stdout):
+                rc = files.main(["pick-image", "Select avatar", "/home/juan"])
+        self.assertEqual(rc, 0)
+        picker.assert_called_once_with("Select avatar", "/home/juan")
+        printed = "".join(call.args[0] for call in stdout.write.call_args_list)
+        self.assertEqual(printed.strip(), '{"path":"/home/juan/avatar.png"}')
+
 
 if __name__ == "__main__":
     unittest.main()

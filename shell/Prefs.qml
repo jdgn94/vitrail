@@ -87,6 +87,7 @@ QtObject {
     property alias mediaBarScrollAction: barFile.mediaBarScrollAction
     property alias mediaBarAdaptive: barFile.mediaBarAdaptive
     property alias trayStyle: barFile.trayStyle
+    property alias trayExpandSide: barFile.trayExpandSide
     property alias barBatteryChip: barFile.barBatteryChip
     property alias barBluetoothChip: barFile.barBluetoothChip
     property alias barActiveOnly: barFile.barActiveOnly
@@ -157,13 +158,22 @@ QtObject {
     property alias calendarFirstDay: barFile.calendarFirstDay
     property alias calendarWeekNumbers: barFile.calendarWeekNumbers
     property alias lockscreenLayout: barFile.lockscreenLayout
-    property alias lockscreenSyncDesktop: barFile.lockscreenSyncDesktop
     property alias lockscreenSyncMonitors: barFile.lockscreenSyncMonitors
     property alias lockscreenSyncWallpaper: barFile.lockscreenSyncWallpaper
     property alias lockscreenVideoPause: barFile.lockscreenVideoPause
     property alias lockscreenBlur: barFile.lockscreenBlur
     property alias lockscreenDim: barFile.lockscreenDim
     property alias lockscreenPrivacy: barFile.lockscreenPrivacy
+    property alias lockscreenFieldStyle: barFile.lockscreenFieldStyle
+    property alias lockscreenFieldMask: barFile.lockscreenFieldMask
+    property alias lockscreenCardStyle: barFile.lockscreenCardStyle
+    property alias lockscreenCardOpacity: barFile.lockscreenCardOpacity
+    property alias lockscreenFieldPlaceholder: barFile.lockscreenFieldPlaceholder
+    property alias lockscreenShowUser: barFile.lockscreenShowUser
+    property alias lockscreenAvatarPath: barFile.lockscreenAvatarPath
+    property alias lockscreenAvatarShape: barFile.lockscreenAvatarShape
+    property alias lockscreenAvatarSize: barFile.lockscreenAvatarSize
+    property alias lockscreenAvatarLayout: barFile.lockscreenAvatarLayout
     property alias lockscreenAutoLock: barFile.lockscreenAutoLock
     property alias lockscreenTimeout: barFile.lockscreenTimeout
     property alias aodEnabled: barFile.aodEnabled
@@ -301,6 +311,7 @@ QtObject {
     property alias dailyHabits: miscFile.dailyHabits
     property alias countdownEvents: miscFile.countdownEvents
     property alias worldClockCities: miscFile.worldClockCities
+    property alias desktopShortcuts: miscFile.desktopShortcuts
     property alias clipboardColors: miscFile.clipboardColors
     property alias pomodoroState: miscFile.pomodoroState
     property alias timerState: miscFile.timerState
@@ -409,6 +420,8 @@ QtObject {
         property bool mediaBarAdaptive: true
         // The tray's look: "inline" folds the icons out, "popup" lists them.
         property string trayStyle: "inline"
+        // Inline tray expansion side: "start" (left / up) or "end" (right / down).
+        property string trayExpandSide: "start"
         // The battery and Bluetooth chips: each still needs its hardware.
         property bool barBatteryChip: true
         property bool barBluetoothChip: true
@@ -536,13 +549,22 @@ QtObject {
         property bool calendarWeekNumbers: false
         // Lock screen widgets and behaviour (bar/layouts.js, bar/widgets.js).
         property string lockscreenLayout: ""
-        property bool lockscreenSyncDesktop: false
         property bool lockscreenSyncMonitors: true
         property bool lockscreenSyncWallpaper: true
         property bool lockscreenVideoPause: true
         property int lockscreenBlur: VitrailTokens.ranges.lockscreenBlur.value
         property real lockscreenDim: VitrailTokens.ranges.lockscreenDim.value
         property bool lockscreenPrivacy: false
+        property string lockscreenFieldStyle: "outline"
+        property string lockscreenFieldMask: "shapes"
+        property string lockscreenCardStyle: "glass"
+        property real lockscreenCardOpacity: 1.0
+        property string lockscreenFieldPlaceholder: ""
+        property bool lockscreenShowUser: true
+        property string lockscreenAvatarPath: ""
+        property string lockscreenAvatarShape: "circle"
+        property string lockscreenAvatarSize: "md"
+        property string lockscreenAvatarLayout: "top"
         property bool lockscreenAutoLock: false
         property int lockscreenTimeout: VitrailTokens.ranges.lockscreenTimeout.value
         // Always-On Display (AOD) widgets and behaviour (bar/layouts.js, bar/widgets.js).
@@ -901,6 +923,8 @@ QtObject {
         property string countdownEvents: ""
         // World clock cities JSON array for the worldclock desktop widget.
         property string worldClockCities: ""
+        // Quick-launch shortcuts JSON array for the shortcuts desktop widget.
+        property string desktopShortcuts: ""
         // Written by the smoke test, never by the UI.
         property string selftest: ""
     }

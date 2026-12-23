@@ -46,14 +46,25 @@ Item {
     VitrailSurface {
         id: card
 
+        readonly property real maxHeight: Math.max(360, Math.min(620, root.height * 0.74))
+        readonly property real desiredHeight: headerRow.implicitHeight + body.spacing
+                                              + content.implicitHeight + 2 * body.anchors.margins
+
         anchors.centerIn: parent
         width: Math.max(460, Math.min(760, root.width * 0.55))
-        // A fixed card, as tall as the window allows; the block scrolls.
-        height: Math.max(360, Math.min(620, root.height * 0.74))
+        // Adapts to the element's options up to the previous maximum; taller blocks scroll.
+        height: Math.min(card.maxHeight, Math.max(120, card.desiredHeight))
         radius: VitrailTokens.radius
         style: VitrailTokens.surfaceMode
         tint: VitrailTokens.color("surfaceHigh")
         opacityLevel: VitrailTokens.opacity
+
+        Behavior on height {
+            NumberAnimation {
+                duration: VitrailTokens.duration("fast")
+                easing.type: Easing.OutCubic
+            }
+        }
 
         ColumnLayout {
             id: body
@@ -63,6 +74,8 @@ Item {
             spacing: VitrailTokens.gap("md")
 
             RowLayout {
+                id: headerRow
+
                 Layout.fillWidth: true
                 spacing: VitrailTokens.gap("sm")
 
