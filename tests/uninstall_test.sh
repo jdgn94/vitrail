@@ -18,7 +18,12 @@ tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 root="$tmp/root"
 home="$tmp/home"
-mkdir -p "$root/dots/.config" "$root/bin" "$root/packages" "$home/.config/vitrail" "$home/.local/bin"
+mkdir -p "$root/dots/.config" "$root/bin" "$root/packages" "$home/.config/vitrail" "$home/.local/bin" "$tmp/bin"
+# The uninstaller disables the user's units with systemctl; keep the test from
+# touching the real session's units.
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/bin/systemctl"
+chmod +x "$tmp/bin/systemctl"
+export PATH="$tmp/bin:$PATH"
 printf 'x\n' >"$root/dots/.config/vitrail.conf"
 printf 'foreign\n' >"$home/.config/foreign.conf"
 printf 'b\n' >"$root/bin/vitrail-settings"

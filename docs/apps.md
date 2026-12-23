@@ -86,3 +86,47 @@ restarted Firefox follow the new colours.
 - Qt Flatpak apps are out of scope (own runtime, no `environment.d`).
 - Firefox's user-chrome selectors are the browser's, not ours; a Firefox
   redesign can leave a rule inert without breaking anything.
+
+## The Applications settings category
+
+**Settings → Applications** (`shell/pages/AppsPage.qml`, backend
+`vitrail/software.py`, helper `vitrail-software`) has four tabs:
+
+- **Installed**: the launcher's apps and the installed pacman packages in two
+  separate searchable groups, each with run / copy command / open location and
+  uninstall when the owning package can be removed. Protected system/Vitrail
+  packages, dependencies and packages other packages require show why instead.
+  Flatpak apps uninstall through `flatpak uninstall`; pacman packages through
+  `pkexec pacman -Rns --noconfirm`. A block restores apps hidden from the
+  launcher (`launcherClear` with a `:unhide:` request) and a cleanup block
+  removes pacman orphans and unused Flatpak runtimes.
+- **Startup**: an ordered list of launcher apps (stored in `apps.ini` as
+  `startupApps`), each with workspace, monitor, window/background mode and a
+  delay in seconds. The add control opens a searchable modal picker
+  (icon/name/description rows, prefix-ranked search) and every row can be
+  removed with «Quitar del inicio». Background is only offered for tray-capable apps in the
+  `BACKGROUND` catalog (Telegram `-startintray`, JetBrains Toolbox
+  `--minimize`, elementary Mail `--background`, Spotify) and hides any window
+  on `special:vitrail-background`. The login unit
+  `vitrail-apps-autostart.service` runs the list with
+  `vitrail-software autostart` and pulls `xdg-desktop-autostart.target`; the
+  same tab toggles the XDG autostart entries with `Hidden=true` overrides.
+- **Default apps**: browser, mail, file manager, terminal, music player and
+  images through `xdg-mime query default` / `xdg-mime default`; the field shows
+  the chosen app's icon and name. A **File types** section lists every MIME
+  type in the user's `mimeapps.list` plus common types (including
+  `application/json`, shown as `*.json` from `/usr/share/mime/globs2`), with
+  the current default and only compatible apps offered: those declaring the
+  MIME type in `MimeType=` plus the matching editor/developer, image, audio or
+  video categories for generic file types. Changing one writes
+  `xdg-mime default <app> <mime>` (request `file-default:<mime>:<app>`), so the
+  choice is stored in `mimeapps.list` and survives the next state.
+- **Flatpak**: network, personal files, system files, Wayland, X11, audio and
+  USB switches through `flatpak override --user`, plus per-app reset.
+
+The window never runs commands: `bin/vitrail-settings` writes
+`~/.config/vitrail/apps-state.json`, the page reads and polls it, and requests
+go through `apps.ini` (`appsRequest` + `appsSeq`) to `scripts/apply-settings.sh`
+/ `vitrail-software apply`. Launches go through Hyprland's Lua dispatcher when
+it is running and `systemd-run --user` otherwise, so they outlive the oneshot
+apply service.

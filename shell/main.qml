@@ -144,6 +144,7 @@ Window {
         { key: "input", group: "system", glyph: "keyboard", label: app.t("section.input"), badge: app.t("badge.live") },
         { key: "datetime", group: "system", glyph: "schedule", label: app.t("section.datetime"), badge: "" },
         { key: "language", group: "system", glyph: "translate", label: app.t("section.language"), badge: app.t("badge.saved") },
+        { key: "apps", group: "system", glyph: "apps", label: app.t("section.apps"), badge: "" },
         { key: "plugins", group: "system", glyph: "extension", label: app.t("section.plugins"), badge: "" }
     ]
     readonly property var groups: ({
@@ -860,6 +861,19 @@ Window {
                                         vpnDirectory: app.vpnDir
                                         tab: Args.value("--tab", "internet")
                                         view: Args.value("--view", "")
+                                    }
+                                }
+
+                                LazyPage {
+                                    shown: app.category === "apps"
+                                    jumpTab: app.category === "apps" ? app.jumpTab : ""
+
+                                    AppsPage {
+                                        palette: app.theme
+                                        prefs: app.store
+                                        strings: app.strings
+                                        configDir: app.configDir
+                                        tab: Args.value("--tab", "installed")
                                     }
                                 }
 

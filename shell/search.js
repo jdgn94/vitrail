@@ -146,6 +146,18 @@ var index = [
     { category: "connection", tab: "bluetooth", key: "connection.bluetooth", label: "Bluetooth",
       terms: ["devices", "network"] },
 
+    // System
+    { category: "apps", tab: "", key: "section.apps", label: "Applications",
+      terms: ["apps", "applications", "programs", "packages", "installed", "uninstall", "remove", "startup", "autostart", "defaults", "flatpak", "permissions"] },
+    { category: "apps", tab: "installed", key: "apps.tab.installed", label: "Installed",
+      terms: ["apps", "packages", "uninstall", "remove", "hidden", "launcher", "orphans", "cleanup"] },
+    { category: "apps", tab: "startup", key: "apps.tab.startup", label: "Startup",
+      terms: ["autostart", "login", "startup", "workspace", "monitor", "background", "tray", "delay", "order"] },
+    { category: "apps", tab: "defaults", key: "apps.tab.defaults", label: "Default apps",
+      terms: ["defaults", "browser", "mail", "file manager", "terminal", "music", "xdg-mime"] },
+    { category: "apps", tab: "flatpak", key: "apps.tab.flatpak", label: "Flatpak",
+      terms: ["flatpak", "permissions", "sandbox", "network", "files", "usb", "reset"] },
+
     { category: "plugins", tab: "", key: "section.plugins", label: "Plugins",
       terms: ["extension", "addon"] },
     { category: "plugins", tab: "media", key: "plugins.section.media", label: "Media player",

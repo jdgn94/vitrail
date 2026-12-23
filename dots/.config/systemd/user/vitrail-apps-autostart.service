@@ -1,0 +1,14 @@
+[Unit]
+Description=Start the applications chosen in Vitrail at login
+Wants=xdg-desktop-autostart.target
+After=graphical-session.target xdg-desktop-autostart.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+# Entries may carry delays of up to a minute each, applied in order.
+TimeoutStartSec=0
+ExecStart=%h/.local/bin/vitrail-software autostart
+
+[Install]
+WantedBy=graphical-session.target

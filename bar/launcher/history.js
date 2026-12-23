@@ -87,17 +87,32 @@ function clear(state, nonce) {
     return next
 }
 
-// The settings page asks for a clear by writing "<timestamp>" (usage) or
-// "<timestamp>:hidden" (hidden apps) to launcher.ini; it runs once, the first
-// time a newer timestamp is seen.
+// The settings page asks for a clear by writing "<nonce>" (usage) or
+// "<nonce>:hidden" (hidden apps) to launcher.ini, and the Applications page
+// asks to show one app again with "<nonce>:unhide:<percent-encoded-id>". Every
+// request uses the same microsecond-scale nonce (`Date.now() * 1000`) and runs
+// once, the first time a newer nonce is seen.
 function applyRequest(state, request) {
     var parts = String(request).split(":")
     var nonce = Number(parts[0])
     if (!(nonce > state.clearedAt))
         return state
-    var next = parts[1] === "hidden" ? copy(state) : clear(state, nonce)
-    if (parts[1] === "hidden")
+    var next
+    if (parts[1] === "unhide") {
+        var id = ""
+        try {
+            id = decodeURIComponent(parts.slice(2).join(":"))
+        } catch (error) {
+            return state
+        }
+        next = copy(state)
+        next.hidden = next.hidden.filter(function (one) { return one !== id })
+    } else if (parts[1] === "hidden") {
+        next = copy(state)
         next.hidden = []
+    } else {
+        next = clear(state, nonce)
+    }
     next.clearedAt = nonce
     return next
 }

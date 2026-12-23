@@ -20,6 +20,7 @@ var PAGES = [
     { key: "input", label: "section.input", icon: "keyboard" },
     { key: "language", label: "section.language", icon: "translate" },
     { key: "datetime", label: "section.datetime", icon: "schedule" },
+    { key: "apps", label: "section.apps", icon: "apps" },
     { key: "plugins", label: "section.plugins", icon: "extension" }
 ]
 

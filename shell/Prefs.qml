@@ -289,6 +289,9 @@ QtObject {
     property alias connectionRequest: connectionFile.connectionRequest
     property alias connectionSeq: connectionFile.connectionSeq
     property alias networkMetrics: connectionFile.networkMetrics
+    property alias appsRequest: appsFile.appsRequest
+    property alias appsSeq: appsFile.appsSeq
+    property alias startupApps: appsFile.startupApps
     property alias weatherLocation: weatherFile.weatherLocation
     property alias weatherUnits: weatherFile.weatherUnits
     property alias weatherCities: weatherFile.weatherCities
@@ -845,6 +848,20 @@ QtObject {
         // The bar's latency and traffic line: one echo every ten seconds and
         // the interface's counters.
         property bool networkMetrics: true
+    }
+
+    property Settings appsSettings: Settings {
+        id: appsFile
+
+        fileName: root.directory + "/apps.ini"
+        category: "apps"
+
+        // What the Applications page asks `vitrail.software apply` to do, and
+        // a counter that grows with every ask so the same one can be repeated.
+        property string appsRequest: ""
+        property int appsSeq: 0
+        // The ordered login startup list, one JSON array (order included).
+        property string startupApps: "[]"
     }
 
     property Settings weatherSettings: Settings {

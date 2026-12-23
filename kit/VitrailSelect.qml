@@ -5,9 +5,11 @@ import QtQuick.Shapes
 import "base"
 import "shapes.js" as Shapes
 
-// Dropdown for a list of { key, label, icon? } entries, in the look of
-// VitrailField: an outlined box with the label in the notch, the current
-// value and a chevron that turns when the menu is open.
+// Dropdown for a list of { key, label, icon?, iconPath? } entries, in the look
+// of VitrailField: an outlined box with the label in the notch, the current
+// value and a chevron that turns when the menu is open. An option with an
+// `iconPath` (an application icon file) draws that picture instead of the
+// Material `icon`.
 //
 // The menu is born on the field: the current option sits at the field's
 // height, the ones before it above and the rest below, so opening it never
@@ -36,6 +38,10 @@ FocusScope {
     readonly property int currentIndex: root.indexOfKey(root.current)
     readonly property var currentOption: root.currentIndex >= 0 ? root.options[root.currentIndex] : null
     readonly property string currentLabel: root.currentOption ? root.currentOption.label : ""
+    readonly property string currentIconPath: root.currentOption && root.currentOption.iconPath
+                                                 ? String(root.currentOption.iconPath) : ""
+    readonly property bool currentHasIcon: root.currentOption !== null
+                                           && (!!root.currentOption.icon || root.currentIconPath !== "")
     // The menu is shown (set as it starts to open, cleared as it starts to close).
     property bool expanded: false
     // Row under the keyboard or the pointer.
@@ -98,6 +104,14 @@ FocusScope {
     // Bumped when the menu opens, so its position is measured against where
     // the field is now (a page may have scrolled since the last time).
     property int menuEpoch: 0
+
+    // An icon file path as an Image source, leaving absolute/file/qrc URLs be.
+    function iconSource(path) {
+        var value = String(path || "")
+        if (value === "")
+            return ""
+        return /^(\/|file:|qrc:)/.test(value) ? value : "file://" + value
+    }
 
     function indexOfKey(key) {
         for (var i = 0; i < root.options.length; i++) {
@@ -319,15 +333,36 @@ FocusScope {
             }
         }
 
-        VitrailIcon {
+        Item {
             id: leading
 
-            visible: root.currentOption !== null && !!root.currentOption.icon
+            readonly property string iconPath: root.currentIconPath
+
+            visible: root.currentHasIcon
             x: root.padX
+            width: root.iconPx
+            height: root.iconPx
             anchors.verticalCenter: parent.verticalCenter
-            pixelSize: root.iconPx
-            icon: root.currentOption && root.currentOption.icon ? root.currentOption.icon : ""
-            color: root.ink
+
+            Image {
+                id: leadingImage
+
+                objectName: "leadingImage"
+                anchors.fill: parent
+                source: root.iconSource(leading.iconPath)
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: true
+                visible: source != "" && status === Image.Ready
+            }
+
+            VitrailIcon {
+                anchors.centerIn: parent
+                visible: !(leadingImage.source != "" && leadingImage.status === Image.Ready)
+                pixelSize: root.iconPx
+                icon: root.currentOption && root.currentOption.icon ? root.currentOption.icon : ""
+                color: root.ink
+            }
         }
 
         VitrailText {
@@ -452,11 +487,35 @@ FocusScope {
                     width: parent.width - 2 * VitrailTokens.gap("md")
                     spacing: VitrailTokens.gap("sm")
 
-                    VitrailIcon {
-                        visible: !!row.modelData.icon
-                        pixelSize: root.iconPx
-                        icon: row.modelData.icon || ""
-                        color: row.chosen ? root.accent : root.ink
+                    Item {
+                        id: rowIcon
+
+                        readonly property string iconPath: row.modelData && row.modelData.iconPath
+                                                           ? String(row.modelData.iconPath) : ""
+
+                        visible: !!row.modelData.icon || rowIcon.iconPath !== ""
+                        Layout.preferredWidth: root.iconPx
+                        Layout.preferredHeight: root.iconPx
+
+                        Image {
+                            id: rowImage
+
+                            objectName: "rowImage"
+                            anchors.fill: parent
+                            source: root.iconSource(rowIcon.iconPath)
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            cache: true
+                            visible: source != "" && status === Image.Ready
+                        }
+
+                        VitrailIcon {
+                            anchors.centerIn: parent
+                            visible: !(rowImage.source != "" && rowImage.status === Image.Ready)
+                            pixelSize: root.iconPx
+                            icon: row.modelData.icon || ""
+                            color: row.chosen ? root.accent : root.ink
+                        }
                     }
 
                     VitrailText {

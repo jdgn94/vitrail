@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Runs a helper of `vitrail.software` (state, apply or autostart) with the repo
+# on PYTHONPATH. The settings launcher, the apply service and the login service
+# call it.
+set -euo pipefail
+
+HERE="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+
+export PYTHONPATH="${HERE}/..${PYTHONPATH:+:${PYTHONPATH}}"
+exec python3 -m vitrail.software "$@"

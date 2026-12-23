@@ -458,6 +458,22 @@ VPN_MODE=none PATH="$tmp/bin:$PATH" enable_vpn_autostart >/dev/null
     || not_ok "enable_vpn_autostart is off with --vpn none"
 rm -rf "$tmp"
 
+# ------------------------------------------------ apps login runner unit
+
+tmp="$(sandbox)"
+mkdir -p "$tmp/bin"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/calls"\n' "$tmp" >"$tmp/bin/systemctl"
+chmod +x "$tmp/bin/systemctl"
+PATH="$tmp/bin:$PATH" enable_apps_autostart >/dev/null
+expect_eq "enable_apps_autostart enables the user unit" "1" \
+    "$(grep -c '^--user enable vitrail-apps-autostart.service$' "$tmp/calls" 2>/dev/null)"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/bin/systemctl"
+chmod +x "$tmp/bin/systemctl"
+PATH="$tmp/bin:$PATH" enable_apps_autostart >"$tmp/apps.err" 2>&1 \
+    && ok "a failing apps autostart unit does not abort the installer" \
+    || not_ok "a failing apps autostart unit does not abort the installer"
+rm -rf "$tmp"
+
 # ------------------------------------------------------------- validation
 
 if (

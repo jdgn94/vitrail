@@ -150,7 +150,7 @@ Item {
                             variant: "tonal"
                             icon: "delete"
                             text: page.t("launcher.history.clear")
-                            onClicked: page.prefs.launcherClear = String(Date.now())
+                            onClicked: page.prefs.launcherClear = String(Date.now() * 1000)
                         }
                     }
 
@@ -165,7 +165,7 @@ Item {
                             variant: "tonal"
                             icon: "visibility"
                             text: page.t("launcher.hidden.show")
-                            onClicked: page.prefs.launcherClear = Date.now() + ":hidden"
+                            onClicked: page.prefs.launcherClear = Date.now() * 1000 + ":hidden"
                         }
                     }
                 }

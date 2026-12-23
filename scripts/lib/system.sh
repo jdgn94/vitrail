@@ -128,3 +128,16 @@ apply_connection() {
     printf 'Connection: request #%s %s\n' "$seq" "${verb%%:*}"
     sys env "PYTHONPATH=$(dirname -- "${BASH_SOURCE[0]}")/../.." python3 -m vitrail.network apply "$request" || true
 }
+
+# The Applications page's request: `vitrail.software` runs it and rewrites
+# apps-state.json. $1 is appsRequest, $2 appsSeq. It runs once per counter
+# value, stamped like the settings above whatever its outcome, so another
+# setting changing never repeats it.
+apply_apps() {
+    local request="$1" seq="$2"
+    [[ -n "$request" && "$seq" =~ ^[1-9][0-9]*$ ]] || return 0
+    stamp_differs apps-seq "$seq" || return 0
+    stamp_write apps-seq "$seq"
+    printf 'Applications: request #%s %s\n' "$seq" "${request%%:*}"
+    sys env "PYTHONPATH=$(dirname -- "${BASH_SOURCE[0]}")/../.." python3 -m vitrail.software apply "$request" || true
+}

@@ -151,6 +151,19 @@ TestCase {
         tryCompare(box, "expanded", false)
     }
 
+    function test_an_option_with_an_icon_path_shows_its_image() {
+        var box = make()
+        box.options = [
+            { key: "a", label: "Firefox", iconPath: "/tmp/firefox.png" },
+            { key: "b", label: "Spotify", iconPath: "/tmp/spotify.png" }
+        ]
+        box.current = "a"
+        compare(box.currentIconPath, "/tmp/firefox.png")
+        var image = findChild(box, "leadingImage")
+        verify(image)
+        verify(String(image.source).indexOf("/tmp/firefox.png") >= 0)
+    }
+
     function test_an_unknown_current_shows_an_empty_box() {
         var box = make()
         box.current = "nope"

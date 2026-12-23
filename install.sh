@@ -536,7 +536,7 @@ link_binaries() {
     local bin_dir="${HOME_DIR}/.local/bin"
     local name source target
     mkdir -p -- "$bin_dir"
-    for name in vitrail vitrail-install vitrail-settings vitrail-preview vitrail-bar vitrail-network vitrail-monitors vitrail-capture vitrail-binds vitrail-lock vitrail-apply-settings hyprland-dialog; do
+    for name in vitrail vitrail-install vitrail-settings vitrail-preview vitrail-bar vitrail-network vitrail-monitors vitrail-software vitrail-capture vitrail-binds vitrail-lock vitrail-apply-settings hyprland-dialog; do
         case "$name" in
             vitrail-apply-settings) source="$ROOT_DIR/scripts/apply-settings.sh" ;;
             # Ahead of /usr/bin in PATH: Hyprland's dialogs open in the bar.
@@ -866,6 +866,23 @@ enable_vpn_autostart() {
     fi
 }
 
+# The Applications category's login runner: a user unit that starts the ordered
+# startup apps and pulls the XDG autostart entries on Hyprland.
+enable_apps_autostart() {
+    if [[ $EUID -eq 0 ]]; then
+        warn "run the installer as your user to enable the app startup unit"
+        return 0
+    fi
+    if [[ $DRY_RUN -eq 1 ]]; then
+        printf '  %s$ systemctl --user enable vitrail-apps-autostart.service%s\n' "$DIM" "$RESET"
+        return 0
+    fi
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+    if ! systemctl --user enable vitrail-apps-autostart.service >/dev/null 2>&1; then
+        warn "could not enable vitrail-apps-autostart.service; startup apps will not run at login"
+    fi
+}
+
 # --------------------------------------------------------------------- flow
 
 choose_compositors() {
@@ -1118,6 +1135,7 @@ main() {
     prepare_vpn_storage
     setup_vpn
     enable_vpn_autostart
+    enable_apps_autostart
     # Restate it once the optional steps are done (same values, new timestamp).
     write_install_state
 

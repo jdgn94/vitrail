@@ -60,6 +60,7 @@ TestCase {
             ["datetime", ""], ["datetime", "zone"], ["datetime", "clock"], ["datetime", "weather"],
             ["connection", ""], ["connection", "internet"], ["connection", "vpn"],
             ["connection", "bluetooth"],
+            ["apps", ""], ["apps", "installed"], ["apps", "startup"], ["apps", "defaults"], ["apps", "flatpak"],
             ["plugins", ""], ["plugins", "media"], ["plugins", "installed"]
         ]
         for (var i = 0; i < expected.length; i++) {

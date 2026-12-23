@@ -419,3 +419,9 @@ weather weatherLocation
 weather weatherUnits
 weather weatherCities
 weather weatherInterval
+
+# The Applications page: request and counter (its actions), and the ordered
+# startup apps as one JSON array.
+apps appsRequest
+apps appsSeq
+apps startupApps

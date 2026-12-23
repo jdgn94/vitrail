@@ -56,6 +56,8 @@ QtObject {
     readonly property var field: ({
         outline: { role: "surfaceHigh", text: "foreground", fill: 0.0, hover: 0.06, border: 1, focus: 2, notch: true, indicator: false, motion: "base" },
         filled: { role: "surfaceHigh", text: "foreground", fill: 1.0, hover: 0.08, border: 1, focus: 2, notch: false, indicator: true, motion: "base" },
+        pill: { role: "surfaceHigh", text: "foreground", fill: 0.72, hover: 0.06, border: 1, focus: 2, notch: false, indicator: false, motion: "base", pill: true },
+        minimal: { role: "surfaceHigh", text: "foreground", fill: 0.0, hover: 0.04, border: 1, focus: 2, notch: false, indicator: true, motion: "base" },
         search: { role: "surfaceHigh", text: "foreground", fill: 1.0, hover: 0.03, border: 1, focus: 1, notch: false, indicator: false, motion: "base", pill: true, lift: true, accentFocus: false }
     })
 

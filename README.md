@@ -107,6 +107,17 @@ and the palette live there), and `--dry-run` shows the installer's plan without
 changing anything. A checkout that is not a git clone (a tarball or a manual
 copy) has no remote: `vitrail update` reports it and does nothing.
 
+## Applications
+
+**Settings → Applications** manages the launcher's apps and installed packages
+(open location, run, copy command, uninstall with the bar's Polkit dialog,
+hidden-again apps, orphan cleanup), an ordered login startup list with
+workspace, monitor, window/background mode and delays (`apps.ini`,
+`vitrail-software autostart` from `vitrail-apps-autostart.service`), the XDG
+autostart entries, default apps (`xdg-mime`) and Flatpak user permissions. The
+window reads `~/.config/vitrail/apps-state.json` and asks through
+`vitrail-software apply`; see [docs/apps.md](docs/apps.md).
+
 ## Runtime dependencies
 
 Every program Vitrail starts at runtime is declared in `packages/*.txt`, which
@@ -132,6 +143,7 @@ package to the manifest and a row here.
 | `xdg-desktop-portal-phosh` | the FileChooser portal backend | every open/save dialog, drawn by Phosh's GTK 4 chooser: the settings window's, and a GTK 3 app's through `GTK_USE_PORTAL=1` (`dots/.config/xdg-desktop-portal/hyprland-portals.conf`) |
 | `xorg-xrdb` | `xrdb` | the cursor theme for X11/XWayland apps |
 | `flatpak` | `flatpak` | the sandbox overrides that let Flatpak apps read the theme, and the pending Flatpak updates (`remote-ls --updates`) |
+| `polkit` | `pkexec` | the Applications page removes packages as root through the bar's Polkit dialog (`vitrail/software.py`) |
 | `pacman-contrib` | `checkupdates` | pending repository updates for the bar's updates snapshot (`vitrail/updates.py`), with a temporary database and no root |
 | `paru`, `yay` | `paru`, `yay` | the AUR helper the user installed: AUR updates (`-Qua`) and `-Sua`; Vitrail does not package AUR helpers |
 | `btrfs-progs` | `btrfs` | the snapshot `vitrail update` takes on a btrfs root |
@@ -352,6 +364,7 @@ the window declares it in another file, or the path unit watches another set.
 | `language.ini` | `language`, `languageSystem` |
 | `datetime.ini` | `timezone`, `ntp`, `clockFormat`, `clockAmPm`, `dateFormat`, `dateFormatCustom`, `clockWidgetStyle`, `clockFont`, `clockWeight`, `clockItalic`, `clockAnalogBg`, `clockAnalogHands`, `clockBgOpacity`, `clockAnalogMargin`, `clockShowDate`, `clockShowSeconds` |
 | `connection.ini` | `connectionRequest`, `connectionSeq` (the Connection page's request, run once per counter value), `networkMetrics` (the bar's latency and traffic line) |
+| `apps.ini` | `appsRequest`, `appsSeq` (the Applications page's request, run once per counter value), `startupApps` (the ordered login startup list, one JSON array) |
 | `weather.ini` | `weatherLocation` (the city; empty follows the IP's guess), `weatherUnits` (`metric` or `imperial`), `weatherCities` (the popup's city switcher, one JSON array), `weatherInterval` (minutes between snapshots) |
 | `misc.ini` | `selftest` (written by the smoke test), `quickNotes`, `dailyHabits` (daily habits tracker JSON array), `countdownEvents` (countdown events JSON array), `worldClockCities` (world clock cities JSON array), `clipboardColors`, `pomodoroState`, `timerState` (the clock widgets' running state) and any key the map does not list |
 

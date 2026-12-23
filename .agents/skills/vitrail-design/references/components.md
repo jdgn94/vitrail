@@ -202,6 +202,31 @@ settings window's system colour (`AppearancePage`).
   value re-scrolls to the new one — the list keeps no stale scroll.
 - Rule of thumb: a section with a title and a body is tabs; a labelled setting
   is segmented.
+- **Searchable app picker**: when the choice is one installed app and the list
+  is long, use the picker of the Shortcuts widget in a modal, not a
+  `VitrailSelect`. A read-only `VitrailField` (leading icon `apps`, placeholder
+  `App (e.g. firefox.desktop)`) opens a `Popup` on `Overlay.overlay` (`modal:
+  true`, `dim: false`, padding 0, centered, Escape/outside closes) sized to
+  `min(480, window - 2·gap(xl))` with a title row and close button, its own
+  search `VitrailField` (`leadingIcon: "search"`) and a capped `ListView` (24
+  rows, 320 px max) of icon + bold name + muted description. Rows are
+  transparent with a solid `primary` 0.16 hover highlight; a tap picks the app
+  and closes the modal. The search ranks name/id prefix matches first, then
+  substring matches in name, id or description (`shell/appsview.js searchApps`;
+  Applications → Startup in `shell/pages/AppsPage.qml`; the bar equivalent is
+  `bar/widgets/DesktopShortcuts.qml`).
+- **App choice in a `VitrailSelect`** (Default apps): options may carry
+  `iconPath` (application icon file) next to the Material `icon`; the field
+  and the menu rows draw the picture with a `VitrailIcon` fallback, so the
+  closed field shows the selected app's icon and name.
+- **Installed row options**: each row action sits in the same fixed 32 × 32
+  cell (`RowLayout` with `spacing: gap(xs)` and `Layout.alignment:
+  Qt.AlignVCenter` on the row's icon, text column and action strip), so the
+  columns line up across rows. Every cell carries a tooltip through one
+  page-level `VitrailTooltip` host (`z: 100`, clamped inside the page): the
+  `VitrailButton` calls `showTooltip`/`hideTooltip` from `onHoveredChanged`,
+  and a protected row's locked cell uses a hover `MouseArea` with the reason as
+  the tooltip's second line.
 
 ## Selection indicators
 

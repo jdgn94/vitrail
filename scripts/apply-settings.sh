@@ -252,6 +252,7 @@ PYTHONPATH="$(dirname -- "${SELF}")/.." python3 -m vitrail.fonts apply || true
 # The Connection page's request, run once per counter value (see
 # apply_connection in lib/system.sh), before the system settings below.
 apply_connection "$(read_ini connectionRequest '')" "$(read_ini connectionSeq 0)"
+apply_apps "$(read_ini appsRequest '')" "$(read_ini appsSeq 0)"
 
 # --- system -----------------------------------------------------------------
 # Last, because each of these may wait for a password: the live settings above

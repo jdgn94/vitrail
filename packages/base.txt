@@ -23,6 +23,7 @@ xdg-desktop-portal-gtk
 # dots/.config/xdg-desktop-portal/hyprland-portals.conf, so a GTK 3 app's
 # open/save dialog is the same one the downloads show.
 xdg-desktop-portal-phosh
+polkit
 polkit-gnome
 grim
 wf-recorder

@@ -66,6 +66,15 @@ if command -v python3 >/dev/null 2>&1; then
     {
         PYTHONPATH="${HERE}/.." python3 -m vitrail.timezones index "${zone}" >"${work}/zones" 2>/dev/null || printf '[]' >"${work}/zones"
     } &
+    # The Applications page: installed apps and packages, startup entries,
+    # defaults and Flatpak permissions.
+    {
+        if PYTHONPATH="${HERE}/.." python3 -m vitrail.software state >"${CONFIG}/apps-state.json.part" 2>/dev/null; then
+            mv -- "${CONFIG}/apps-state.json.part" "${CONFIG}/apps-state.json"
+        else
+            rm -f -- "${CONFIG}/apps-state.json.part"
+        fi
+    } &
     # The Connection page: Ethernet, Wi-Fi, VPN and Bluetooth as they are now.
     # Changes the page asks for come back through network-state.json (see
     # vitrail/network.py).

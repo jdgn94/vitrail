@@ -30,6 +30,8 @@ FocusScope {
     property bool readOnly: false
     // Password only: show the characters instead of the shapes.
     property bool revealed: false
+    // Password masking look: "shapes" (M3E shapes), "dots" (solid dots), or "hidden".
+    property string maskMode: "shapes"
 
     signal accepted()
     signal escaped()
@@ -340,6 +342,7 @@ FocusScope {
                 height: parent.height
                 orientation: ListView.Horizontal
                 interactive: false
+                visible: root.maskMode !== "hidden"
                 model: shapes
 
                 remove: Transition {
@@ -385,10 +388,21 @@ FocusScope {
                         id: glyph
 
                         anchors.centerIn: parent
+                        visible: root.maskMode === "shapes" || (root.maskMode !== "dots" && root.maskMode !== "hidden")
                         width: root.shapePx
                         height: root.shapePx
                         kind: cell.kind
                         fill: root.ink
+                    }
+
+                    Rectangle {
+                        objectName: "passwordDot"
+                        anchors.centerIn: parent
+                        visible: root.maskMode === "dots"
+                        width: Math.max(6, Math.round(root.shapePx * 0.72))
+                        height: width
+                        radius: width / 2
+                        color: root.ink
                     }
                 }
             }
@@ -397,7 +411,9 @@ FocusScope {
                 id: caret
 
                 visible: root.focused && root.caretOn
-                x: Math.max(0, input.cursorPosition * root.stride - VitrailTokens.gap("xs") / 2 - width / 2) - shapesRow.scroll
+                x: root.maskMode === "hidden"
+                   ? 0
+                   : Math.max(0, input.cursorPosition * root.stride - VitrailTokens.gap("xs") / 2 - width / 2) - shapesRow.scroll
                 y: (parent.height - height) / 2
                 width: root.style.focus
                 height: root.shapePx * 1.3

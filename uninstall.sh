@@ -105,13 +105,13 @@ fi
 
 bin_dir="${HOME_DIR}/.local/bin"
 for name in vitrail vitrail-install vitrail-settings vitrail-preview vitrail-bar \
-    vitrail-network vitrail-monitors vitrail-capture vitrail-apply-settings hyprland-dialog; do
+    vitrail-network vitrail-monitors vitrail-software vitrail-capture vitrail-apply-settings hyprland-dialog; do
     remove_link "${bin_dir}/${name}"
 done
 
 # Units enabled by the installer.
 if command -v systemctl >/dev/null 2>&1; then
-    for unit in vitrail-settings.path vitrail-settings.service vitrail-vpn-autostart.service; do
+    for unit in vitrail-settings.path vitrail-settings.service vitrail-vpn-autostart.service vitrail-apps-autostart.service; do
         if systemctl --user list-unit-files "$unit" >/dev/null 2>&1; then
             if [[ $DRY_RUN -eq 1 ]]; then
                 say "would disable $unit"

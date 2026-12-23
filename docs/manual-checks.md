@@ -719,3 +719,40 @@ Código en `bar-clipboard-ui`. Con la barra corriendo:
 - [ ] Editor del escritorio (clic derecho → Editar) → Barra → engranaje del elemento → Colour picker: «Colores mostrados» cambia entre 4 y 24 (12 por defecto) y el popup muestra ese número; el engranaje abre este bloque.
 - [ ] Un color no es una copia: tras elegir varios colores, el popup de `clipboardbar` y el historial (`Super+V`) no muestran esos colores como copias. Copiar una entrada del historial no cambia la lista de colores recientes del selector.
 - [ ] Con el elemento fuera de la barra no queda ningún proceso `cliphist list` periódico del elemento (el historial solo se lee al abrirlo) ni `hyprpicker` en `ps`.
+
+## Aplicaciones — panel, inicio y Flatpak (2026-12-23)
+
+- [ ] Ajustes → Aplicaciones → Instaladas: aparecen las apps del lanzador y los
+      paquetes en dos grupos separados; el buscador filtra ambos; ejecutar,
+      copiar comando y abrir ubicación funcionan; una app protegida muestra el
+      candado y su motivo y no ofrece desinstalar.
+- [ ] Desinstalar una app permitida pide confirmación en la fila y después la
+      contraseña en el diálogo de la barra; al terminar la lista se actualiza.
+- [ ] Huérfanos: el bloque de limpieza muestra el número y la confirmación
+      lista los nombres; al limpiar no se toca ningún paquete protegido.
+- [ ] Apps ocultas: una app oculta en el lanzador aparece en su bloque y
+      «Mostrar de nuevo» la devuelve al lanzador; los botones de borrar
+      historial y mostrar ocultas de Lanzador siguen funcionando.
+- [ ] Inicio: añadir Telegram, Spotify y JetBrains Toolbox; poner un workspace y
+      un monitor a una app de ventana, retardo a otra y modo segundo plano a
+      Spotify/Telegram; «Probar ahora» abre cada una como lo haría al entrar
+      (Telegram/Spotify solo dejan su icono en la bandeja).
+- [ ] Al cerrar sesión y volver a entrar, las apps arrancan en el orden
+      guardado, con sus workspace/monitor/modo y retardos; las entradas de
+      ~/.config/autostart siguen arrancando y se pueden apagar/encender con el
+      interruptor (surte efecto en el siguiente inicio).
+- [ ] Añadir una app que ya es entrada XDG la apaga sola (no arranca dos veces);
+      «Usar en Mis apps» solo aparece para entradas con app equivalente.
+- [ ] Predeterminadas: cambiar navegador, gestor de archivos, terminal, correo y
+      música con `xdg-mime query default`; «Ninguno» no borra nada.
+- [ ] Flatpak: activar/desactivar red, archivos, sockets y USB cambia
+      `flatpak override --user --show`; restablecer permisos vuelve a los
+      valores de la app.
+
+- [ ] Predeterminadas → Imágenes: el selector muestra el visor actual y al
+      cambiarlo se actualizan `image/png`, `image/jpeg`, `image/gif`,
+      `image/webp` e `image/bmp` en `mimeapps.list`.
+- [ ] Predeterminadas → Tipos de archivo: `application/json` aparece como
+      `*.json` con su app actual; entre las opciones compatibles está VS Code
+      (y Firefox por declarar el MIME); al elegir VS Code se guarda en
+      `~/.config/mimeapps.list` y sigue seleccionado al reabrir Ajustes.

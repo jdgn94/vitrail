@@ -27,6 +27,10 @@ SYSTEM = {
     "env",
     "python3",
     "systemctl",
+    # Arch base: the Applications category lists and removes packages.
+    "pacman",
+    # systemd, base system: detached launches outside a oneshot service.
+    "systemd-run",
     "dbus-update-activation-environment",
     "ip",
     "mkdir",
@@ -102,6 +106,7 @@ EXTERNAL = {
 # Program -> the package that provides it. A program missing here is unknown.
 PROVIDED_BY = {
     "hyprctl": "hyprland",
+    "pkexec": "polkit",
     "hyprlock": "hyprlock",
     "hyprsunset": "hyprsunset",
     "quickshell": "quickshell",

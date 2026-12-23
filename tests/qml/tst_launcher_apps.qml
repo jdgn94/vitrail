@@ -173,6 +173,34 @@ TestCase {
         compare(shown.clearedAt, 900)
     }
 
+    function test_an_unhide_request_removes_one_hidden_app() {
+        var state = History.hide(History.hide(History.record(History.empty(), "a", 10), "b"), "my app")
+        var nonce = String(Date.now() * 1000)
+        var next = History.applyRequest(state, nonce + ":unhide:my%20app")
+        compare(next.hidden, ["b"])
+        compare(Object.keys(next.history).length, 1)
+        compare(next.clearedAt, Number(nonce))
+        compare(History.applyRequest(state, nonce + ":unhide:b").hidden, ["my app"], "only the named app is removed")
+        compare(History.applyRequest(state, nonce + ":unhide:missing").hidden.length, 2)
+    }
+
+    function test_an_older_unhide_request_is_ignored() {
+        var state = History.hide(History.empty(), "b")
+        var shown = History.applyRequest(state, "500:unhide:b")
+        compare(shown.hidden, [])
+        var later = History.hide(shown, "c")
+        compare(History.applyRequest(later, "499:unhide:c").hidden, ["c"], "an older nonce changes nothing")
+        compare(History.applyRequest(later, "500:unhide:c").hidden, ["c"], "the same nonce changes nothing")
+    }
+
+    function test_microsecond_nonces_work_with_the_old_millisecond_state() {
+        var state = History.clear(History.record(History.empty(), "a", 10), 1700000000000)
+        var nonce = 1700000000000 * 1000
+        var next = History.applyRequest(state, String(nonce))
+        compare(Object.keys(next.history).length, 0)
+        compare(next.clearedAt, nonce)
+    }
+
     // --- results -----------------------------------------------------------
 
     function result(group, id) {
